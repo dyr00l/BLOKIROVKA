@@ -55,7 +55,47 @@ fn main() -> eframe::Result {
         return Ok(());
     }
 
-    let _instance = match platform::single_instance::SingleInstance::acquire("Blokirovka.SingleInstance") {
+    // Отладочный флаг: позволяет запустить сборку рядом с уже работающим
+    // экземпляром (например, когда старый процесс запущен с правами и его
+    // нельзя закрыть из обычной сессии).
+    let multi = args.iter().any(|a| a == "--multi");
+    let elevated = args.iter().any(|a| a == "--elevated");
+
+    // Постоянные права: после первого повышения создана задача Планировщика.
+    // Обычный запуск лишь просит её выполнить — Windows поднимает процесс
+    // с правами администратора без запроса UAC.
+    if !elevated && !silent && !multi && !platform::winapi::is_admin() {
+        if platform::elevate::is_ready(&paths.runtime) {
+            match platform::elevate::run_launch_task() {
+                Ok(()) => {
+                    tracing::info!(
+                        "передаю запуск задаче Планировщика — приложение стартует с правами"
+                    );
+                    return Ok(());
+                }
+                Err(err) => tracing::warn!(
+                    "не удалось запустить с правами ({err:#}) — продолжаю без прав"
+                ),
+            }
+        }
+    }
+
+    let instance_name = if multi {
+        "Blokirovka.SingleInstance.multi"
+    } else {
+        "Blokirovka.SingleInstance"
+    };
+    let instance = if multi {
+        platform::single_instance::SingleInstance::acquire(instance_name)
+    } else {
+        // Повышенный экземпляр может стартовать раньше, чем завершится
+        // процесс, который его запустил: коротко ждём освобождения мьютекса.
+        platform::single_instance::SingleInstance::acquire_wait(
+            instance_name,
+            Duration::from_millis(1500),
+        )
+    };
+    let _instance = match instance {
         Some(instance) => instance,
         None => {
             tracing::info!("приложение уже запущено — показываю окно первого экземпляра");
@@ -76,6 +116,8 @@ fn main() -> eframe::Result {
 
     if !platform::winapi::is_admin() {
         tracing::warn!("нет прав администратора: TUN и winws недоступны");
+    } else if elevated {
+        tracing::info!("запуск из задачи Планировщика: права администратора без UAC");
     }
 
     let start_hidden = silent || cfg.ui.start_minimized;
@@ -143,6 +185,14 @@ fn self_check(paths: &core::config::Paths) -> i32 {
             "да"
         } else {
             "нет (TUN и winws не смогут работать)"
+        }
+    );
+    say!(
+        "постоянный запуск с правами: {}",
+        if platform::elevate::is_ready(&paths.runtime) {
+            "настроен (без UAC)"
+        } else {
+            "не настроен"
         }
     );
 

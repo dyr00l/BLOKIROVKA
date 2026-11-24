@@ -288,6 +288,127 @@ pub fn services() -> Vec<Service> {
             targets: vec![http("web", "https://open.spotify.com/", Expect::AnyBelow(500), true)],
         },
         Service {
+            id: "soundcloud",
+            title: "SoundCloud",
+            group: Group::Media,
+            critical: true,
+            domains: &[
+                "soundcloud.com",
+                "sndcdn.com",
+                "soundcloud.cloud",
+                "api-v2.soundcloud.com",
+                "api.soundcloud.com",
+                "cf-media.sndcdn.com",
+            ],
+            targets: vec![
+                http(
+                    "web",
+                    "https://soundcloud.com/",
+                    Expect::AnyBelow(500),
+                    true,
+                ),
+                http(
+                    "api",
+                    "https://api-v2.soundcloud.com/",
+                    Expect::AnyBelow(500),
+                    true,
+                ),
+            ],
+        },
+        Service {
+            id: "reddit",
+            title: "Reddit",
+            group: Group::Social,
+            critical: true,
+            domains: &["reddit.com", "redd.it", "redditstatic.com", "redditmedia.com"],
+            targets: vec![
+                http("web", "https://www.reddit.com/", Expect::AnyBelow(500), true),
+                http(
+                    "static",
+                    "https://www.redditstatic.com/",
+                    Expect::AnyBelow(500),
+                    true,
+                ),
+            ],
+        },
+        Service {
+            id: "notion",
+            title: "Notion",
+            group: Group::Core,
+            critical: false,
+            domains: &["notion.so", "notion.site", "notion.com", "notionusercontent.com"],
+            targets: vec![
+                http("web", "https://www.notion.so/", Expect::AnyBelow(500), true),
+                http("api", "https://api.notion.com/v1/", Expect::AnyBelow(500), true),
+            ],
+        },
+        Service {
+            id: "medium",
+            title: "Medium",
+            group: Group::Media,
+            critical: false,
+            domains: &["medium.com", "mediumcdn.com"],
+            targets: vec![http("web", "https://medium.com/", Expect::AnyBelow(500), true)],
+        },
+        Service {
+            id: "linkedin",
+            title: "LinkedIn",
+            group: Group::Social,
+            critical: false,
+            domains: &["linkedin.com", "licdn.com"],
+            targets: vec![http(
+                "web",
+                "https://www.linkedin.com/",
+                Expect::AnyBelow(500),
+                true,
+            )],
+        },
+        Service {
+            id: "bluesky",
+            title: "Bluesky",
+            group: Group::Social,
+            critical: false,
+            domains: &["bsky.app", "bsky.social", "bsky.network", "cdn.bsky.app"],
+            targets: vec![
+                http("web", "https://bsky.app/", Expect::AnyBelow(500), true),
+                http(
+                    "api",
+                    "https://public.api.bsky.app/xrpc/app.bsky.actor.getProfile?actor=bsky.app",
+                    Expect::AnyBelow(500),
+                    true,
+                ),
+            ],
+        },
+        Service {
+            id: "netflix",
+            title: "Netflix",
+            group: Group::Media,
+            critical: false,
+            domains: &["netflix.com", "nflxvideo.net", "nflximg.net", "nflxext.com"],
+            targets: vec![http(
+                "web",
+                "https://www.netflix.com/",
+                Expect::AnyBelow(500),
+                true,
+            )],
+        },
+        Service {
+            id: "claude",
+            title: "Claude",
+            group: Group::Ai,
+            critical: false,
+            domains: &["claude.ai", "anthropic.com"],
+            targets: vec![
+                http("web", "https://claude.ai/", Expect::AnyBelow(500), true),
+                http(
+                    "api",
+                    "https://api.anthropic.com/v1/models",
+                    Expect::AnyBelow(500),
+                    true,
+                ),
+            ],
+        },
+        Service {
             id: "steam",
             title: "Steam",
             group: Group::Games,
@@ -311,6 +432,15 @@ pub fn services() -> Vec<Service> {
 
 pub fn by_id(id: &str) -> Option<Service> {
     services().into_iter().find(|s| s.id == id)
+}
+
+/// Минимальный набор для проверки «интернет жив», когда все подсистемы
+/// выключены: не нужно гонять весь каталог каждые полминуты.
+pub fn idle_check() -> Vec<Service> {
+    ["google", "cloudflare"]
+        .iter()
+        .filter_map(|id| by_id(id))
+        .collect()
 }
 
 pub fn critical() -> Vec<Service> {
@@ -345,5 +475,14 @@ mod tests {
         }
         assert_eq!(by_id("youtube").unwrap().title, "YouTube");
         assert!(critical().iter().any(|s| s.id == "chatgpt"));
+    }
+
+    #[test]
+    fn auto_catalog_covers_blocked_services() {
+        let critical_ids: Vec<&str> = critical().iter().map(|s| s.id).collect();
+        for id in ["youtube", "discord", "telegram", "chatgpt", "soundcloud", "reddit"] {
+            assert!(critical_ids.contains(&id), "{id} должен быть критичным для Auto");
+        }
+        assert_eq!(idle_check().len(), 2);
     }
 }

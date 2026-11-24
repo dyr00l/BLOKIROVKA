@@ -20,10 +20,10 @@ fn exe_path() -> anyhow::Result<std::path::PathBuf> {
 
 pub fn ensure(admin: bool) {
     // Без прав задача с HIGHEST не создастся — остаётся HKCU\Run.
+    // С правами пересоздаём задачу каждый раз: так обновляется путь к exe,
+    // если пользователь перенёс или переустановил приложение.
     if admin {
-        if !task_exists() {
-            let _ = enable();
-        }
+        let _ = enable();
     } else if !is_enabled() {
         let _ = enable();
     }

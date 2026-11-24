@@ -158,6 +158,8 @@ pub struct Snapshot {
     pub auto_action: Option<String>,
     pub online: bool,
     pub admin: bool,
+    /// Настроен ли постоянный запуск с правами администратора (без UAC).
+    pub elevated: bool,
     pub last_probe_secs: Option<u64>,
     pub probing: bool,
     pub proxy_ok: Option<bool>,
@@ -305,6 +307,7 @@ fn initial_snapshot(cfg: &AppConfig) -> Snapshot {
         auto_action: None,
         online: false,
         admin: winapi::is_admin(),
+        elevated: false,
         last_probe_secs: None,
         probing: false,
         proxy_ok: None,
@@ -340,13 +343,17 @@ impl Managed {
         }
     }
 
-    fn check_alive(&mut self) {
+    /// Возвращает код завершения и наработку, если процесс только что упал.
+    fn check_alive(&mut self) -> Option<(std::process::ExitStatus, Duration)> {
         if let Some(child) = self.child.as_mut() {
             if let Some(status) = child.has_exited() {
+                let uptime = child.started.elapsed();
                 self.child = None;
                 self.set(SubState::Error, format!("процесс завершился ({status})"));
+                return Some((status, uptime));
             }
         }
+        None
     }
 }
 
@@ -391,9 +398,17 @@ pub struct Engine {
     tg: Managed,
     dpi_key: Option<String>,
     dpi_strategy: Option<String>,
+    /// Когда winws последний раз реально поднялся: нужно, чтобы Auto не
+    /// эскалировал в VPN по пробе, снятой до включения Zapret.
+    dpi_started_at: Option<Instant>,
     /// Сколько раз подряд winws упал сразу после старта: после нескольких
     /// неудач перестаём долбить перезапуск каждые 15 секунд.
     dpi_fail_streak: u32,
+    /// Сколько раз winws завершился уже после успешного старта. После трёх
+    /// таких падений пробуем следующую стратегию, а не долбим ту же.
+    dpi_exit_streak: u32,
+    /// Сколько стратегий уже перебрали на этой сети.
+    dpi_rotations: u32,
     vpn_key: Option<String>,
     tg_key: Option<String>,
 
@@ -421,6 +436,13 @@ pub struct Engine {
     bench_gen_seen: u64,
 
     last_probe: Option<Instant>,
+    /// Когда последний раз проверяли весь каталог сервисов (а не только
+    /// критичные). Полный обход — раз в 2 минуты, чтобы не гонять 40 запросов
+    /// каждые полминуты.
+    last_full_probe: Option<Instant>,
+    /// TgWsProxy — GUI-приложение (Tk + pystray): его окно может появиться
+    /// позже старта, поэтому прячем его повторно, пока процесс жив.
+    last_tg_hide: Option<Instant>,
     last_ping: Option<Instant>,
     last_game_poll: Option<Instant>,
     last_save: Instant,
@@ -489,7 +511,10 @@ impl Engine {
             health: HealthTracker::default(),
             dpi_key: None,
             dpi_strategy: None,
+            dpi_started_at: None,
             dpi_fail_streak: 0,
+            dpi_exit_streak: 0,
+            dpi_rotations: 0,
             vpn_key: None,
             tg_key: None,
             servers: Vec::new(),
@@ -512,6 +537,8 @@ impl Engine {
             bench: Arc::new(Mutex::new(BenchShared::default())),
             bench_gen_seen: 0,
             last_probe: None,
+            last_full_probe: None,
+            last_tg_hide: None,
             last_ping: None,
             last_game_poll: None,
             last_save: Instant::now(),
@@ -542,6 +569,15 @@ impl Engine {
             );
         }
         engine.maybe_install_autostart();
+        engine.sync_elevation();
+        {
+            let runtime = engine.paths.runtime.clone();
+            std::thread::spawn(move || {
+                if let Err(err) = crate::platform::shortcut::ensure_start_menu(&runtime) {
+                    tracing::warn!("ярлык в меню «Пуск»: {err:#}");
+                }
+            });
+        }
         engine
     }
 
@@ -579,9 +615,24 @@ impl Engine {
         self.apply_bench_results();
         self.drain_probes();
 
-        self.dpi.check_alive();
+        if let Some((status, uptime)) = self.dpi.check_alive() {
+            self.note_dpi_exit(status, uptime);
+        }
         self.vpn.check_alive();
         self.tg.check_alive();
+        // Окно TgWsProxy принадлежит другому процессу и живёт своей жизнью:
+        // PyInstaller/Tk показывает его не сразу. Прячем регулярно, иначе
+        // пользователь видит «второе приложение» рядом с BLOKIROVKA.
+        if let Some(child) = self.tg.child.as_ref() {
+            let due = self
+                .last_tg_hide
+                .map(|t| t.elapsed() >= Duration::from_secs(2))
+                .unwrap_or(true);
+            if due {
+                winapi::hide_process_windows(child.pid);
+                self.last_tg_hide = Some(Instant::now());
+            }
+        }
 
         self.poll_game();
 
@@ -684,13 +735,9 @@ impl Engine {
         self.auto_vpn_active = false;
         self.vpn_key = None;
         if !on {
-            self.cfg.auto.enabled = false;
-            self.cfg.vpn.split_domains.clear();
-            self.log(
-                LogLevel::Info,
-                "auto",
-                "авто выключено: VPN выключен вручную",
-            );
+            // Auto — независимый режим: выключение VPN не должно его сбрасывать,
+            // иначе следующая же проверка снова включит нужный обход.
+            self.log(LogLevel::Info, "vpn", "VPN выключен вручную");
         }
         self.save_config();
     }
@@ -700,12 +747,7 @@ impl Engine {
         self.dpi_key = None;
         self.dpi.retry_at = None;
         if !on {
-            self.cfg.auto.enabled = false;
-            self.log(
-                LogLevel::Info,
-                "auto",
-                "авто выключено: Zapret выключен вручную",
-            );
+            self.log(LogLevel::Info, "zapret", "Zapret выключен вручную");
         }
         self.save_config();
     }
@@ -732,7 +774,13 @@ impl Engine {
         {
             incoming.tg.secret = old.tg.secret.clone();
         }
-        incoming.auto.enabled = self.cfg.auto.enabled;
+        // Включённость подсистем и Auto — состояние движка, а не черновика UI.
+        // Иначе сохранение любой настройки выключало Zapret/VPN, которые Auto
+        // успел поднять (жалоба «Zapret взял и выключился»).
+        incoming.auto.enabled = old.auto.enabled;
+        incoming.vpn.enabled_on_start = old.vpn.enabled_on_start;
+        incoming.dpi.enabled_on_start = old.dpi.enabled_on_start;
+        incoming.tg.enabled_on_start = old.tg.enabled_on_start;
 
         if incoming.ui.autostart != old.ui.autostart {
             let enable = incoming.ui.autostart;
@@ -747,6 +795,7 @@ impl Engine {
                 }
             });
         }
+        let elevation_changed = incoming.ui.always_admin != old.ui.always_admin;
 
         if incoming.vpn.socks_direct_port != old.vpn.socks_direct_port
             || incoming.vpn.socks_proxy_port != old.vpn.socks_proxy_port
@@ -771,6 +820,9 @@ impl Engine {
         }
 
         self.cfg = incoming;
+        if elevation_changed {
+            self.sync_elevation();
+        }
         self.save_config();
         self.log(LogLevel::Info, "settings", "настройки сохранены");
     }
@@ -791,6 +843,28 @@ impl Engine {
         }
         let admin = self.admin;
         std::thread::spawn(move || crate::platform::autostart::ensure(admin));
+    }
+
+    /// Одноразовая настройка: при запуске с правами создаём задачу
+    /// Планировщика, чтобы следующие запуски тоже были с правами, но без UAC.
+    fn sync_elevation(&self) {
+        let enabled = self.cfg.ui.always_admin;
+        let admin = self.admin;
+        let runtime = self.paths.runtime.clone();
+        let ready = crate::platform::elevate::is_ready(&runtime);
+        if admin && enabled {
+            std::thread::spawn(move || {
+                if let Err(err) = crate::platform::elevate::install_launch_task(&runtime) {
+                    tracing::warn!("постоянный запуск с правами: {err:#}");
+                }
+            });
+        } else if !enabled && ready {
+            std::thread::spawn(move || {
+                if let Err(err) = crate::platform::elevate::remove_launch_task(&runtime) {
+                    tracing::warn!("не удалось выключить постоянный запуск с правами: {err:#}");
+                }
+            });
+        }
     }
 
     // ─────────────────────────────────────── подписки и серверы
@@ -1083,20 +1157,38 @@ impl Engine {
         if self.probing || self.bench.lock().view.running || self.game.active {
             return;
         }
-        let want_status = self.cfg.auto.enabled
+        let idle = !(self.cfg.auto.enabled
             || self.cfg.vpn.enabled_on_start
             || self.cfg.dpi.enabled_on_start
-            || self.cfg.tg.enabled_on_start;
-        if !want_status {
-            return;
-        }
-        let interval = self.cfg.auto.interval_secs.clamp(5, 600);
+            || self.cfg.tg.enabled_on_start);
+        let interval = if idle {
+            120
+        } else {
+            self.cfg.auto.interval_secs.clamp(5, 600)
+        };
         let due = self
             .last_probe
             .map(|t| t.elapsed() >= Duration::from_secs(interval))
             .unwrap_or(true);
         if due {
-            self.spawn_probe(targets::critical(), true);
+            if idle {
+                // Всё выключено — достаточно понять, есть ли интернет.
+                self.spawn_probe(targets::idle_check(), true);
+                return;
+            }
+            // Критичные сервисы проверяем каждый круг — Auto должен узнавать
+            // о блокировке SoundCloud/YouTube в течение полуминуты. Остальной
+            // каталог обходим раз в 2 минуты, чтобы не тратить сеть зря.
+            let full = self
+                .last_full_probe
+                .map(|t| t.elapsed() >= Duration::from_secs(120))
+                .unwrap_or(true);
+            if full {
+                self.last_full_probe = Some(Instant::now());
+                self.spawn_probe(targets::services(), true);
+            } else {
+                self.spawn_probe(targets::critical(), true);
+            }
         }
     }
 
@@ -1190,9 +1282,17 @@ impl Engine {
             return;
         }
 
-        let failing: Vec<targets::Service> = targets::critical()
+        // Критический сервис реагирует уже на первую неудачу (Degraded),
+        // остальные — после двух подряд. Так SoundCloud/YouTube не ждут
+        // лишние полминуты, но случайный сбой второстепенного сайта не
+        // переключает весь трафик.
+        let failing: Vec<targets::Service> = targets::services()
             .into_iter()
-            .filter(|s| self.health.level(s.id) == HealthLevel::Down)
+            .filter(|s| match self.health.level(s.id) {
+                HealthLevel::Down => true,
+                HealthLevel::Degraded => s.critical,
+                _ => false,
+            })
             .collect();
 
         if failing.is_empty() {
@@ -1252,24 +1352,27 @@ impl Engine {
             }
         }
 
-        // 2. Если Zapret уже включён — подбираем стратегию.
-        if self.cfg.dpi.enabled_on_start
-            && self.dpi.info.state == SubState::Running
-            && self.cfg.dpi.auto_strategy
-            && self.learned.network(&self.network).and_then(|n| n.benchmarked_at.clone()).is_none()
-            && !self.want_vpn()
-        {
-            self.log(
-                LogLevel::Info,
-                "auto",
-                "стратегия Zapret не помогает — подбираю лучшую",
-            );
-            self.auto_action = Some(("Auto: подбираю стратегию Zapret".into(), Instant::now()));
-            self.start_benchmark(false).await;
-            return;
-        }
+        // 2. Если Zapret уже включён, но не помогает — не запускаем полный
+        // перебор стратегий автоматически. Перебор останавливает winws на
+        // несколько минут, и это выглядит как «Zapret сам выключился».
+        // Вместо этого ensure_dpi сам меняет стратегию после падений winws,
+        // а полный подбор доступен кнопкой «Подобрать стратегию».
 
-        // 3. Эскалация в VPN.
+        // 3. Эскалация в VPN. Но если Zapret уже поднят — сначала ждём пробу,
+        // снятую после его запуска: иначе Auto уйдёт в VPN по устаревшей
+        // неудаче, не дав обходу DPI шанса сработать.
+        if self.cfg.dpi.enabled_on_start
+            && matches!(
+                self.dpi.info.state,
+                SubState::Running | SubState::Starting
+            )
+        {
+            let started = self.dpi_started_at.unwrap_or_else(Instant::now);
+            let fresh = self.last_probe.map(|t| t >= started).unwrap_or(false);
+            if !fresh || started.elapsed() < Duration::from_secs(20) {
+                return;
+            }
+        }
         if self.cfg.auto.escalate_to_vpn && !self.cfg.vpn.enabled_on_start {
             if self.servers.is_empty() {
                 if !self.warned_no_server {
@@ -1352,6 +1455,23 @@ impl Engine {
             self.dpi.retry_at = Some(Instant::now() + Duration::from_secs(6));
             return;
         };
+        // Три падения подряд — почти всегда «стратегия не подходит этой сети».
+        // Меняем её сами, без многоминутного перебора, который останавливает
+        // Zapret целиком.
+        if self.dpi_exit_streak >= 3 && self.cfg.dpi.auto_strategy {
+            if self.dpi_rotations < install.strategies.len() as u32 {
+                self.rotate_strategy(&install);
+                self.dpi_exit_streak = 0;
+            } else {
+                self.dpi.set(
+                    SubState::Error,
+                    "winws не держится ни с одной стратегией — проверьте конфликт с другим VPN",
+                );
+                self.dpi.retry_at = Some(Instant::now() + Duration::from_secs(300));
+                self.dpi_exit_streak = 0;
+                return;
+            }
+        }
         if install.strategies.is_empty() && self.cfg.dpi.custom_args.is_none() {
             self.dpi.set(SubState::Error, "в сборке нет стратегий (.bat)");
             self.dpi.retry_at = Some(Instant::now() + Duration::from_secs(20));
@@ -1394,10 +1514,13 @@ impl Engine {
             Ok(child) => {
                 self.dpi.child = Some(child);
                 tokio::time::sleep(Duration::from_millis(1200)).await;
-                self.dpi.check_alive();
+                if let Some((status, uptime)) = self.dpi.check_alive() {
+                    self.note_dpi_exit(status, uptime);
+                }
                 if self.dpi.child.is_some() {
                     self.dpi_key = Some(key);
                     self.dpi_strategy = Some(strategy.name.clone());
+                    self.dpi_started_at = Some(Instant::now());
                     self.dpi_fail_streak = 0;
                     self.dpi.set(SubState::Running, format!("стратегия {}", strategy.name));
                     self.log(
@@ -1432,6 +1555,71 @@ impl Engine {
                 self.dpi.retry_at = Some(Instant::now() + delay);
             }
         }
+    }
+
+    fn note_dpi_exit(&mut self, status: std::process::ExitStatus, uptime: Duration) {
+        self.dpi_started_at = None;
+        if uptime >= Duration::from_secs(90) {
+            self.dpi_exit_streak = 1;
+            self.dpi_rotations = 0;
+        } else {
+            self.dpi_exit_streak = self.dpi_exit_streak.saturating_add(1);
+        }
+        self.log(
+            LogLevel::Warn,
+            "zapret",
+            format!(
+                "winws завершился ({status}) через {} с — перезапускаю",
+                uptime.as_secs()
+            ),
+        );
+    }
+
+    /// Следующая стратегия по кругу. Возвращает true, если стратегия сменилась.
+    fn rotate_strategy(&mut self, install: &zapret::Install) -> bool {
+        if install.strategies.len() < 2 {
+            return false;
+        }
+        let current = self
+            .cfg
+            .dpi
+            .strategy
+            .clone()
+            .or_else(|| self.dpi_strategy.clone());
+        let next = match current
+            .as_deref()
+            .and_then(|id| install.strategies.iter().position(|s| s.id == id))
+        {
+            Some(pos) => &install.strategies[(pos + 1) % install.strategies.len()],
+            None => &install.strategies[0],
+        };
+        if current.as_deref() == Some(next.id.as_str()) {
+            return false;
+        }
+        self.dpi_rotations = self.dpi_rotations.saturating_add(1);
+        self.cfg.dpi.strategy = Some(next.id.clone());
+        self.dpi_key = None;
+        self.dpi.retry_at = None;
+        self.learned_mut_best(&next.id);
+        self.save_config();
+        self.log(
+            LogLevel::Warn,
+            "zapret",
+            format!(
+                "стратегия {} не держится — пробую {} ({}/{})",
+                current.unwrap_or_else(|| "general".into()),
+                next.name,
+                self.dpi_rotations,
+                install.strategies.len()
+            ),
+        );
+        true
+    }
+
+    fn learned_mut_best(&mut self, id: &str) {
+        let net = self.learned.network_mut(&self.network);
+        net.best_strategy = Some(id.to_string());
+        self.learned_dirty = true;
     }
 
     /// Задержка перед следующей попыткой: 15 с → 60 с → 5 мин.
@@ -1509,6 +1697,7 @@ impl Engine {
         }
         self.dpi_key = None;
         self.dpi_strategy = None;
+        self.dpi_started_at = None;
         self.dpi.set(SubState::Off, "выключено");
     }
 
@@ -2185,6 +2374,7 @@ impl Engine {
             auto_action: self.auto_action.as_ref().map(|(t, _)| t.clone()),
             online: self.online,
             admin: self.admin,
+            elevated: crate::platform::elevate::is_ready(&self.paths.runtime),
             last_probe_secs: self.last_probe.map(|t| t.elapsed().as_secs()),
             probing: self.probing,
             proxy_ok: self.proxy_ok,

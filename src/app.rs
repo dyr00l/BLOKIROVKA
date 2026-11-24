@@ -47,8 +47,9 @@ impl App {
         let snap = self.handle.snapshot();
         let full = ui.max_rect();
         let controls = 132.0;
+        // Не перекрываем края окна: там живут зоны изменения размера.
         let drag_rect = egui::Rect::from_min_max(
-            full.min,
+            egui::pos2(full.min.x + 6.0, full.min.y + 6.0),
             egui::pos2(full.max.x - controls, full.max.y),
         );
         let response = ui.interact(
@@ -263,6 +264,10 @@ impl App {
 
 impl eframe::App for App {
     fn update(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
+        // У окна без системной рамки нет своих зон изменения размера — рисуем
+        // их сами по краям: 6 px, курсор и BeginResize по нажатию.
+        handle_resize(ctx, self.maximized);
+
         if self.hide_frames > 0 {
             // eframe показывает окно после первого кадра даже при with_visible(false),
             // поэтому скрываем его ещё раз и сразу просим следующий кадр.
@@ -307,8 +312,14 @@ impl eframe::App for App {
                     .inner_margin(egui::Margin::symmetric(24, 14)),
             )
             .show(ctx, |ui| {
+                // Полоса прокрутки всегда занимает своё место: иначе её
+                // появление/исчезновение меняет ширину контента, и экран
+                // «дёргается» влево-вправо (жалоба про Обзор).
                 egui::ScrollArea::vertical()
                     .id_salt("content")
+                    .scroll_bar_visibility(
+                        egui::scroll_area::ScrollBarVisibility::AlwaysVisible,
+                    )
                     .auto_shrink([false, false])
                     .show(ui, |ui| self.content(ui));
             });
@@ -318,8 +329,65 @@ impl eframe::App for App {
     }
 }
 
-fn spawn_tray(handle: Handle, initial: TrayState) {
-    let state_handle = handle.clone();
+/// Ручные зоны изменения размера для окна без системной рамки.
+fn handle_resize(ctx: &egui::Context, maximized: bool) {
+    if maximized {
+        return;
+    }
+    const EDGE: f32 = 6.0;
+    let Some(pos) = ctx.input(|i| i.pointer.hover_pos()) else {
+        return;
+    };
+    let rect = ctx.input(|i| i.screen_rect());
+    if !rect.contains(pos) {
+        return;
+    }
+    let left = pos.x - rect.left() <= EDGE;
+    let right = rect.right() - pos.x <= EDGE;
+    let top = pos.y - rect.top() <= EDGE;
+    let bottom = rect.bottom() - pos.y <= EDGE;
+    let (dir, cursor) = match (top, bottom, left, right) {
+        (true, _, true, _) => (
+            egui::ResizeDirection::NorthWest,
+            egui::CursorIcon::ResizeNwSe,
+        ),
+        (true, _, _, true) => (
+            egui::ResizeDirection::NorthEast,
+            egui::CursorIcon::ResizeNeSw,
+        ),
+        (_, true, true, _) => (
+            egui::ResizeDirection::SouthWest,
+            egui::CursorIcon::ResizeNeSw,
+        ),
+        (_, true, _, true) => (
+            egui::ResizeDirection::SouthEast,
+            egui::CursorIcon::ResizeNwSe,
+        ),
+        (true, false, false, false) => (
+            egui::ResizeDirection::North,
+            egui::CursorIcon::ResizeVertical,
+        ),
+        (false, true, false, false) => (
+            egui::ResizeDirection::South,
+            egui::CursorIcon::ResizeVertical,
+        ),
+        (false, false, true, false) => (
+            egui::ResizeDirection::West,
+            egui::CursorIcon::ResizeHorizontal,
+        ),
+        (false, false, false, true) => (
+            egui::ResizeDirection::East,
+            egui::CursorIcon::ResizeHorizontal,
+        ),
+        _ => return,
+    };
+    ctx.set_cursor_icon(cursor);
+    if ctx.input(|i| i.pointer.primary_pressed()) {
+        ctx.send_viewport_cmd(egui::ViewportCommand::BeginResize(dir));
+    }
+}
+
+fn spawn_tray(handle: Handle, initial: TrayState) {    let state_handle = handle.clone();
     let action_handle = handle;
     crate::platform::tray::spawn(
         initial,

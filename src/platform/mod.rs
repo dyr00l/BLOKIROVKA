@@ -3,6 +3,7 @@ pub mod elevate;
 pub mod icon;
 pub mod job;
 pub mod logging;
+pub mod shortcut;
 pub mod single_instance;
 pub mod tray;
 pub mod winapi;

@@ -154,6 +154,8 @@ pub struct UiConfig {
     pub autostart: bool,
     pub show_advanced: bool,
     pub confirm_quit: bool,
+    /// Запускать с правами администратора без запроса UAC (задача Планировщика).
+    pub always_admin: bool,
 }
 
 impl Default for UiConfig {
@@ -165,6 +167,7 @@ impl Default for UiConfig {
             autostart: true,
             show_advanced: false,
             confirm_quit: false,
+            always_admin: true,
         }
     }
 }
@@ -460,6 +463,7 @@ mod tests {
         let back: AppConfig = toml::from_str(&text).unwrap();
         assert_eq!(back.version, CONFIG_VERSION);
         assert!(back.auto.enabled);
+        assert!(back.ui.always_admin);
         assert_eq!(back.tg.secret.len(), 32);
     }
 
