@@ -1,11 +1,17 @@
 //! Генерация иконок приложения и трея без внешних ассетов.
-//! Щит с градиентом; цветовая точка статуса рисуется отдельно.
+//! Щит на акцентной подложке; цветовая точка статуса рисуется отдельно.
 
 use eframe::egui;
 
+fn accent_rgb() -> [u8; 3] {
+    let c = crate::theme::accent();
+    [c.r(), c.g(), c.b()]
+}
+
 /// RGBA-иконка приложения (щит на скруглённом квадрате).
 pub fn app_icon(size: u32) -> egui::IconData {
-    let rgba = render_shield(size, [76, 141, 255], [71, 224, 160], None);
+    let accent = accent_rgb();
+    let rgba = render_shield(size, accent, accent, None);
     egui::IconData {
         rgba,
         width: size,
@@ -15,7 +21,8 @@ pub fn app_icon(size: u32) -> egui::IconData {
 
 /// Иконка трея; `status` — цвет точки статуса (None — без точки).
 pub fn tray_icon(size: u32, status: Option<[u8; 3]>) -> tray_icon::Icon {
-    let rgba = render_shield(size, [76, 141, 255], [71, 224, 160], status);
+    let accent = accent_rgb();
+    let rgba = render_shield(size, accent, accent, status);
     tray_icon::Icon::from_rgba(rgba, size, size).expect("valid tray icon")
 }
 

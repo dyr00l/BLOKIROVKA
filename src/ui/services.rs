@@ -10,21 +10,12 @@ use crate::theme;
 
 pub fn show(ui: &mut egui::Ui, ctx: &mut UiCtx) {
     let s = ctx.snap;
-    ui.horizontal(|ui| {
-        ui.vertical(|ui| {
-            ui.label(
-                egui::RichText::new("Сервисы")
-                    .font(theme::semibold(24.0))
-                    .color(theme::TEXT),
-            );
-            ui.label(
-                egui::RichText::new("проверка реальных endpoint'ов, а не только DNS")
-                    .size(12.0)
-                    .color(theme::TEXT_FAINT),
-            );
-        });
-        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-            if action_button(ui, "Проверить все", theme::VPN, true) {
+    page_header(
+        ui,
+        "Сервисы",
+        "проверка реальных endpoint'ов, а не только DNS",
+        |ui| {
+            if action_button(ui, "Проверить все", theme::accent(), true) {
                 ctx.send(Command::ProbeNow);
             }
             if let Some(p) = s.proxy_ok {
@@ -34,10 +25,10 @@ pub fn show(ui: &mut egui::Ui, ctx: &mut UiCtx) {
                     if p { theme::AUTO } else { theme::DANGER },
                 );
             }
-        });
-    });
+        },
+    );
 
-    ui.add_space(10.0);
+    ui.add_space(12.0);
     ui.horizontal(|ui| {
         status_dot(ui, health_color(s.health));
         ui.label(
@@ -46,18 +37,18 @@ pub fn show(ui: &mut egui::Ui, ctx: &mut UiCtx) {
                 .color(theme::TEXT_DIM),
         );
         if let Some(sec) = s.last_probe_secs {
-            ui.add_space(10.0);
+            ui.add_space(12.0);
             small(ui, format!("последняя проверка {sec} с назад"));
         }
         if s.game_active {
-            ui.add_space(10.0);
+            ui.add_space(12.0);
             pill(ui, "пробы на паузе (игра)", theme::WARN);
         }
     });
 
-    ui.add_space(10.0);
+    ui.add_space(12.0);
 
-    card_frame().show(ui, |ui| {
+    card(ui, |ui| {
         egui::Grid::new("services_grid")
             .num_columns(4)
             .spacing([16.0, 9.0])
@@ -94,7 +85,16 @@ pub fn show(ui: &mut egui::Ui, ctx: &mut UiCtx) {
                     } else {
                         format!("{} мс", service.avg_latency_ms)
                     };
-                    ui.label(egui::RichText::new(latency).size(12.0).color(theme::TEXT_DIM));
+                    let latency_color = if service.avg_latency_ms == 0 {
+                        theme::TEXT_FAINT
+                    } else {
+                        latency_color(service.avg_latency_ms)
+                    };
+                    ui.label(
+                        egui::RichText::new(latency)
+                            .size(12.0)
+                            .color(latency_color),
+                    );
                     ui.end_row();
 
                     if let Some(err) = &service.last_error {
@@ -112,7 +112,7 @@ pub fn show(ui: &mut egui::Ui, ctx: &mut UiCtx) {
             });
     });
 
-    ui.add_space(10.0);
+    ui.add_space(12.0);
     small(
         ui,
         "Проверки идут через системный путь (как видит браузер). Для VPN дополнительно проверяется proxy-канал.",

@@ -12,14 +12,16 @@ VPN + Zapret + TgWsProxy. Оно **управляет внешними бина�
 
 1. Прочитать `docs/ARCHITECTURE.md` (модули и потоки) и `docs/DECISIONS.md` (почему так).
 2. Прочитать `docs/HANDOFF.md` — там среда, грабли и что ещё не проверено.
-3. Сборка только GNU-тулчейном: `rust-toolchain.toml` и `.cargo/config.toml` менять нельзя
+3. Для любых изменений UI — прочитать `docs/DESIGN.md` и собирать экран только из
+   примитивов `src/ui/widgets.rs`. Цвета и отступы не задавать вручную в экранах.
+4. Сборка только GNU-тулчейном: `rust-toolchain.toml` и `.cargo/config.toml` менять нельзя
    (MSVC-линкера на машине нет).
 
 ## Команды
 
 ```powershell
 cargo check
-cargo test          # ожидается 28+ зелёных
+cargo test          # ожидается 30+ зелёных
 cargo build --release
 .\target\debug\blokirovka.exe --check
 ```
@@ -39,6 +41,10 @@ cargo build --release
 ## Грабли (сокращённо)
 
 - egui 0.32: `CornerRadius::same(u8)`, `Stroke::new(1.0_f32, …)`, `weak_text_color: Option<_>`.
+- egui 0.32: `ui.button`/`add_sized` не тянет кнопку на всю ширину — используйте
+  `Button::min_size`; `Frame::show` не растягивает карточку — используйте `widgets::card`.
+- UI: не использовать глифы `✕` и эмодзи-флаги — в Segoe UI Variable их нет, рисуется
+  квадрат. Для закрытия/удаления — `×` или рисуемая линиями иконка.
 - eframe 0.32: окно показывается после первого кадра даже при `with_visible(false)` —
   используется `hide_frames` в `App::update`.
 - tray-icon 0.26: иконка живёт в своём потоке с `pump_messages`, не в `App`.

@@ -82,8 +82,48 @@ pub fn mask_secret(s: &str) -> String {
     format!("{first}…{last}")
 }
 
+/// Убирает ANSI-последовательности цвета: дочерние процессы (sing-box, winws)
+/// пишут их даже при `NO_COLOR=1`, а в журнале нужен чистый текст.
+pub fn strip_ansi(s: &str) -> String {
+    let mut out = String::with_capacity(s.len());
+    let mut chars = s.chars().peekable();
+    while let Some(c) = chars.next() {
+        if c != '\u{1b}' {
+            out.push(c);
+            continue;
+        }
+        match chars.peek() {
+            Some('[') => {
+                chars.next();
+                while let Some(n) = chars.next() {
+                    if ('\u{40}'..='\u{7e}').contains(&n) {
+                        break;
+                    }
+                }
+            }
+            Some(']') => {
+                chars.next();
+                while let Some(n) = chars.next() {
+                    if n == '\u{7}' {
+                        break;
+                    }
+                    if n == '\u{1b}' {
+                        if chars.peek() == Some(&'\\') {
+                            chars.next();
+                        }
+                        break;
+                    }
+                }
+            }
+            _ => {}
+        }
+    }
+    out
+}
+
 /// Убирает из строки потенциальные секреты (uuid/hex/base64-подобные токены).
 pub fn redact_log_line(line: &str) -> String {
+    let line = strip_ansi(line);
     let mut out = String::with_capacity(line.len());
     let mut token = String::new();
     let flush = |token: &mut String, out: &mut String| {
@@ -127,6 +167,33 @@ pub fn clamp_text(s: &str, max: usize) -> String {
     }
 }
 
+/// Имя сервера для показа: убираем эмодзи-флаги (Windows рисует их как пару
+/// букв в рамках) и лишние пробелы. Само имя в конфиге не меняем.
+pub fn display_name(name: &str) -> String {
+    let mut out = String::with_capacity(name.len());
+    let mut prev_space = false;
+    for ch in name.chars() {
+        if ('\u{1F1E6}'..='\u{1F1FF}').contains(&ch) || ch == '\u{FE0F}' {
+            continue;
+        }
+        if ch.is_whitespace() {
+            if !prev_space && !out.is_empty() {
+                out.push(' ');
+            }
+            prev_space = true;
+        } else {
+            out.push(ch);
+            prev_space = false;
+        }
+    }
+    let trimmed = out.trim();
+    if trimmed.is_empty() {
+        name.trim().to_string()
+    } else {
+        trimmed.to_string()
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -143,6 +210,19 @@ mod tests {
     fn masks_secret() {
         assert_eq!(mask_secret("0123456789abcdef"), "0123…ef");
         assert_eq!(mask_secret("short"), "•••••");
+    }
+
+    #[test]
+    fn display_name_strips_flags() {
+        assert_eq!(display_name("🇫🇷 Франция 🔥"), "Франция 🔥");
+        assert_eq!(display_name("  🇩🇪  Германия  "), "Германия");
+        assert_eq!(display_name("🇺🇸"), "🇺🇸");
+    }
+
+    #[test]
+    fn ansi_is_stripped() {
+        assert_eq!(strip_ansi("\u{1b}[31mERROR\u{1b}[0m: тест"), "ERROR: тест");
+        assert_eq!(strip_ansi("без цвета"), "без цвета");
     }
 
     #[test]
