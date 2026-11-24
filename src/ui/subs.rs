@@ -8,28 +8,30 @@ use crate::core::runtime::Command;
 use crate::theme;
 use crate::util::{format_bytes, format_eta_secs, now_unix};
 
-pub fn show(ui: &mut egui::Ui, ctx: &mut UiCtx) {
+pub fn body(ui: &mut egui::Ui, ctx: &mut UiCtx) {
     let s = ctx.snap;
 
-    page_header(
-        ui,
-        "Подписки",
-        "ссылки v2rayNG / v2rayTun / Happ — серверы обновляются автоматически",
-        |ui| {
+    ui.horizontal(|ui| {
+        ui.label(
+            egui::RichText::new("Подписки")
+                .font(theme::semibold(15.0))
+                .color(theme::text()),
+        );
+        small(ui, "v2rayNG / v2rayTun / Happ");
+        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
             if action_button(ui, "Обновить все", theme::accent(), false) {
                 ctx.send(Command::RefreshSubscriptions);
                 ctx.toast("Обновляю подписки…");
             }
-        },
-    );
-
-    ui.add_space(12.0);
+        });
+    });
+    ui.add_space(8.0);
 
     card(ui, |ui| {
         ui.label(
             egui::RichText::new("Новая подписка")
                 .font(theme::semibold(15.0))
-                .color(theme::TEXT),
+                .color(theme::text()),
         );
         small(ui, "Вставьте ссылку на подписку (http/https)");
         ui.add_space(4.0);
@@ -72,12 +74,12 @@ pub fn show(ui: &mut egui::Ui, ctx: &mut UiCtx) {
                     ui.label(
                         egui::RichText::new(&sub.name)
                             .font(theme::semibold(15.0))
-                            .color(theme::TEXT),
+                            .color(theme::text()),
                     );
                     ui.label(
                         egui::RichText::new(crate::util::clamp_text(&sub.url, 70))
                             .size(10.5)
-                            .color(theme::TEXT_FAINT),
+                            .color(theme::text_faint()),
                     );
                 });
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
@@ -98,7 +100,7 @@ pub fn show(ui: &mut egui::Ui, ctx: &mut UiCtx) {
                     pill(
                         ui,
                         format!("{} серверов", sub.servers),
-                        if sub.servers > 0 { theme::AUTO } else { theme::TEXT_FAINT },
+                        if sub.servers > 0 { theme::ok() } else { theme::text_faint() },
                     );
                 });
             });
@@ -110,7 +112,7 @@ pub fn show(ui: &mut egui::Ui, ctx: &mut UiCtx) {
                 let p = (used as f32 / sub.total as f32).clamp(0.0, 1.0);
                 ui.add(
                     egui::ProgressBar::new(p)
-                        .fill(if p > 0.9 { theme::DANGER } else { theme::accent() })
+                        .fill(if p > 0.9 { theme::danger() } else { theme::accent() })
                         .desired_height(6.0),
                 );
                 ui.horizontal(|ui| {
@@ -121,7 +123,7 @@ pub fn show(ui: &mut egui::Ui, ctx: &mut UiCtx) {
                             format_bytes(sub.total)
                         ))
                         .size(11.0)
-                        .color(theme::TEXT_DIM),
+                        .color(theme::text_dim()),
                     );
                     ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                         if sub.expire_unix > 0 {
@@ -133,9 +135,9 @@ pub fn show(ui: &mut egui::Ui, ctx: &mut UiCtx) {
                             };
                             ui.label(
                                 egui::RichText::new(text).size(11.0).color(if left <= 0 {
-                                    theme::DANGER
+                                    theme::danger()
                                 } else {
-                                    theme::TEXT_FAINT
+                                    theme::text_faint()
                                 }),
                             );
                         }
@@ -163,7 +165,7 @@ pub fn show(ui: &mut egui::Ui, ctx: &mut UiCtx) {
                 ui.label(
                     egui::RichText::new(format!("ошибка: {err}"))
                         .size(11.5)
-                        .color(theme::DANGER),
+                        .color(theme::danger()),
                 );
             }
         });

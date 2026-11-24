@@ -16,7 +16,7 @@ pub fn show(ui: &mut egui::Ui, ctx: &mut UiCtx) {
     let s = ctx.snap;
 
     page_header(ui, "Обзор", &format!("Сеть · {}", s.network), |ui| {
-        let auto_color = if s.auto { theme::AUTO } else { theme::TEXT_FAINT };
+        let auto_color = if s.auto { theme::ok() } else { theme::text_faint() };
         let text = if s.auto { "Auto включено" } else { "Auto выключено" };
         if pill(ui, text, auto_color)
             .on_hover_text("Автоматически выбирает Zapret или VPN для проблемных сервисов")
@@ -25,7 +25,7 @@ pub fn show(ui: &mut egui::Ui, ctx: &mut UiCtx) {
             ctx.send(Command::SetAuto(!s.auto));
         }
         if !s.admin {
-            pill(ui, "нужен админ", theme::WARN);
+            pill(ui, "нужен админ", theme::warn());
         }
     });
 
@@ -78,7 +78,7 @@ pub fn show(ui: &mut egui::Ui, ctx: &mut UiCtx) {
 fn admin_banner(ui: &mut egui::Ui, ctx: &mut UiCtx) {
     card(ui, |ui| {
         ui.horizontal(|ui| {
-            icon_badge(ui, Icon::Shield, theme::WARN, 32.0);
+            icon_badge(ui, Icon::Shield, theme::warn(), 32.0);
             ui.add_space(12.0);
             let actions = 200.0;
             let text_w = (ui.available_width() - actions - 8.0).max(120.0);
@@ -90,7 +90,7 @@ fn admin_banner(ui: &mut egui::Ui, ctx: &mut UiCtx) {
                     ui.label(
                         egui::RichText::new("Ограниченный режим")
                             .font(theme::semibold(14.0))
-                            .color(theme::WARN),
+                            .color(theme::warn()),
                     );
                     ui.add(
                         egui::Label::new(
@@ -98,7 +98,7 @@ fn admin_banner(ui: &mut egui::Ui, ctx: &mut UiCtx) {
                                 "Дайте права один раз — Auto включит Zapret, а UAC больше не появится.",
                             )
                             .size(12.0)
-                            .color(theme::TEXT_DIM),
+                            .color(theme::text_dim()),
                         )
                         .truncate(),
                     );
@@ -108,7 +108,7 @@ fn admin_banner(ui: &mut egui::Ui, ctx: &mut UiCtx) {
                 egui::vec2(ui.available_width(), 32.0),
                 egui::Layout::right_to_left(egui::Align::Center),
                 |ui| {
-                    if action_button(ui, "Перезапустить с правами", theme::WARN, false) {
+                    if action_button(ui, "Перезапустить с правами", theme::warn(), false) {
                         match crate::platform::elevate::restart() {
                             Ok(()) => {
                                 ctx.toast("Подтвердите запрос UAC — приложение перезапустится");
@@ -128,8 +128,8 @@ fn admin_banner(ui: &mut egui::Ui, ctx: &mut UiCtx) {
 
 fn auto_banner(ui: &mut egui::Ui, action: &str) {
     egui::Frame::new()
-        .fill(theme::CARD)
-        .stroke(egui::Stroke::new(1.0_f32, theme::AUTO.gamma_multiply(0.45)))
+        .fill(theme::card())
+        .stroke(egui::Stroke::new(1.0_f32, theme::ok().gamma_multiply(0.45)))
         .corner_radius(egui::CornerRadius::same(theme::RADIUS_CARD))
         .inner_margin(egui::Margin::symmetric(14, 9))
         .show(ui, |ui| {
@@ -139,9 +139,9 @@ fn auto_banner(ui: &mut egui::Ui, action: &str) {
                     egui::RichText::new("AUTO")
                         .size(10.5)
                         .strong()
-                        .color(theme::AUTO),
+                        .color(theme::ok()),
                 );
-                ui.label(egui::RichText::new(action).size(12.5).color(theme::TEXT));
+                ui.label(egui::RichText::new(action).size(12.5).color(theme::text()));
             });
         });
 }
@@ -149,13 +149,13 @@ fn auto_banner(ui: &mut egui::Ui, action: &str) {
 fn hero(ui: &mut egui::Ui, ctx: &mut UiCtx) {
     let s = ctx.snap;
     let (headline, color) = if s.health == HealthLevel::Down {
-        ("Часть сервисов недоступна", theme::DANGER)
+        ("Часть сервисов недоступна", theme::danger())
     } else if s.auto {
-        ("Защита под управлением Auto", theme::AUTO)
+        ("Защита под управлением Auto", theme::ok())
     } else if s.want_vpn || s.want_dpi || s.want_tg {
         ("Ручной режим", theme::accent())
     } else {
-        ("Всё выключено", theme::TEXT_DIM)
+        ("Всё выключено", theme::text_dim())
     };
     let first_probe = s.probing && s.last_probe_secs.is_none();
     let mut subtitle = if first_probe {
@@ -192,7 +192,7 @@ fn hero(ui: &mut egui::Ui, ctx: &mut UiCtx) {
         ui.horizontal(|ui| {
             icon_badge(ui, Icon::Shield, color, 44.0);
             ui.add_space(12.0);
-            let actions = 252.0;
+            let actions = 148.0;
             let text_w = (ui.available_width() - actions - 8.0).max(120.0);
             ui.allocate_ui_with_layout(
                 egui::vec2(text_w, 44.0),
@@ -202,11 +202,11 @@ fn hero(ui: &mut egui::Ui, ctx: &mut UiCtx) {
                     ui.label(
                         egui::RichText::new(headline)
                             .font(theme::semibold(16.5))
-                            .color(theme::TEXT),
+                            .color(theme::text()),
                     );
                     ui.add(
                         egui::Label::new(
-                            egui::RichText::new(subtitle).size(12.0).color(theme::TEXT_DIM),
+                            egui::RichText::new(subtitle).size(12.0).color(theme::text_dim()),
                         )
                         .truncate(),
                     );
@@ -216,10 +216,6 @@ fn hero(ui: &mut egui::Ui, ctx: &mut UiCtx) {
                 egui::vec2(ui.available_width(), 34.0),
                 egui::Layout::right_to_left(egui::Align::Center),
                 |ui| {
-                    let auto_label = if s.auto { "Auto включено" } else { "Включить Auto" };
-                    if action_button(ui, auto_label, theme::accent(), s.auto) {
-                        ctx.send(Command::SetAuto(!s.auto));
-                    }
                     let probe_label = if s.probing { "Проверяю…" } else { "Проверить сейчас" };
                     if action_button(ui, probe_label, theme::accent(), false) && !s.probing {
                         ctx.send(Command::ProbeNow);
@@ -271,7 +267,7 @@ fn cards_row(ui: &mut egui::Ui, ctx: &mut UiCtx) {
 
     ui.spacing_mut().item_spacing.x = spacing;
     ui.horizontal(|ui| {
-        let vpn_color = if s.want_vpn { subsystem_color(&s.vpn) } else { theme::TEXT_FAINT };
+        let vpn_color = if s.want_vpn { subsystem_color(&s.vpn) } else { theme::text_faint() };
         let r = action_card(
             ui,
             card_width,
@@ -287,7 +283,8 @@ fn cards_row(ui: &mut egui::Ui, ctx: &mut UiCtx) {
         );
         if r.clicked() {
             if s.servers.is_empty() {
-                ctx.go(Screen::Subscriptions);
+                ctx.go(Screen::Vpn);
+                ctx.inputs.vpn_tab = 1;
                 ctx.toast("Сначала добавьте подписку или ссылку на сервер");
             } else {
                 ctx.send(Command::SetVpn(!s.want_vpn));
@@ -297,7 +294,7 @@ fn cards_row(ui: &mut egui::Ui, ctx: &mut UiCtx) {
             r.on_hover_text("VLESS/VMess/Trojan через sing-box");
         }
 
-        let dpi_color = if s.want_dpi { subsystem_color(&s.dpi) } else { theme::TEXT_FAINT };
+        let dpi_color = if s.want_dpi { subsystem_color(&s.dpi) } else { theme::text_faint() };
         let r = action_card(
             ui,
             card_width,
@@ -315,7 +312,7 @@ fn cards_row(ui: &mut egui::Ui, ctx: &mut UiCtx) {
             ctx.send(Command::SetDpi(!s.want_dpi));
         }
 
-        let tg_color = if s.want_tg { subsystem_color(&s.tg) } else { theme::TEXT_FAINT };
+        let tg_color = if s.want_tg { subsystem_color(&s.tg) } else { theme::text_faint() };
         let r = action_card(
             ui,
             card_width,
@@ -340,13 +337,13 @@ fn install_card(ui: &mut egui::Ui, ctx: &mut UiCtx) {
         return;
     };
     let color = if install.error.is_some() {
-        theme::DANGER
+        theme::danger()
     } else {
         theme::accent()
     };
     egui::Frame::new()
-        .fill(theme::CARD)
-        .stroke(egui::Stroke::new(1.0_f32, theme::STROKE))
+        .fill(theme::card())
+        .stroke(egui::Stroke::new(1.0_f32, theme::stroke()))
         .corner_radius(egui::CornerRadius::same(theme::RADIUS_CARD))
         .inner_margin(egui::Margin::symmetric(16, 9))
         .show(ui, |ui| {
@@ -355,7 +352,7 @@ fn install_card(ui: &mut egui::Ui, ctx: &mut UiCtx) {
                 ui.label(
                     egui::RichText::new(format!("Установка · {}", install.component))
                         .size(12.5)
-                        .color(theme::TEXT),
+                        .color(theme::text()),
                 );
                 ui.add(
                     egui::ProgressBar::new(install.percent)
@@ -370,13 +367,13 @@ fn install_card(ui: &mut egui::Ui, ctx: &mut UiCtx) {
                         ui.label(
                             egui::RichText::new(&install.message)
                                 .size(11.0)
-                                .color(theme::TEXT_FAINT),
+                                .color(theme::text_faint()),
                         );
                     },
                 );
             });
             if let Some(err) = &install.error {
-                ui.label(egui::RichText::new(err).size(11.0).color(theme::DANGER));
+                ui.label(egui::RichText::new(err).size(11.0).color(theme::danger()));
             }
         });
 }
@@ -388,11 +385,11 @@ fn services_card(ui: &mut egui::Ui, ctx: &mut UiCtx) {
             ui.label(
                 egui::RichText::new("Сервисы")
                     .font(theme::semibold(15.5))
-                    .color(theme::TEXT),
+                    .color(theme::text()),
             );
             pill(ui, s.health.label(), health_color(s.health));
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                if action_button(ui, "Все сервисы", theme::TEXT_DIM, false) {
+                if action_button(ui, "Все сервисы", theme::text_dim(), false) {
                     ctx.go(Screen::Services);
                 }
             });
@@ -432,8 +429,8 @@ fn service_chip(ui: &mut egui::Ui, width: f32, svc: &ServiceHealth) -> bool {
     painter.rect(
         rect,
         egui::CornerRadius::same(6),
-        if hovered { theme::CARD_HOVER } else { theme::FIELD },
-        egui::Stroke::new(1.0_f32, if hovered { theme::STROKE_STRONG } else { theme::STROKE }),
+        if hovered { theme::card_hover() } else { theme::field() },
+        egui::Stroke::new(1.0_f32, if hovered { theme::stroke_strong() } else { theme::stroke() }),
         egui::StrokeKind::Inside,
     );
 
@@ -448,7 +445,7 @@ fn service_chip(ui: &mut egui::Ui, width: f32, svc: &ServiceHealth) -> bool {
         egui::Align2::LEFT_CENTER,
         crate::util::clamp_text(&svc.title, 18),
         egui::FontId::proportional(12.0),
-        theme::TEXT,
+        theme::text(),
     );
 
     let status = match svc.level {
@@ -483,7 +480,7 @@ fn quick_actions(ui: &mut egui::Ui, ctx: &mut UiCtx) {
         ui.label(
             egui::RichText::new("Быстрые действия")
                 .font(theme::semibold(15.5))
-                .color(theme::TEXT),
+                .color(theme::text()),
         );
         ui.add_space(8.0);
         ui.horizontal_wrapped(|ui| {
@@ -500,7 +497,7 @@ fn quick_actions(ui: &mut egui::Ui, ctx: &mut UiCtx) {
             {
                 ctx.send(Command::Benchmark);
             }
-            if action_button(ui, "Открыть журнал", theme::TEXT_DIM, false) {
+            if action_button(ui, "Открыть журнал", theme::text_dim(), false) {
                 ctx.go(Screen::Logs);
             }
         });
@@ -516,7 +513,7 @@ fn quick_actions(ui: &mut egui::Ui, ctx: &mut UiCtx) {
         }
         ui.add_space(6.0);
         ui.horizontal(|ui| {
-            status_dot(ui, if s.online { theme::AUTO } else { theme::DANGER });
+            status_dot(ui, if s.online { theme::ok() } else { theme::danger() });
             ui.label(
                 egui::RichText::new(if s.online {
                     "интернет доступен"
@@ -524,14 +521,14 @@ fn quick_actions(ui: &mut egui::Ui, ctx: &mut UiCtx) {
                     "интернет недоступен"
                 })
                 .size(11.5)
-                .color(theme::TEXT_DIM),
+                .color(theme::text_dim()),
             );
             if s.game_active {
                 ui.add_space(8.0);
                 ui.label(
                     egui::RichText::new("игровой режим")
                         .size(11.0)
-                        .color(theme::WARN),
+                        .color(theme::warn()),
                 );
             }
         });
@@ -544,7 +541,7 @@ fn server_card(ui: &mut egui::Ui, ctx: &mut UiCtx) {
         ui.label(
             egui::RichText::new("VPN-сервер")
                 .font(theme::semibold(15.5))
-                .color(theme::TEXT),
+                .color(theme::text()),
         );
         ui.add_space(4.0);
         let active = s
@@ -557,7 +554,7 @@ fn server_card(ui: &mut egui::Ui, ctx: &mut UiCtx) {
                 ui.label(
                     egui::RichText::new(crate::util::display_name(&server.name))
                         .size(13.0)
-                        .color(theme::TEXT),
+                        .color(theme::text()),
                 );
                 small(
                     ui,
@@ -565,13 +562,13 @@ fn server_card(ui: &mut egui::Ui, ctx: &mut UiCtx) {
                 );
                 let (ping, color) = ping_text(server.ping_ms);
                 ui.horizontal(|ui| {
-                    ui.label(egui::RichText::new("пинг").size(12.5).color(theme::TEXT_FAINT));
+                    ui.label(egui::RichText::new("пинг").size(12.5).color(theme::text_faint()));
                     ui.label(egui::RichText::new(ping).size(12.5).color(color));
                     ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                         ui.label(
                             egui::RichText::new(format!("всего {}", s.servers.len()))
                                 .size(12.5)
-                                .color(theme::TEXT_FAINT),
+                                .color(theme::text_faint()),
                         );
                     });
                 });
@@ -587,7 +584,8 @@ fn server_card(ui: &mut egui::Ui, ctx: &mut UiCtx) {
                 ctx.go(Screen::Vpn);
             }
             if s.subscriptions.is_empty() && action_button(ui, "Добавить подписку", theme::accent(), false) {
-                ctx.go(Screen::Subscriptions);
+                ctx.go(Screen::Vpn);
+                ctx.inputs.vpn_tab = 1;
             }
         });
         if let Some(sp) = &s.strategy {
@@ -596,8 +594,8 @@ fn server_card(ui: &mut egui::Ui, ctx: &mut UiCtx) {
         }
         if s.vpn.state == SubState::Running {
             let (label, color) = match s.proxy_ok {
-                Some(true) => ("VPN-канал отвечает", theme::AUTO),
-                Some(false) => ("VPN-канал не отвечает", theme::DANGER),
+                Some(true) => ("VPN-канал отвечает", theme::ok()),
+                Some(false) => ("VPN-канал не отвечает", theme::danger()),
                 None => ("VPN запущен", theme::accent()),
             };
             ui.add_space(4.0);

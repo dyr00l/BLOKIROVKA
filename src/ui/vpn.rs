@@ -17,7 +17,7 @@ pub fn show(ui: &mut egui::Ui, ctx: &mut UiCtx) {
         "VLESS · VMess · Trojan · Shadowsocks · Hysteria2 через sing-box",
         |ui| {
             let (label, color) = if s.want_vpn {
-                ("Выключить VPN", theme::DANGER)
+                ("Выключить VPN", theme::danger())
             } else {
                 ("Включить VPN", theme::accent())
             };
@@ -34,82 +34,106 @@ pub fn show(ui: &mut egui::Ui, ctx: &mut UiCtx) {
         },
     );
 
-    ui.add_space(12.0);
+    ui.add_space(10.0);
 
-    // Экран целиком прокручивается: серверов может быть много.
-    egui::ScrollArea::vertical()
-        .id_salt("vpn_scroll")
-        .auto_shrink([false, false])
-        .show(ui, |ui| {
-            if s.vpn.state == SubState::Error {
-                banner(ui, &s.vpn.detail, theme::DANGER);
-                ui.add_space(8.0);
-            }
-            if s.vpn.state == SubState::NotInstalled {
-                banner(
-                    ui,
-                    "sing-box не установлен — установите его в Настройках → Компоненты",
-                    theme::WARN,
-                );
-                ui.add_space(8.0);
-            }
-            if !s.admin {
-                banner(
-                    ui,
-                    "Без прав администратора VPN работает только как локальный прокси (без перехвата приложений)",
-                    theme::WARN,
-                );
-                ui.add_space(8.0);
-            }
+    if s.vpn.state == SubState::Error {
+        banner(ui, &s.vpn.detail, theme::danger());
+        ui.add_space(8.0);
+    }
+    if s.vpn.state == SubState::NotInstalled {
+        banner(
+            ui,
+            "sing-box не установлен — установите его в Настройках → Компоненты",
+            theme::warn(),
+        );
+        ui.add_space(8.0);
+    }
+    if !s.admin {
+        banner(
+            ui,
+            "Без прав администратора VPN работает только как локальный прокси (без перехвата приложений)",
+            theme::warn(),
+        );
+        ui.add_space(8.0);
+    }
 
-            let mut mode_changed = false;
-            card(ui, |ui| {
-                ui.horizontal(|ui| {
-                    ui.label(
-                        egui::RichText::new("Режим")
-                            .font(theme::semibold(15.0))
-                            .color(theme::TEXT),
-                    );
-                    ui.add_space(12.0);
-                    mode_changed |= ui
-                        .selectable_value(&mut ctx.cfg.vpn.mode, VpnMode::Split, "Раздельный")
-                        .changed();
-                    mode_changed |= ui
-                        .selectable_value(&mut ctx.cfg.vpn.mode, VpnMode::Full, "Полный")
-                        .changed();
-                    mode_changed |= ui
-                        .selectable_value(&mut ctx.cfg.vpn.mode, VpnMode::ProxyOnly, "Только прокси")
-                        .changed();
-                });
-                small(
-                    ui,
-                    match ctx.cfg.vpn.mode {
-                        VpnMode::Split => "В VPN идут только выбранные сервисы и домены, остальное — напрямую",
-                        VpnMode::Full => "Весь трафик компьютера идёт через VPN",
-                        VpnMode::ProxyOnly => "VPN слушает локальный порт; приложения настраиваются вручную",
-                    },
-                );
-                if ctx.cfg.vpn.mode == VpnMode::Full {
-                    ui.label(
-                        egui::RichText::new("Полный туннель может замедлить игры — Auto его не включает")
-                            .size(11.0)
-                            .color(theme::WARN),
-                    );
-                }
-            });
-            if mode_changed {
-                ctx.save();
-            }
+    tabs(
+        ui,
+        &mut ctx.inputs.vpn_tab,
+        &["Серверы", "Подписки", "Маршрутизация"],
+    );
+    ui.add_space(10.0);
 
-            ui.add_space(12.0);
-            servers_card(ui, ctx);
-
-            ui.add_space(12.0);
-            add_link_card(ui, ctx);
-
-            ui.add_space(12.0);
+    match ctx.inputs.vpn_tab {
+        1 => super::subs::body(ui, ctx),
+        2 => {
+            mode_card(ui, ctx);
+            ui.add_space(10.0);
             split_card(ui, ctx);
+        }
+        _ => {
+            mode_card(ui, ctx);
+            ui.add_space(10.0);
+            servers_card(ui, ctx);
+            ui.add_space(10.0);
+            add_link_card(ui, ctx);
+        }
+    }
+}
+
+fn mode_card(ui: &mut egui::Ui, ctx: &mut UiCtx) {
+    let mut changed = false;
+    card(ui, |ui| {
+        section(ui, "Режим", Some("что именно отправлять через VPN"));
+        ui.horizontal(|ui| {
+            changed |= ui
+                .selectable_value(&mut ctx.cfg.vpn.mode, VpnMode::Split, "Раздельный")
+                .changed();
+            changed |= ui
+                .selectable_value(&mut ctx.cfg.vpn.mode, VpnMode::Full, "Полный")
+                .changed();
+            changed |= ui
+                .selectable_value(&mut ctx.cfg.vpn.mode, VpnMode::ProxyOnly, "Только прокси")
+                .changed();
         });
+        small(
+            ui,
+            match ctx.cfg.vpn.mode {
+                VpnMode::Split => "В VPN идут только выбранные сервисы и домены, остальное — напрямую",
+                VpnMode::Full => "Весь трафик компьютера идёт через VPN",
+                VpnMode::ProxyOnly => "VPN слушает локальный порт; приложения настраиваются вручную",
+            },
+        );
+        if ctx.cfg.vpn.mode == VpnMode::Full {
+            ui.label(
+                egui::RichText::new("Полный туннель может замедлить игры — Auto его не включает")
+                    .size(11.0)
+                    .color(theme::warn()),
+            );
+        }
+        divider(ui);
+        changed |= switch(
+            ui,
+            &mut ctx.cfg.vpn.auto_select_best,
+            "Выбирать сервер автоматически (с учётом белых списков)",
+        )
+        .changed();
+        changed |= check(
+            ui,
+            &mut ctx.cfg.vpn.use_tun,
+            "Перехватывать трафик приложений (TUN, нужны права)",
+        )
+        .changed();
+        changed |= switch(
+            ui,
+            &mut ctx.cfg.vpn.full_tunnel,
+            "Полный туннель",
+        )
+        .changed();
+    });
+    if changed {
+        ctx.save();
+    }
 }
 
 fn servers_card(ui: &mut egui::Ui, ctx: &mut UiCtx) {
@@ -119,10 +143,10 @@ fn servers_card(ui: &mut egui::Ui, ctx: &mut UiCtx) {
             ui.label(
                 egui::RichText::new(format!("Серверы · {}", s.servers.len()))
                     .font(theme::semibold(15.0))
-                    .color(theme::TEXT),
+                    .color(theme::text()),
             );
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                if action_button(ui, "Обновить пинг", theme::TEXT_DIM, false) {
+                if action_button(ui, "Обновить пинг", theme::text_dim(), false) {
                     ctx.send(Command::ProbeNow);
                 }
             });
@@ -138,13 +162,13 @@ fn servers_card(ui: &mut egui::Ui, ctx: &mut UiCtx) {
             let row_bg = if server.active {
                 theme::accent().gamma_multiply(0.10)
             } else {
-                theme::BG_RAISED
+                theme::bg_raised()
             };
             egui::Frame::new()
                 .fill(row_bg)
                 .stroke(egui::Stroke::new(
                     1.0_f32,
-                    if server.active { theme::accent().gamma_multiply(0.6) } else { theme::STROKE },
+                    if server.active { theme::accent().gamma_multiply(0.6) } else { theme::stroke() },
                 ))
                 .corner_radius(egui::CornerRadius::same(10))
                 .inner_margin(egui::Margin::symmetric(12, 8))
@@ -158,17 +182,18 @@ fn servers_card(ui: &mut egui::Ui, ctx: &mut UiCtx) {
                             6.0,
                             egui::Stroke::new(
                                 1.5_f32,
-                                if server.active { theme::accent() } else { theme::STROKE_STRONG },
+                                if server.active { theme::accent() } else { theme::stroke_strong() },
                             ),
                         );
                         if server.active {
                             p.circle_filled(rect.center(), 3.2, theme::accent());
                         }
+                        country_flag(ui, &server.name, 22.0, 14.0);
                         ui.vertical(|ui| {
                             ui.label(
                                 egui::RichText::new(crate::util::display_name(&server.name))
                                     .size(13.0)
-                                    .color(theme::TEXT),
+                                    .color(theme::text()),
                             );
                             small(
                                 ui,
@@ -213,7 +238,7 @@ fn servers_card(ui: &mut egui::Ui, ctx: &mut UiCtx) {
                                     ui.label(
                                         egui::RichText::new(sub)
                                             .size(10.5)
-                                            .color(theme::TEXT_FAINT),
+                                            .color(theme::text_faint()),
                                     );
                                 }
                             },
@@ -230,7 +255,7 @@ fn add_link_card(ui: &mut egui::Ui, ctx: &mut UiCtx) {
         ui.label(
             egui::RichText::new("Добавить сервер по ссылке")
                 .font(theme::semibold(15.0))
-                .color(theme::TEXT),
+                .color(theme::text()),
         );
         small(ui, "vless://, vmess://, trojan://, ss://, hysteria2://, tuic://");
         ui.add_space(4.0);
@@ -264,7 +289,7 @@ fn split_card(ui: &mut egui::Ui, ctx: &mut UiCtx) {
             ui.label(
                 egui::RichText::new("Домены для VPN")
                     .font(theme::semibold(15.0))
-                    .color(theme::TEXT),
+                    .color(theme::text()),
             );
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                 if !s.split_domains.is_empty() && ui.small_button("очистить").clicked() {
@@ -293,7 +318,7 @@ fn split_card(ui: &mut egui::Ui, ctx: &mut UiCtx) {
                             ui.label(
                                 egui::RichText::new(domain)
                                     .size(11.5)
-                                    .color(theme::TEXT_DIM),
+                                    .color(theme::text_dim()),
                             );
                             if ui.small_button("×").clicked() {
                                 ctx.send(Command::RemoveSplitDomain(domain.clone()));

@@ -139,7 +139,23 @@ pub fn build_config(p: &ConfigParams) -> Value {
     if has_proxy {
         rules.push(json!({"inbound": ["in-proxy"], "outbound": "proxy"}));
         if !domains.is_empty() {
-            rules.push(json!({"domain_suffix": domains, "outbound": "proxy"}));
+            rules.push(json!({"domain_suffix": domains.clone(), "outbound": "proxy"}));
+        }
+        // Telegram ходит на DC по IP, а не только по домену: без этих CIDR
+        // клиент подключается напрямую и его блокирует DPI.
+        if domains
+            .iter()
+            .any(|d| d.contains("telegram") || d == "t.me" || d.ends_with(".t.me") || d.contains("telesco.pe"))
+        {
+            rules.push(json!({
+                "ip_cidr": [
+                    "91.108.0.0/16",
+                    "95.161.64.0/20",
+                    "149.154.160.0/20",
+                    "185.76.151.0/24"
+                ],
+                "outbound": "proxy"
+            }));
         }
         if p.route_local_proxy {
             rules.push(json!({"inbound": ["in-local"], "outbound": "proxy"}));

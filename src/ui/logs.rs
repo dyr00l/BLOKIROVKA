@@ -21,10 +21,10 @@ pub fn show(ui: &mut egui::Ui, ctx: &mut UiCtx) {
         "Журнал",
         &format!("{total} строк · предупреждений и ошибок: {errors}"),
         |ui| {
-            if action_button(ui, "Открыть папку", theme::TEXT_DIM, false) {
+            if action_button(ui, "Открыть папку", theme::text_dim(), false) {
                 let _ = open::that(&ctx.paths.logs);
             }
-            if action_button(ui, "Копировать", theme::TEXT_DIM, false) {
+            if action_button(ui, "Копировать", theme::text_dim(), false) {
                 let text = s
                     .logs
                     .iter()
@@ -34,7 +34,7 @@ pub fn show(ui: &mut egui::Ui, ctx: &mut UiCtx) {
                 ui.ctx().copy_text(text);
                 ctx.toast("Журнал скопирован");
             }
-            if action_button(ui, "Очистить", theme::TEXT_DIM, false) {
+            if action_button(ui, "Очистить", theme::text_dim(), false) {
                 ctx.send(crate::core::runtime::Command::ProbeNow);
                 ctx.toast("Журнал обновится после следующей проверки");
             }
@@ -50,8 +50,8 @@ pub fn show(ui: &mut egui::Ui, ctx: &mut UiCtx) {
     ui.add_space(6.0);
 
     egui::Frame::new()
-        .fill(theme::BG_RAISED)
-        .stroke(egui::Stroke::new(1.0_f32, theme::STROKE))
+        .fill(theme::bg_raised())
+        .stroke(egui::Stroke::new(1.0_f32, theme::stroke()))
         .corner_radius(egui::CornerRadius::same(theme::RADIUS_CARD))
         .inner_margin(egui::Margin::symmetric(12, 10))
         .show(ui, |ui| {
@@ -67,23 +67,23 @@ pub fn show(ui: &mut egui::Ui, ctx: &mut UiCtx) {
                             continue;
                         }
                         let color = match line.level {
-                            LogLevel::Info => theme::TEXT_DIM,
-                            LogLevel::Warn => theme::WARN,
-                            LogLevel::Error => theme::DANGER,
+                            LogLevel::Info => theme::text_dim(),
+                            LogLevel::Warn => theme::warn(),
+                            LogLevel::Error => theme::danger(),
                         };
                         let source_color = match line.source.as_str() {
                             "vpn" => theme::accent(),
                             "zapret" => theme::accent(),
                             "tgws" => theme::accent(),
-                            "auto" => theme::AUTO,
-                            _ => theme::TEXT_FAINT,
+                            "auto" => theme::ok(),
+                            _ => theme::text_faint(),
                         };
                         ui.horizontal_wrapped(|ui| {
                             ui.label(
                                 egui::RichText::new(&line.at)
                                     .monospace()
                                     .size(10.5)
-                                    .color(theme::TEXT_FAINT),
+                                    .color(theme::text_faint()),
                             );
                             ui.label(
                                 egui::RichText::new(format!("{:<7}", line.source))

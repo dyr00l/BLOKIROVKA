@@ -15,12 +15,15 @@ use crate::theme;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Icon {
+    Home,
     Globe,
     Bolt,
     Plane,
     Shield,
     Server,
     Spark,
+    List,
+    Gear,
 }
 
 pub fn mix(a: Color32, b: Color32, t: f32) -> Color32 {
@@ -29,28 +32,29 @@ pub fn mix(a: Color32, b: Color32, t: f32) -> Color32 {
 
 pub fn health_color(level: HealthLevel) -> Color32 {
     match level {
-        HealthLevel::Ok => theme::OK,
-        HealthLevel::Degraded => theme::WARN,
-        HealthLevel::Down => theme::DANGER,
-        HealthLevel::Unknown => theme::TEXT_FAINT,
+        HealthLevel::Ok => theme::ok(),
+        HealthLevel::Degraded => theme::warn(),
+        HealthLevel::Down => theme::danger(),
+        HealthLevel::Unknown => theme::text_faint(),
     }
 }
 
 pub fn subsystem_color(sys: &Subsystem) -> Color32 {
     match sys.state {
-        SubState::Running => theme::OK,
-        SubState::Starting | SubState::Stopping => theme::WARN,
-        SubState::Error => theme::DANGER,
-        SubState::NotInstalled => theme::WARN,
-        SubState::Off => theme::TEXT_FAINT,
+        SubState::Running => theme::ok(),
+        SubState::Starting | SubState::Stopping => theme::warn(),
+        SubState::Paused => theme::warn(),
+        SubState::Error => theme::danger(),
+        SubState::NotInstalled => theme::warn(),
+        SubState::Off => theme::text_faint(),
     }
 }
 
 /// Базовая карточка Fluent: слой `CARD`, рамка 1 px, радиус 8.
 pub fn card_frame() -> egui::Frame {
     egui::Frame::new()
-        .fill(theme::CARD)
-        .stroke(Stroke::new(1.0_f32, theme::STROKE))
+        .fill(theme::card())
+        .stroke(Stroke::new(1.0_f32, theme::stroke()))
         .corner_radius(CornerRadius::same(theme::RADIUS_CARD))
         .inner_margin(egui::Margin::symmetric(
             theme::CARD_PAD_X,
@@ -73,12 +77,12 @@ pub fn page_header(ui: &mut Ui, title: &str, subtitle: &str, right: impl FnOnce(
             ui.label(
                 egui::RichText::new(title)
                     .font(theme::semibold(24.0))
-                    .color(theme::TEXT),
+                    .color(theme::text()),
             );
             ui.label(
                 egui::RichText::new(subtitle)
                     .size(12.0)
-                    .color(theme::TEXT_FAINT),
+                    .color(theme::text_faint()),
             );
         });
         ui.allocate_ui_with_layout(
@@ -94,26 +98,26 @@ pub fn section(ui: &mut Ui, title: &str, subtitle: Option<&str>) {
     ui.label(
         egui::RichText::new(title)
             .font(theme::semibold(15.0))
-            .color(theme::TEXT),
+            .color(theme::text()),
     );
     if let Some(s) = subtitle {
-        ui.label(egui::RichText::new(s).size(12.0).color(theme::TEXT_FAINT));
+        ui.label(egui::RichText::new(s).size(12.0).color(theme::text_faint()));
     }
 }
 
 pub fn small(ui: &mut Ui, text: impl Into<String>) {
-    ui.label(egui::RichText::new(text).size(11.5).color(theme::TEXT_FAINT));
+    ui.label(egui::RichText::new(text).size(11.5).color(theme::text_faint()));
 }
 
 pub fn dim(ui: &mut Ui, text: impl Into<String>) {
-    ui.label(egui::RichText::new(text).size(13.0).color(theme::TEXT_DIM));
+    ui.label(egui::RichText::new(text).size(13.0).color(theme::text_dim()));
 }
 
 /// Нейтральная пилюля-чип: цвет только у текста и точки состояния.
 pub fn pill(ui: &mut Ui, text: impl Into<String>, color: Color32) -> Response {
     egui::Frame::new()
         .fill(Color32::from_rgba_unmultiplied(255, 255, 255, 10))
-        .stroke(Stroke::new(1.0_f32, theme::STROKE))
+        .stroke(Stroke::new(1.0_f32, theme::stroke()))
         .corner_radius(CornerRadius::same(theme::RADIUS_PILL))
         .inner_margin(egui::Margin::symmetric(9, 3))
         .show(ui, |ui| {
@@ -129,44 +133,149 @@ pub fn status_dot(ui: &mut Ui, color: Color32) {
 
 pub fn kv(ui: &mut Ui, key: &str, value: &str, color: Color32) {
     ui.horizontal(|ui| {
-        ui.label(egui::RichText::new(key).size(12.5).color(theme::TEXT_FAINT));
+        ui.label(egui::RichText::new(key).size(12.5).color(theme::text_faint()));
         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
             ui.label(egui::RichText::new(value).size(12.5).color(color));
         });
     });
 }
 
-/// Пункт навигации: скругление 6, индикатор-полоска акцента, высота 38.
-pub fn nav_item(ui: &mut Ui, selected: bool, label: &str) -> bool {
+/// Пункт навигации: иконка + подпись, скругление 8, индикатор акцента.
+pub fn nav_item(ui: &mut Ui, selected: bool, icon: Icon, label: &str) -> bool {
     let width = ui.available_width();
-    let (rect, resp) = ui.allocate_exact_size(Vec2::new(width, 38.0), Sense::click());
+    let (rect, resp) = ui.allocate_exact_size(Vec2::new(width, 40.0), Sense::click());
     let painter = ui.painter();
     if selected {
         painter.rect_filled(
             rect,
-            CornerRadius::same(6),
-            theme::accent().gamma_multiply(0.13),
+            CornerRadius::same(8),
+            theme::accent().gamma_multiply(0.14),
         );
         let bar = Rect::from_min_size(
-            Pos2::new(rect.left() + 2.0, rect.center().y - 8.0),
-            Vec2::new(3.0, 16.0),
+            Pos2::new(rect.left() + 2.0, rect.center().y - 9.0),
+            Vec2::new(3.0, 18.0),
         );
         painter.rect_filled(bar, CornerRadius::same(2), theme::accent());
     } else if resp.hovered() {
-        painter.rect_filled(rect, CornerRadius::same(6), theme::CARD_HOVER);
+        painter.rect_filled(rect, CornerRadius::same(8), theme::card_hover());
     }
+    let icon_rect = Rect::from_center_size(
+        Pos2::new(rect.left() + 25.0, rect.center().y),
+        Vec2::splat(17.0),
+    );
+    draw_icon(
+        painter,
+        icon_rect,
+        icon,
+        if selected {
+            theme::accent()
+        } else {
+            theme::text_faint()
+        },
+    );
     painter.text(
-        Pos2::new(rect.left() + 16.0, rect.center().y),
+        Pos2::new(rect.left() + 44.0, rect.center().y),
         Align2::LEFT_CENTER,
         label,
         egui::FontId::proportional(14.0),
         if selected {
-            theme::TEXT
+            theme::text()
         } else {
-            theme::TEXT_DIM
+            theme::text_dim()
         },
     );
     resp.on_hover_cursor(egui::CursorIcon::PointingHand).clicked()
+}
+
+/// Группа вкладок внутри раздела: активная — на карточке, остальные прозрачные.
+pub fn tabs(ui: &mut Ui, current: &mut usize, labels: &[&str]) {
+    egui::Frame::new()
+        .fill(theme::field())
+        .stroke(Stroke::new(1.0_f32, theme::stroke()))
+        .corner_radius(CornerRadius::same(theme::RADIUS_CONTROL))
+        .inner_margin(egui::Margin::same(3))
+        .show(ui, |ui| {
+            ui.spacing_mut().item_spacing.x = 2.0;
+            ui.horizontal(|ui| {
+                for (index, label) in labels.iter().enumerate() {
+                    let selected = *current == index;
+                    let button = egui::Button::new(
+                        egui::RichText::new(*label)
+                            .size(12.5)
+                            .color(if selected { theme::text() } else { theme::text_dim() }),
+                    )
+                    .fill(if selected {
+                        theme::card()
+                    } else {
+                        Color32::TRANSPARENT
+                    })
+                    .stroke(if selected {
+                        Stroke::new(1.0_f32, theme::stroke_strong())
+                    } else {
+                        Stroke::NONE
+                    })
+                    .corner_radius(CornerRadius::same(6))
+                    .min_size(Vec2::new(0.0, 28.0));
+                    if ui.add(button).clicked() {
+                        *current = index;
+                    }
+                }
+            });
+        });
+}
+
+/// Переключатель Fluent: дорожка 40×22, кружок, подпись кликабельна.
+pub fn switch(ui: &mut Ui, value: &mut bool, label: &str) -> Response {
+    let enabled = ui.is_enabled();
+    ui.horizontal(|ui| {
+        ui.spacing_mut().item_spacing.x = 10.0;
+        let (rect, track_resp) = ui.allocate_exact_size(Vec2::new(40.0, 22.0), Sense::click());
+        let text_resp = ui.add(
+            egui::Label::new(
+                egui::RichText::new(label)
+                    .size(13.0)
+                    .color(if enabled { theme::text() } else { theme::text_faint() }),
+            )
+            .sense(Sense::click()),
+        );
+        let mut resp = track_resp.union(text_resp);
+        if enabled && resp.clicked() {
+            *value = !*value;
+            resp.mark_changed();
+        }
+        let t = if *value { 1.0 } else { 0.0 };
+        let bg = theme::mix(
+            if resp.hovered() && enabled {
+                theme::field().gamma_multiply(1.2)
+            } else {
+                theme::field()
+            },
+            theme::accent(),
+            t,
+        );
+        let border = if *value { theme::accent() } else { theme::stroke_strong() };
+        let p = ui.painter();
+        p.rect(
+            rect,
+            CornerRadius::same(theme::RADIUS_PILL),
+            bg,
+            Stroke::new(1.0_f32, border),
+            StrokeKind::Inside,
+        );
+        let knob_x = if *value {
+            rect.right() - 11.0
+        } else {
+            rect.left() + 11.0
+        };
+        p.circle_filled(
+            Pos2::new(knob_x, rect.center().y),
+            7.5,
+            if *value { theme::on_accent() } else { theme::text_faint() },
+        );
+        resp
+    })
+    .inner
+    .on_hover_cursor(egui::CursorIcon::PointingHand)
 }
 
 /// Кнопка Fluent: высота 32, радиус 4. `filled` — акцентная (primary).
@@ -181,14 +290,14 @@ pub fn action_button(ui: &mut Ui, text: &str, accent: Color32, filled: bool) -> 
         .stroke(Stroke::NONE)
         .corner_radius(CornerRadius::same(theme::RADIUS_CONTROL))
     } else {
-        let text_color = if accent == theme::DANGER || accent == theme::WARN {
+        let text_color = if accent == theme::danger() || accent == theme::warn() {
             accent
         } else {
-            theme::TEXT
+            theme::text()
         };
         egui::Button::new(egui::RichText::new(text).size(13.0).color(text_color))
             .fill(Color32::from_rgba_unmultiplied(255, 255, 255, 12))
-            .stroke(Stroke::new(1.0_f32, theme::STROKE_STRONG))
+            .stroke(Stroke::new(1.0_f32, theme::stroke_strong()))
             .corner_radius(CornerRadius::same(theme::RADIUS_CONTROL))
     };
     let button = button.min_size(egui::vec2(0.0, 32.0));
@@ -220,24 +329,24 @@ pub fn action_card(ui: &mut Ui, width: f32, data: &CardData<'_>) -> Response {
     let radius = CornerRadius::same(theme::RADIUS_CARD);
 
     let border = if data.active {
-        if data.state_color == theme::DANGER {
-            theme::DANGER
-        } else if data.state_color == theme::WARN {
-            theme::WARN
+        if data.state_color == theme::danger() {
+            theme::danger()
+        } else if data.state_color == theme::warn() {
+            theme::warn()
         } else {
             data.accent
         }
     } else if hovered {
-        theme::STROKE_STRONG
+        theme::stroke_strong()
     } else {
-        theme::STROKE
+        theme::stroke()
     };
     let bg = if data.active {
-        theme::mix(theme::CARD, border, 0.07)
+        theme::mix(theme::card(), border, 0.07)
     } else if hovered {
-        theme::CARD_HOVER
+        theme::card_hover()
     } else {
-        theme::CARD
+        theme::card()
     };
     painter.rect(
         rect,
@@ -264,7 +373,7 @@ pub fn action_card(ui: &mut Ui, width: f32, data: &CardData<'_>) -> Response {
         if data.active {
             data.accent
         } else {
-            theme::TEXT_DIM
+            theme::text_dim()
         },
     );
 
@@ -281,7 +390,7 @@ pub fn action_card(ui: &mut Ui, width: f32, data: &CardData<'_>) -> Response {
         Align2::LEFT_TOP,
         data.title,
         theme::semibold(15.0),
-        theme::TEXT,
+        theme::text(),
     );
     painter.circle_filled(
         Pos2::new(rect.left() + 19.5, rect.top() + 91.0),
@@ -293,14 +402,14 @@ pub fn action_card(ui: &mut Ui, width: f32, data: &CardData<'_>) -> Response {
         Align2::LEFT_TOP,
         data.state,
         FontId::proportional(12.5),
-        theme::TEXT_DIM,
+        theme::text_dim(),
     );
     painter.text(
         Pos2::new(rect.left() + 16.0, rect.top() + 108.0),
         Align2::LEFT_TOP,
         crate::util::clamp_text(data.detail, detail_limit(width)),
         FontId::proportional(11.5),
-        theme::TEXT_FAINT,
+        theme::text_faint(),
     );
 
     resp.on_hover_cursor(egui::CursorIcon::PointingHand)
@@ -367,6 +476,36 @@ pub fn draw_icon(painter: &egui::Painter, rect: Rect, icon: Icon, color: Color32
                 );
             }
         }
+        Icon::Home => {
+            let points = vec![
+                pt(0.10, 0.48),
+                pt(0.50, 0.12),
+                pt(0.90, 0.48),
+            ];
+            painter.add(Shape::line(points, stroke));
+            painter.rect_stroke(
+                Rect::from_min_max(pt(0.20, 0.44), pt(0.80, 0.90)),
+                CornerRadius::same(2),
+                stroke,
+                StrokeKind::Inside,
+            );
+        }
+        Icon::List => {
+            for i in 0..3 {
+                let y = 0.22 + i as f32 * 0.28;
+                painter.circle_filled(pt(0.16, y), 1.6, color);
+                painter.line_segment([pt(0.30, y), pt(0.88, y)], stroke);
+            }
+        }
+        Icon::Gear => {
+            painter.circle_stroke(c, r * 0.38, stroke);
+            for i in 0..8 {
+                let a = i as f32 * std::f32::consts::TAU / 8.0;
+                let inner = Pos2::new(c.x + r * 0.62 * a.cos(), c.y + r * 0.62 * a.sin());
+                let outer = Pos2::new(c.x + r * 0.94 * a.cos(), c.y + r * 0.94 * a.sin());
+                painter.line_segment([inner, outer], Stroke::new(2.4_f32, color));
+            }
+        }
         Icon::Spark => {
             painter.line_segment([pt(0.5, 0.08), pt(0.5, 0.92)], stroke);
             painter.line_segment([pt(0.08, 0.5), pt(0.92, 0.5)], stroke);
@@ -374,6 +513,466 @@ pub fn draw_icon(painter: &egui::Painter, rect: Rect, icon: Icon, color: Color32
             painter.line_segment([pt(0.78, 0.22), pt(0.22, 0.78)], Stroke::new(1.2_f32, color));
         }
     }
+}
+
+/// Маленький настоящий флаг вместо эмодзи: в Segoe UI нет цветных флагов,
+/// поэтому рисуем упрощённые полосы и кресты по ISO-коду страны.
+pub fn country_flag(ui: &mut Ui, name: &str, width: f32, height: f32) {
+    let (rect, _) = ui.allocate_exact_size(Vec2::new(width, height), Sense::hover());
+    draw_flag(ui.painter(), rect, crate::util::country_code(name));
+    ui.add_space(2.0);
+}
+
+fn draw_flag(painter: &egui::Painter, rect: Rect, code: Option<&str>) {
+    let radius = CornerRadius::same(3);
+    let Some(code) = code else {
+        painter.rect_filled(rect, radius, theme::field());
+        draw_icon(
+            painter,
+            rect.shrink(rect.width() * 0.26),
+            Icon::Globe,
+            theme::text_faint(),
+        );
+        painter.rect_stroke(
+            rect,
+            radius,
+            Stroke::new(1.0_f32, theme::stroke_strong()),
+            StrokeKind::Inside,
+        );
+        return;
+    };
+
+    const BLUE: Color32 = Color32::from_rgb(0x2A, 0x5F, 0xA8);
+    const RED: Color32 = Color32::from_rgb(0xC8, 0x1E, 0x2E);
+    const WHITE: Color32 = Color32::from_rgb(0xF7, 0xF7, 0xF7);
+    const GREEN: Color32 = Color32::from_rgb(0x1F, 0x7A, 0x3C);
+    const YELLOW: Color32 = Color32::from_rgb(0xF2, 0xC8, 0x1B);
+    const BLACK: Color32 = Color32::from_rgb(0x22, 0x22, 0x22);
+    const ORANGE: Color32 = Color32::from_rgb(0xE8, 0x7A, 0x1E);
+    const SKY: Color32 = Color32::from_rgb(0x5B, 0xA8, 0xD8);
+
+    let horizontal = |colors: &[Color32]| {
+        let h = rect.height() / colors.len() as f32;
+        for (i, color) in colors.iter().enumerate() {
+            painter.rect_filled(
+                Rect::from_min_size(
+                    Pos2::new(rect.left(), rect.top() + i as f32 * h),
+                    Vec2::new(rect.width(), h + 0.4),
+                ),
+                CornerRadius::ZERO,
+                *color,
+            );
+        }
+    };
+    let vertical = |colors: &[Color32]| {
+        let w = rect.width() / colors.len() as f32;
+        for (i, color) in colors.iter().enumerate() {
+            painter.rect_filled(
+                Rect::from_min_size(
+                    Pos2::new(rect.left() + i as f32 * w, rect.top()),
+                    Vec2::new(w + 0.4, rect.height()),
+                ),
+                CornerRadius::ZERO,
+                *color,
+            );
+        }
+    };
+    let nordic = |bg: Color32, inner: Color32, outer: Color32| {
+        painter.rect_filled(rect, CornerRadius::ZERO, bg);
+        let w = rect.width();
+        let h = rect.height();
+        let bw = (h * 0.26).max(2.0);
+        let outer_w = bw + 1.6;
+        let cx = rect.left() + w * 0.38;
+        painter.rect_filled(
+            Rect::from_center_size(Pos2::new(cx, rect.center().y), Vec2::new(outer_w, h)),
+            CornerRadius::ZERO,
+            outer,
+        );
+        painter.rect_filled(
+            Rect::from_center_size(Pos2::new(rect.center().x, rect.center().y), Vec2::new(w, outer_w)),
+            CornerRadius::ZERO,
+            outer,
+        );
+        painter.rect_filled(
+            Rect::from_center_size(Pos2::new(cx, rect.center().y), Vec2::new(bw, h)),
+            CornerRadius::ZERO,
+            inner,
+        );
+        painter.rect_filled(
+            Rect::from_center_size(Pos2::new(rect.center().x, rect.center().y), Vec2::new(w, bw)),
+            CornerRadius::ZERO,
+            inner,
+        );
+    };
+
+    match code {
+        "FR" => vertical(&[BLUE, WHITE, RED]),
+        "IT" => vertical(&[GREEN, WHITE, RED]),
+        "IE" => vertical(&[GREEN, WHITE, ORANGE]),
+        "BE" => vertical(&[BLACK, YELLOW, RED]),
+        "RO" | "MD" => vertical(&[BLUE, YELLOW, RED]),
+        "DE" => horizontal(&[BLACK, RED, YELLOW]),
+        "NL" => horizontal(&[RED, WHITE, BLUE]),
+        "RU" => horizontal(&[WHITE, BLUE, RED]),
+        "AT" | "LV" => horizontal(&[RED, WHITE, RED]),
+        "HU" => horizontal(&[RED, WHITE, GREEN]),
+        "BG" => horizontal(&[WHITE, GREEN, RED]),
+        "LT" => horizontal(&[YELLOW, GREEN, RED]),
+        "EE" => horizontal(&[BLUE, BLACK, WHITE]),
+        "AM" => horizontal(&[RED, BLUE, ORANGE]),
+        "RS" | "SI" | "SK" => horizontal(&[WHITE, BLUE, RED]),
+        "HR" => horizontal(&[RED, WHITE, BLUE]),
+        "PL" => horizontal(&[WHITE, RED]),
+        "UA" => horizontal(&[BLUE, YELLOW]),
+        "CZ" => {
+            horizontal(&[WHITE, RED]);
+            painter.add(Shape::convex_polygon(
+                vec![
+                    rect.left_top(),
+                    Pos2::new(rect.left() + rect.width() * 0.55, rect.center().y),
+                    rect.left_bottom(),
+                ],
+                BLUE,
+                Stroke::NONE,
+            ));
+        }
+        "SE" => nordic(BLUE, YELLOW, YELLOW),
+        "NO" => nordic(RED, WHITE, BLUE),
+        "DK" => nordic(RED, WHITE, WHITE),
+        "FI" => nordic(WHITE, BLUE, BLUE),
+        "IS" => nordic(BLUE, WHITE, RED),
+        "CH" => {
+            painter.rect_filled(rect, CornerRadius::ZERO, RED);
+            let w = rect.width();
+            let h = rect.height();
+            painter.rect_filled(
+                Rect::from_center_size(rect.center(), Vec2::new(w * 0.20, h * 0.62)),
+                CornerRadius::ZERO,
+                WHITE,
+            );
+            painter.rect_filled(
+                Rect::from_center_size(rect.center(), Vec2::new(w * 0.52, h * 0.24)),
+                CornerRadius::ZERO,
+                WHITE,
+            );
+        }
+        "GB" => {
+            painter.rect_filled(rect, CornerRadius::ZERO, BLUE);
+            let w = rect.width();
+            let h = rect.height();
+            let white = Stroke::new(2.6_f32, WHITE);
+            let red = Stroke::new(1.2_f32, RED);
+            for stroke in [white, red] {
+                painter.line_segment([rect.left_top(), rect.right_bottom()], stroke);
+                painter.line_segment([rect.right_top(), rect.left_bottom()], stroke);
+            }
+            painter.rect_filled(
+                Rect::from_center_size(rect.center(), Vec2::new(w * 0.16, h)),
+                CornerRadius::ZERO,
+                WHITE,
+            );
+            painter.rect_filled(
+                Rect::from_center_size(rect.center(), Vec2::new(w, h * 0.24)),
+                CornerRadius::ZERO,
+                WHITE,
+            );
+            painter.rect_filled(
+                Rect::from_center_size(rect.center(), Vec2::new(w * 0.08, h)),
+                CornerRadius::ZERO,
+                RED,
+            );
+            painter.rect_filled(
+                Rect::from_center_size(rect.center(), Vec2::new(w, h * 0.12)),
+                CornerRadius::ZERO,
+                RED,
+            );
+        }
+        "US" => {
+            let stripes = 7;
+            let h = rect.height() / stripes as f32;
+            for i in 0..stripes {
+                painter.rect_filled(
+                    Rect::from_min_size(
+                        Pos2::new(rect.left(), rect.top() + i as f32 * h),
+                        Vec2::new(rect.width(), h + 0.3),
+                    ),
+                    CornerRadius::ZERO,
+                    if i % 2 == 0 { RED } else { WHITE },
+                );
+            }
+            painter.rect_filled(
+                Rect::from_min_size(rect.min, Vec2::new(rect.width() * 0.42, rect.height() * 0.55)),
+                CornerRadius::ZERO,
+                BLUE,
+            );
+        }
+        "CA" => {
+            vertical(&[RED, WHITE, RED]);
+            painter.add(Shape::convex_polygon(
+                vec![
+                    Pos2::new(rect.center().x, rect.top() + rect.height() * 0.22),
+                    Pos2::new(rect.center().x + rect.width() * 0.10, rect.center().y),
+                    Pos2::new(rect.center().x, rect.bottom() - rect.height() * 0.22),
+                    Pos2::new(rect.center().x - rect.width() * 0.10, rect.center().y),
+                ],
+                RED,
+                Stroke::NONE,
+            ));
+        }
+        "JP" => {
+            painter.rect_filled(rect, CornerRadius::ZERO, WHITE);
+            painter.circle_filled(rect.center(), rect.height() * 0.30, RED);
+        }
+        "KR" => {
+            painter.rect_filled(rect, CornerRadius::ZERO, WHITE);
+            let r = rect.height() * 0.30;
+            painter.circle_filled(
+                Pos2::new(rect.center().x, rect.center().y - r * 0.0),
+                r,
+                RED,
+            );
+            painter.circle_filled(
+                Pos2::new(rect.center().x, rect.center().y + r * 0.55),
+                r * 0.55,
+                BLUE,
+            );
+        }
+        "CN" => {
+            painter.rect_filled(rect, CornerRadius::ZERO, RED);
+            painter.circle_filled(
+                Pos2::new(rect.left() + rect.width() * 0.24, rect.top() + rect.height() * 0.30),
+                rect.height() * 0.12,
+                YELLOW,
+            );
+        }
+        "TR" => {
+            painter.rect_filled(rect, CornerRadius::ZERO, RED);
+            let c = Pos2::new(rect.center().x - rect.width() * 0.10, rect.center().y);
+            painter.circle_filled(c, rect.height() * 0.26, WHITE);
+            painter.circle_filled(
+                Pos2::new(c.x + rect.width() * 0.07, c.y),
+                rect.height() * 0.21,
+                RED,
+            );
+            painter.circle_filled(
+                Pos2::new(rect.center().x + rect.width() * 0.16, rect.center().y),
+                rect.height() * 0.08,
+                WHITE,
+            );
+        }
+        "IL" => {
+            painter.rect_filled(rect, CornerRadius::ZERO, WHITE);
+            let h = rect.height() * 0.16;
+            painter.rect_filled(
+                Rect::from_min_size(rect.min, Vec2::new(rect.width(), h)),
+                CornerRadius::ZERO,
+                BLUE,
+            );
+            painter.rect_filled(
+                Rect::from_min_size(
+                    Pos2::new(rect.left(), rect.bottom() - h),
+                    Vec2::new(rect.width(), h),
+                ),
+                CornerRadius::ZERO,
+                BLUE,
+            );
+            painter.add(Shape::convex_polygon(
+                vec![
+                    Pos2::new(rect.center().x, rect.center().y - rect.height() * 0.16),
+                    Pos2::new(rect.center().x + rect.width() * 0.10, rect.center().y + rect.height() * 0.14),
+                    Pos2::new(rect.center().x - rect.width() * 0.10, rect.center().y + rect.height() * 0.14),
+                ],
+                BLUE,
+                Stroke::NONE,
+            ));
+        }
+        "AE" => {
+            painter.rect_filled(
+                Rect::from_min_size(
+                    Pos2::new(rect.left() + rect.width() * 0.26, rect.top()),
+                    Vec2::new(rect.width() * 0.74, rect.height() / 3.0 + 0.4),
+                ),
+                CornerRadius::ZERO,
+                GREEN,
+            );
+            painter.rect_filled(
+                Rect::from_min_size(
+                    Pos2::new(rect.left() + rect.width() * 0.26, rect.top() + rect.height() / 3.0),
+                    Vec2::new(rect.width() * 0.74, rect.height() / 3.0 + 0.4),
+                ),
+                CornerRadius::ZERO,
+                WHITE,
+            );
+            painter.rect_filled(
+                Rect::from_min_size(
+                    Pos2::new(rect.left() + rect.width() * 0.26, rect.top() + rect.height() * 2.0 / 3.0),
+                    Vec2::new(rect.width() * 0.74, rect.height() / 3.0 + 0.4),
+                ),
+                CornerRadius::ZERO,
+                BLACK,
+            );
+            painter.rect_filled(
+                Rect::from_min_size(rect.min, Vec2::new(rect.width() * 0.26, rect.height())),
+                CornerRadius::ZERO,
+                RED,
+            );
+        }
+        "SG" => {
+            painter.rect_filled(
+                Rect::from_min_size(rect.min, Vec2::new(rect.width(), rect.height() * 0.5)),
+                CornerRadius::ZERO,
+                RED,
+            );
+            painter.rect_filled(
+                Rect::from_min_size(
+                    Pos2::new(rect.left(), rect.top() + rect.height() * 0.5),
+                    Vec2::new(rect.width(), rect.height() * 0.5),
+                ),
+                CornerRadius::ZERO,
+                WHITE,
+            );
+            painter.circle_filled(
+                Pos2::new(rect.left() + rect.width() * 0.24, rect.top() + rect.height() * 0.26),
+                rect.height() * 0.15,
+                WHITE,
+            );
+        }
+        "HK" => {
+            painter.rect_filled(rect, CornerRadius::ZERO, RED);
+            painter.circle_filled(rect.center(), rect.height() * 0.20, WHITE);
+        }
+        "IN" => {
+            horizontal(&[
+                Color32::from_rgb(0xE8, 0x8A, 0x1E),
+                WHITE,
+                Color32::from_rgb(0x1F, 0x7A, 0x3C),
+            ]);
+            painter.circle_stroke(rect.center(), rect.height() * 0.13, Stroke::new(1.0_f32, BLUE));
+        }
+        "BR" => {
+            painter.rect_filled(rect, CornerRadius::ZERO, GREEN);
+            painter.add(Shape::convex_polygon(
+                vec![
+                    Pos2::new(rect.center().x, rect.top() + rect.height() * 0.16),
+                    Pos2::new(rect.right() - rect.width() * 0.10, rect.center().y),
+                    Pos2::new(rect.center().x, rect.bottom() - rect.height() * 0.16),
+                    Pos2::new(rect.left() + rect.width() * 0.10, rect.center().y),
+                ],
+                YELLOW,
+                Stroke::NONE,
+            ));
+            painter.circle_filled(rect.center(), rect.height() * 0.15, BLUE);
+        }
+        "AU" => {
+            painter.rect_filled(rect, CornerRadius::ZERO, BLUE);
+            painter.circle_filled(
+                Pos2::new(rect.right() - rect.width() * 0.22, rect.center().y),
+                rect.height() * 0.10,
+                WHITE,
+            );
+        }
+        "GE" => {
+            painter.rect_filled(rect, CornerRadius::ZERO, WHITE);
+            painter.rect_filled(
+                Rect::from_center_size(rect.center(), Vec2::new(rect.width(), rect.height() * 0.24)),
+                CornerRadius::ZERO,
+                RED,
+            );
+            painter.rect_filled(
+                Rect::from_center_size(rect.center(), Vec2::new(rect.width() * 0.16, rect.height())),
+                CornerRadius::ZERO,
+                RED,
+            );
+        }
+        "KZ" => {
+            painter.rect_filled(rect, CornerRadius::ZERO, SKY);
+            painter.circle_filled(rect.center(), rect.height() * 0.16, YELLOW);
+        }
+        "GR" => {
+            painter.rect_filled(rect, CornerRadius::ZERO, BLUE);
+            let stripes = 5;
+            let h = rect.height() / stripes as f32;
+            for i in (0..stripes).step_by(2) {
+                painter.rect_filled(
+                    Rect::from_min_size(
+                        Pos2::new(rect.left(), rect.top() + i as f32 * h),
+                        Vec2::new(rect.width(), h + 0.3),
+                    ),
+                    CornerRadius::ZERO,
+                    WHITE,
+                );
+            }
+            painter.rect_filled(
+                Rect::from_min_size(rect.min, Vec2::new(rect.width() * 0.36, rect.height() * 0.52)),
+                CornerRadius::ZERO,
+                BLUE,
+            );
+            painter.rect_filled(
+                Rect::from_center_size(
+                    Pos2::new(rect.left() + rect.width() * 0.18, rect.top() + rect.height() * 0.26),
+                    Vec2::new(rect.width() * 0.10, rect.height() * 0.52),
+                ),
+                CornerRadius::ZERO,
+                WHITE,
+            );
+            painter.rect_filled(
+                Rect::from_center_size(
+                    Pos2::new(rect.left() + rect.width() * 0.18, rect.top() + rect.height() * 0.26),
+                    Vec2::new(rect.width() * 0.36, rect.height() * 0.12),
+                ),
+                CornerRadius::ZERO,
+                WHITE,
+            );
+        }
+        "ES" => horizontal(&[RED, YELLOW, RED]),
+        "PT" => {
+            painter.rect_filled(
+                Rect::from_min_size(rect.min, Vec2::new(rect.width() * 0.40, rect.height())),
+                CornerRadius::ZERO,
+                GREEN,
+            );
+            painter.rect_filled(
+                Rect::from_min_size(
+                    Pos2::new(rect.left() + rect.width() * 0.40, rect.top()),
+                    Vec2::new(rect.width() * 0.60, rect.height()),
+                ),
+                CornerRadius::ZERO,
+                RED,
+            );
+            painter.circle_filled(
+                Pos2::new(rect.left() + rect.width() * 0.40, rect.center().y),
+                rect.height() * 0.17,
+                YELLOW,
+            );
+        }
+        "CY" => {
+            painter.rect_filled(rect, CornerRadius::ZERO, WHITE);
+            painter.circle_filled(
+                Pos2::new(rect.center().x, rect.center().y + rect.height() * 0.05),
+                rect.height() * 0.11,
+                ORANGE,
+            );
+        }
+        _ => {
+            painter.rect_filled(rect, CornerRadius::ZERO, BLUE);
+            painter.rect_filled(
+                Rect::from_min_size(
+                    Pos2::new(rect.left(), rect.top() + rect.height() * 0.5),
+                    Vec2::new(rect.width(), rect.height() * 0.5),
+                ),
+                CornerRadius::ZERO,
+                theme::accent(),
+            );
+        }
+    }
+
+    painter.rect_stroke(
+        rect,
+        radius,
+        Stroke::new(1.0_f32, theme::overlay(48)),
+        StrokeKind::Inside,
+    );
 }
 
 /// Маленькая иконка в нейтральном квадрате со скруглением.
@@ -395,7 +994,7 @@ pub fn divider(ui: &mut Ui) {
             Pos2::new(rect.left(), rect.center().y),
             Pos2::new(rect.right(), rect.center().y),
         ],
-        Stroke::new(1.0_f32, theme::STROKE),
+        Stroke::new(1.0_f32, theme::stroke()),
     );
 }
 
@@ -406,17 +1005,19 @@ pub fn check(ui: &mut Ui, value: &mut bool, label: &str) -> Response {
     ui.horizontal(|ui| {
         ui.spacing_mut().item_spacing.x = 8.0;
         let (rect, box_resp) = ui.allocate_exact_size(Vec2::splat(18.0), Sense::click());
-        let text_color = if enabled { theme::TEXT } else { theme::TEXT_FAINT };
+        let text_color = if enabled { theme::text() } else { theme::text_faint() };
         let text_resp = ui.add(
             egui::Label::new(egui::RichText::new(label).size(13.0).color(text_color))
                 .sense(Sense::click()),
         );
-        let resp = box_resp.union(text_resp);
+        let mut resp = box_resp.union(text_resp);
         if enabled && resp.clicked() {
             *value = !*value;
+            resp.mark_changed();
         }
         if enabled && resp.has_focus() && ui.input(|i| i.key_pressed(egui::Key::Space)) {
             *value = !*value;
+            resp.mark_changed();
         }
         let hovered = enabled && resp.hovered();
         let focused = resp.has_focus();
@@ -427,16 +1028,16 @@ pub fn check(ui: &mut Ui, value: &mut bool, label: &str) -> Response {
                 theme::accent()
             }
         } else if hovered {
-            theme::CARD_HOVER
+            theme::card_hover()
         } else {
-            theme::FIELD
+            theme::field()
         };
         let border = if *value {
             theme::accent()
         } else if hovered || focused {
-            theme::STROKE_STRONG
+            theme::stroke_strong()
         } else {
-            theme::STROKE
+            theme::stroke()
         };
         let border = if focused { theme::accent() } else { border };
         let p = ui.painter();
@@ -466,21 +1067,21 @@ pub fn check(ui: &mut Ui, value: &mut bool, label: &str) -> Response {
 
 pub fn ping_text(ping: Option<u64>) -> (String, Color32) {
     match ping {
-        Some(ms) if ms < 80 => (format!("{ms} мс"), theme::OK),
-        Some(ms) if ms < 200 => (format!("{ms} мс"), theme::WARN),
-        Some(ms) => (format!("{ms} мс"), theme::DANGER),
-        None => ("—".into(), theme::TEXT_FAINT),
+        Some(ms) if ms < 80 => (format!("{ms} мс"), theme::ok()),
+        Some(ms) if ms < 200 => (format!("{ms} мс"), theme::warn()),
+        Some(ms) => (format!("{ms} мс"), theme::danger()),
+        None => ("—".into(), theme::text_faint()),
     }
 }
 
 /// Цвет задержки сервиса: до 300 мс — норма, до 1000 — внимание, дальше — плохо.
 pub fn latency_color(ms: u64) -> Color32 {
     if ms < 300 {
-        theme::OK
+        theme::ok()
     } else if ms < 1000 {
-        theme::WARN
+        theme::warn()
     } else {
-        theme::DANGER
+        theme::danger()
     }
 }
 

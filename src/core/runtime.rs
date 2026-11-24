@@ -34,6 +34,9 @@ pub enum SubState {
     Starting,
     Running,
     Stopping,
+    /// Подсистему пришлось приостановить: она включена, но физически не может
+    /// работать (например, VPN при подключённом WARP).
+    Paused,
     NotInstalled,
     Error,
 }
@@ -45,6 +48,7 @@ impl SubState {
             SubState::Starting => "запуск",
             SubState::Running => "работает",
             SubState::Stopping => "остановка",
+            SubState::Paused => "пауза",
             SubState::NotInstalled => "не установлено",
             SubState::Error => "ошибка",
         }
@@ -133,6 +137,32 @@ pub struct BenchView {
     pub message: String,
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum NetCause {
+    /// Кабель/адаптер: сеть не определена или link-local.
+    Cable,
+    /// WARP подключён и, судя по всему, забирает трафик/DNS.
+    Warp,
+    /// Сам VPN запущен, но канал не отвечает.
+    Vpn,
+    /// Отвечает сеть, но не резолвятся имена.
+    Dns,
+    /// Сеть есть, но причина неясна.
+    Unknown,
+}
+
+impl NetCause {
+    pub fn text(self) -> &'static str {
+        match self {
+            NetCause::Cable => "нет связи с роутером или кабелем",
+            NetCause::Warp => "интернет пропал из-за WARP",
+            NetCause::Vpn => "VPN запущен, но его канал не отвечает",
+            NetCause::Dns => "сеть есть, но DNS не отвечает",
+            NetCause::Unknown => "причина не определена",
+        }
+    }
+}
+
 #[derive(Debug, Clone)]
 pub struct Snapshot {
     pub auto: bool,
@@ -157,6 +187,8 @@ pub struct Snapshot {
     pub bench: BenchView,
     pub auto_action: Option<String>,
     pub online: bool,
+    pub cause: Option<NetCause>,
+    pub warp_connected: bool,
     pub admin: bool,
     /// Настроен ли постоянный запуск с правами администратора (без UAC).
     pub elevated: bool,
@@ -171,6 +203,7 @@ pub enum Command {
     SetVpn(bool),
     SetDpi(bool),
     SetTg(bool),
+    SetWarp(bool),
     SelectServer(Option<String>),
     SaveConfig(Box<AppConfig>),
     RefreshSubscriptions,
@@ -183,6 +216,8 @@ pub enum Command {
     ClearSplitDomains,
     RemoveSplitDomain(String),
     Install(download::Component),
+    /// Исправить один сервис: включить Zapret/TgWsProxy и добавить домены.
+    FixService(String),
     Benchmark,
     ProbeNow,
     Shutdown,
@@ -306,6 +341,8 @@ fn initial_snapshot(cfg: &AppConfig) -> Snapshot {
         bench: BenchView::default(),
         auto_action: None,
         online: false,
+        cause: None,
+        warp_connected: false,
         admin: winapi::is_admin(),
         elevated: false,
         last_probe_secs: None,
@@ -424,6 +461,9 @@ pub struct Engine {
     network: String,
     game: GameStatus,
     online: bool,
+    cause: Option<NetCause>,
+    warp_connected: bool,
+    last_warp_check: Option<Instant>,
     admin: bool,
 
     install_state: Arc<Mutex<Option<InstallView>>>,
@@ -528,6 +568,9 @@ impl Engine {
             network,
             game: GameStatus::default(),
             online: false,
+            cause: None,
+            warp_connected: false,
+            last_warp_check: None,
             admin,
             install_state: Arc::new(Mutex::new(None)),
             install_gen: Arc::new(AtomicU64::new(0)),
@@ -615,6 +658,20 @@ impl Engine {
         self.apply_bench_results();
         self.drain_probes();
 
+        // WARP проверяем отдельно, не дожидаясь проб: от него зависит,
+        // имеет ли смысл запускать VPN — два туннеля конфликтуют.
+        if self
+            .last_warp_check
+            .map(|t| t.elapsed() >= Duration::from_secs(8))
+            .unwrap_or(true)
+        {
+            self.last_warp_check = Some(Instant::now());
+            self.warp_connected = matches!(
+                crate::platform::warp::status(),
+                crate::platform::warp::WarpState::Connected
+            );
+        }
+
         if let Some((status, uptime)) = self.dpi.check_alive() {
             self.note_dpi_exit(status, uptime);
         }
@@ -668,6 +725,36 @@ impl Engine {
             Command::SetTg(on) => {
                 self.want_tg_set(on);
             }
+            Command::SetWarp(on) => {
+                let result = tokio::task::spawn_blocking(move || {
+                    if on {
+                        crate::platform::warp::connect()
+                    } else {
+                        crate::platform::warp::disconnect()
+                    }
+                })
+                .await
+                .unwrap_or_else(|e| Err(e.to_string()));
+                match result {
+                    Ok(()) => {
+                        self.warp_connected = on;
+                        self.vpn_key = None;
+                        self.last_warp_check = Some(Instant::now());
+                        self.log(
+                            LogLevel::Info,
+                            "net",
+                            if on {
+                                "WARP подключён"
+                            } else {
+                                "WARP отключён — проверяю интернет заново"
+                            },
+                        );
+                        self.last_probe = None;
+                        self.probe_now();
+                    }
+                    Err(err) => self.log(LogLevel::Warn, "net", &format!("WARP: {err}")),
+                }
+            }
             Command::SelectServer(id) => {
                 self.cfg.vpn.selected_server = id;
                 self.vpn_key = None;
@@ -708,6 +795,49 @@ impl Engine {
                 self.save_config();
             }
             Command::Install(component) => self.spawn_install(component),
+            Command::FixService(id) => {
+                if let Some(service) = targets::by_id(&id) {
+                    let mut added = 0usize;
+                    for domain in service.domains {
+                        if domain.parse::<std::net::IpAddr>().is_ok() {
+                            continue;
+                        }
+                        let d = domain.trim().trim_start_matches("*.").to_string();
+                        if !self.cfg.vpn.split_domains.iter().any(|x| x == &d) {
+                            self.cfg.vpn.split_domains.push(d);
+                            added += 1;
+                        }
+                    }
+                    self.save_config();
+                    let down = self.health.level(&id) == crate::core::health::HealthLevel::Down;
+                    if id == "telegram" && !self.cfg.tg.enabled_on_start {
+                        self.want_tg_set(true);
+                    }
+                    if self.cfg.dpi.enabled_on_start
+                        && self.dpi.info.state == SubState::Running
+                        && down
+                    {
+                        self.want_vpn_set(true);
+                        self.log(
+                            LogLevel::Info,
+                            "auto",
+                            &format!("{}: Zapret не справился — включаю VPN", service.title),
+                        );
+                    } else {
+                        self.want_dpi_set(true);
+                        self.log(
+                            LogLevel::Info,
+                            "auto",
+                            &format!(
+                                "{}: включаю Zapret и добавляю {added} домен(ов) в VPN",
+                                service.title
+                            ),
+                        );
+                    }
+                    self.last_probe = None;
+                    self.probe_now();
+                }
+            }
             Command::Benchmark => self.start_benchmark(true).await,
             Command::ProbeNow => self.probe_now(),
             Command::Shutdown => {
@@ -808,6 +938,9 @@ impl Engine {
         }
         if incoming.dpi.strategy != old.dpi.strategy
             || incoming.dpi.custom_args != old.dpi.custom_args
+            || incoming.dpi.hostlist_extra != old.dpi.hostlist_extra
+            || incoming.dpi.ipset_mode != old.dpi.ipset_mode
+            || incoming.dpi.game_filter != old.dpi.game_filter
         {
             self.dpi_key = None;
         }
@@ -815,6 +948,12 @@ impl Engine {
             || incoming.tg.port != old.tg.port
             || incoming.tg.secret != old.tg.secret
             || incoming.tg.worker_domain != old.tg.worker_domain
+            || incoming.tg.use_cfproxy != old.tg.use_cfproxy
+            || incoming.tg.use_h2 != old.tg.use_h2
+            || incoming.tg.buffer_kb != old.tg.buffer_kb
+            || incoming.tg.pool_size != old.tg.pool_size
+            || incoming.tg.no_secure != old.tg.no_secure
+            || incoming.tg.force_test_dc != old.tg.force_test_dc
         {
             self.tg_key = None;
         }
@@ -902,7 +1041,7 @@ impl Engine {
         }
         if self.cfg.vpn.auto_select_best {
             if let Some(best) = self.best_ping_server() {
-                if self.cfg.vpn.selected_server.as_deref() != Some(best.as_str()) {
+                if self.should_switch_server(&best) {
                     self.cfg.vpn.selected_server = Some(best);
                     self.vpn_key = None;
                 }
@@ -914,9 +1053,39 @@ impl Engine {
         self.servers
             .iter()
             .filter(|e| !e.parsed.is_placeholder())
-            .filter_map(|e| self.pings.get(&e.id).copied().flatten().map(|p| (e.id.clone(), p)))
-            .min_by_key(|(_, p)| *p)
+            .filter_map(|e| {
+                self.pings
+                    .get(&e.id)
+                    .copied()
+                    .flatten()
+                    .map(|p| (e.id.clone(), crate::util::server_rank(&e.parsed.name, p)))
+            })
+            .min_by_key(|(_, rank)| *rank)
             .map(|(id, _)| id)
+    }
+
+    /// Оставляем текущий сервер, пока он жив и не сильно хуже лучшего:
+    /// Auto не должен «прыгать» между узлами из-за разницы в 10 мс.
+    fn should_switch_server(&self, best: &str) -> bool {
+        let Some(current) = self.cfg.vpn.selected_server.as_deref() else {
+            return true;
+        };
+        if current == best {
+            return false;
+        }
+        let Some(entry) = self.servers.iter().find(|e| e.id == current) else {
+            return true;
+        };
+        if crate::util::server_is_whitelist(&entry.parsed.name) {
+            return true;
+        }
+        let current_ping = self.pings.get(current).copied().flatten();
+        let best_ping = self.pings.get(best).copied().flatten();
+        match (current_ping, best_ping) {
+            (None, _) => true,
+            (Some(c), Some(b)) => b.saturating_add(80) < c,
+            _ => false,
+        }
     }
 
     fn effective_server(&self) -> Option<&ParsedEntry> {
@@ -1241,11 +1410,39 @@ impl Engine {
         if batch.system.is_empty() {
             return;
         }
+        let was_online = self.online;
         self.online = batch.system.iter().any(|r| r.ok);
-        if batch.record {
-            self.health.record(&batch.system);
+        self.cause = if self.online {
+            None
+        } else {
+            Some(self.detect_cause(&batch.system))
+        };
+        if was_online && !self.online {
+            let text = self.cause.map(|c| c.text()).unwrap_or("нет интернета");
+            self.log(LogLevel::Warn, "net", &format!("пропал интернет: {text}"));
+            // Мягкое уведомление: показываем окно, чтобы человек увидел причину
+            // и кнопку исправления. Фокус не отбираем насильно поверх игр.
+            std::thread::spawn(|| {
+                crate::platform::winapi::show_window_by_title("BLOKIROVKA");
+            });
         }
-        self.last_system = batch.system;
+        let mut system = batch.system;
+        // Telegram через TgWsProxy доступен, даже если прямой MTProto-DC
+        // заблокирован: проверка DC идёт напрямую и иначе всегда покажет
+        // «недоступно». Если прокси поднят — считаем сервис рабочим.
+        if self.tg.info.state.is_running() {
+            for result in &mut system {
+                if result.service_id == "telegram" && !result.ok {
+                    result.ok = true;
+                    result.error = None;
+                    result.latency_ms = 0;
+                }
+            }
+        }
+        if batch.record {
+            self.health.record(&system);
+        }
+        self.last_system = system;
         if let Some(vpn) = batch.vpn {
             self.proxy_ok = Some(vpn.proxy.iter().any(|r| r.ok));
             self.last_proxy = vpn.proxy;
@@ -1265,10 +1462,41 @@ impl Engine {
         self.last_probe = Some(Instant::now());
     }
 
+    fn detect_cause(&self, results: &[ProbeResult]) -> NetCause {
+        if self.network == "link-local" || self.network == "unknown" {
+            return NetCause::Cable;
+        }
+        if self.warp_connected {
+            return NetCause::Warp;
+        }
+        if self.vpn.info.state.is_running() && self.proxy_ok == Some(false) {
+            return NetCause::Vpn;
+        }
+        let dns = results.iter().all(|r| {
+            r.error
+                .as_deref()
+                .map(|e| {
+                    let e = e.to_lowercase();
+                    e.contains("dns") || e.contains("resolve") || e.contains("имя")
+                })
+                .unwrap_or(false)
+        });
+        if dns {
+            return NetCause::Dns;
+        }
+        NetCause::Unknown
+    }
+
     // ─────────────────────────────────────── Auto
 
     async fn auto_decide(&mut self) {
-        if !self.cfg.auto.enabled || self.game.active || self.bench.lock().view.running {
+        // Пока подключён WARP, Auto спит: он уже даёт туннель, а его фильтры
+        // ломают и VPN, и обход DPI. Вмешиваться в чужой туннель нельзя.
+        if !self.cfg.auto.enabled
+            || self.warp_connected
+            || self.game.active
+            || self.bench.lock().view.running
+        {
             return;
         }
         if self.last_system.is_empty() || self.last_probe.is_none() {
@@ -1329,6 +1557,32 @@ impl Engine {
             .map(|s| s.title)
             .collect::<Vec<_>>()
             .join(", ");
+
+        // Telegram блокируют на уровне MTProto, и Zapret тут часто бессилен:
+        // лучший путь — локальный TgWsProxy. Включаем его раньше VPN и раньше
+        // Zapret, потому что он не требует прав администратора.
+        if failing.iter().any(|s| s.id == "telegram") && !self.cfg.tg.enabled_on_start {
+            if tgws::resolve(
+                self.cfg.components.tgws_path.as_deref(),
+                &self.paths.tgws_dir(),
+            )
+            .is_some()
+            {
+                self.log(
+                    LogLevel::Info,
+                    "auto",
+                    "Telegram не открывается — включаю TgWsProxy",
+                );
+                self.auto_action = Some((
+                    "Auto: включаю TgWsProxy для Telegram".into(),
+                    Instant::now(),
+                ));
+                self.want_tg_set(true);
+                self.cooldown_until = Some(Instant::now() + Duration::from_secs(16));
+                self.last_probe = None;
+                return;
+            }
+        }
 
         // 1. Пробуем Zapret. Без прав администратора winws не запустится.
         if !self.cfg.dpi.enabled_on_start && self.admin {
@@ -1710,6 +1964,27 @@ impl Engine {
             }
             return;
         }
+        // WARP и наш TUN одновременно жить не могут: WARP ставит фильтры WFP и
+        // блокирует исходящие сокеты sing-box (WSAEACCES), поэтому «VPN
+        // работает» было бы ложью. WARP сами не выключаем — приостанавливаем
+        // VPN и предлагаем это сделать человеку.
+        if self.warp_connected {
+            if self.vpn.child.is_some() {
+                self.stop_vpn().await;
+                self.log(
+                    LogLevel::Info,
+                    "vpn",
+                    "WARP забрал маршруты — VPN приостановлен",
+                );
+            }
+            self.vpn.set(
+                SubState::Paused,
+                "WARP включён — VPN приостановлен, чтобы не конфликтовали маршруты",
+            );
+            self.proxy_ok = None;
+            self.last_proxy.clear();
+            return;
+        }
         if self.vpn.info.state == SubState::Running {
             return;
         }
@@ -1921,17 +2196,36 @@ impl Engine {
         }
         self.tg.set(SubState::Starting, "запуск TgWsProxy");
         let spec = process::SpawnSpec::new("tgws", install.exe.clone(), install.root.clone());
-        match process::spawn(spec, self.job.as_ref(), &self.line_tx) {
+        // TgWsProxy — GUI-приложение без headless-режима. Запускаем на скрытом
+        // рабочем столе: окно и иконка в трее не появляются, прокси работает.
+        let spawned = process::spawn_on_hidden_desktop(spec.clone(), self.job.as_ref())
+            .or_else(|err| {
+                tracing::warn!("скрытый рабочий стол недоступен ({err}), обычный запуск");
+                process::spawn(spec, self.job.as_ref(), &self.line_tx)
+            });
+        match spawned {
             Ok(child) => {
                 let pid = child.pid;
                 self.tg.child = Some(child);
                 tokio::time::sleep(Duration::from_millis(900)).await;
                 winapi::hide_process_windows(pid);
-                tokio::time::sleep(Duration::from_millis(1600)).await;
-                self.tg.check_alive();
+                // PyInstaller-бинарнику нужно несколько секунд на распаковку и
+                // старт питона. Ждём порт до 9 секунд, а не 2.5: иначе рабочий
+                // прокси успевает попасть в «ошибка» и перезапуск.
+                let mut listening = false;
+                for _ in 0..36 {
+                    tokio::time::sleep(Duration::from_millis(250)).await;
+                    self.tg.check_alive();
+                    if self.tg.child.is_none() {
+                        break;
+                    }
+                    if tgws::port_alive(&self.cfg.tg.host, self.cfg.tg.port).await {
+                        listening = true;
+                        break;
+                    }
+                }
                 if self.tg.child.is_some() {
-                    let alive = tgws::port_alive(&self.cfg.tg.host, self.cfg.tg.port).await;
-                    if alive {
+                    if listening {
                         self.tg_key = Some(key);
                         self.tg.set(
                             SubState::Running,
@@ -2373,6 +2667,8 @@ impl Engine {
             bench,
             auto_action: self.auto_action.as_ref().map(|(t, _)| t.clone()),
             online: self.online,
+            cause: self.cause,
+            warp_connected: self.warp_connected,
             admin: self.admin,
             elevated: crate::platform::elevate::is_ready(&self.paths.runtime),
             last_probe_secs: self.last_probe.map(|t| t.elapsed().as_secs()),

@@ -156,6 +156,10 @@ pub struct UiConfig {
     pub confirm_quit: bool,
     /// Запускать с правами администратора без запроса UAC (задача Планировщика).
     pub always_admin: bool,
+    /// Размер и состояние окна, чтобы при следующем запуске всё было как было.
+    pub window_width: f32,
+    pub window_height: f32,
+    pub window_maximized: bool,
 }
 
 impl Default for UiConfig {
@@ -168,6 +172,9 @@ impl Default for UiConfig {
             show_advanced: false,
             confirm_quit: false,
             always_admin: true,
+            window_width: 1100.0,
+            window_height: 780.0,
+            window_maximized: false,
         }
     }
 }
@@ -283,6 +290,14 @@ pub struct TgConfig {
     pub worker_domain: Option<String>,
     pub use_cfproxy: bool,
     pub use_h2: bool,
+    /// Размер буфера одного соединения, КБ.
+    pub buffer_kb: u32,
+    /// Сколько WebSocket-соединений держать в пуле.
+    pub pool_size: u32,
+    /// Отключить TLS-обёртку (только для отладки).
+    pub no_secure: bool,
+    /// Принудительно использовать тестовые DC Telegram.
+    pub force_test_dc: bool,
 }
 
 impl Default for TgConfig {
@@ -295,6 +310,10 @@ impl Default for TgConfig {
             worker_domain: None,
             use_cfproxy: true,
             use_h2: true,
+            buffer_kb: 256,
+            pool_size: 4,
+            no_secure: false,
+            force_test_dc: false,
         }
     }
 }

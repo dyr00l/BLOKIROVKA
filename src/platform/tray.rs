@@ -36,6 +36,7 @@ pub struct Tray {
     tg: CheckMenuItem,
     state: TrayState,
     last_tooltip: String,
+    light: bool,
 }
 
 impl Tray {
@@ -79,10 +80,18 @@ impl Tray {
             tg,
             state,
             last_tooltip: tooltip(&state),
+            light: crate::theme::is_light(),
         })
     }
 
     pub fn sync(&mut self, state: TrayState) {
+        let light = crate::theme::is_light();
+        if light != self.light {
+            self.light = light;
+            let _ = self
+                .icon
+                .set_icon(Some(crate::platform::icon::tray_icon(32, status_color(state.health))));
+        }
         if state == self.state {
             return;
         }

@@ -10,14 +10,17 @@ use windows_sys::Win32::Graphics::Gdi::{
 use windows_sys::Win32::Security::{
     GetTokenInformation, TOKEN_ELEVATION, TOKEN_QUERY, TokenElevation,
 };
+use windows_sys::Win32::System::Diagnostics::ToolHelp::{
+    CreateToolhelp32Snapshot, PROCESSENTRY32W, Process32FirstW, Process32NextW, TH32CS_SNAPPROCESS,
+};
 use windows_sys::Win32::System::Threading::{
     GetCurrentProcess, OpenProcess, OpenProcessToken, PROCESS_QUERY_LIMITED_INFORMATION,
-    QueryFullProcessImageNameW,
+    PROCESS_TERMINATE, QueryFullProcessImageNameW, TerminateProcess,
 };
 use windows_sys::Win32::UI::WindowsAndMessaging::{
-    DispatchMessageW, EnumWindows, FindWindowW, GetForegroundWindow, GetWindowRect, GetWindowTextW,
-    GetWindowThreadProcessId, IsWindowVisible, IsZoomed, MSG, PM_REMOVE, PeekMessageW, SW_HIDE,
-    SW_RESTORE, SW_SHOW, SetForegroundWindow, ShowWindow, TranslateMessage,
+    DispatchMessageW, EnumWindows, FindWindowW, GetForegroundWindow, GetWindowRect,
+    GetWindowTextW, GetWindowThreadProcessId, IsWindowVisible, IsZoomed, MSG, PM_REMOVE,
+    PeekMessageW, SW_HIDE, SW_RESTORE, SW_SHOW, SetForegroundWindow, ShowWindow, TranslateMessage,
 };
 
 /// Прокачивает очередь сообщений текущего потока (нужно для иконки в трее).
@@ -33,6 +36,11 @@ pub fn pump_messages() {
 
 pub fn wide(s: &str) -> Vec<u16> {
     s.encode_utf16().chain(std::iter::once(0)).collect()
+}
+
+pub fn wide_os(s: &std::ffi::OsStr) -> Vec<u16> {
+    use std::os::windows::ffi::OsStrExt;
+    s.encode_wide().chain(std::iter::once(0)).collect()
 }
 
 pub fn is_admin() -> bool {
@@ -161,7 +169,12 @@ pub fn show_window_by_title(title: &str) -> bool {
     }
 }
 
-/// Прячет все видимые окна процесса (нужно для GUI-бинарников вроде TgWsProxy).
+/// Прячет все окна процесса, не завершая его.
+///
+/// Нужно как запасной вариант для GUI-бинарников вроде TgWsProxy, которые не
+/// умеют запускаться без окна. Иконку в трее это не убирает, поэтому основной
+/// путь — `process::spawn_on_hidden_desktop`: на скрытом рабочем столе у
+/// процесса нет доступа к панели задач.
 pub fn hide_process_windows(pid: u32) {
     if pid == 0 {
         return;
@@ -175,9 +188,90 @@ unsafe extern "system" fn hide_window_cb(hwnd: HWND, lparam: isize) -> i32 {
     unsafe {
         let mut pid = 0u32;
         GetWindowThreadProcessId(hwnd, &mut pid);
-        if pid == lparam as u32 && IsWindowVisible(hwnd) != 0 {
+        if pid != lparam as u32 {
+            return 1;
+        }
+        if IsWindowVisible(hwnd) != 0 {
             ShowWindow(hwnd, SW_HIDE);
         }
     }
     1
+}
+
+/// Завершает процесс и всё его дерево (PyInstaller запускает настоящий
+/// процесс дочерним, поэтому одного `TerminateProcess` недостаточно).
+pub fn kill_process_tree(pid: u32) {
+    if pid == 0 {
+        return;
+    }
+    let snapshot = unsafe { CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0) };
+    if snapshot == windows_sys::Win32::Foundation::INVALID_HANDLE_VALUE {
+        return;
+    }
+    let mut pairs: Vec<(u32, u32)> = Vec::new();
+    unsafe {
+        let mut entry: PROCESSENTRY32W = std::mem::zeroed();
+        entry.dwSize = std::mem::size_of::<PROCESSENTRY32W>() as u32;
+        let mut ok = Process32FirstW(snapshot, &mut entry);
+        while ok != 0 {
+            pairs.push((entry.th32ProcessID, entry.th32ParentProcessID));
+            ok = Process32NextW(snapshot, &mut entry);
+        }
+        CloseHandle(snapshot);
+    }
+
+    let mut pids = vec![pid];
+    let mut grew = true;
+    while grew {
+        grew = false;
+        for (child, parent) in &pairs {
+            if pids.contains(parent) && !pids.contains(child) {
+                pids.push(*child);
+                grew = true;
+            }
+        }
+    }
+
+    // Сначала дети, потом родитель: так прокси не успевает перезапуститься.
+    for target in pids.iter().rev() {
+        unsafe {
+            let handle = OpenProcess(PROCESS_TERMINATE, 0, *target);
+            if !handle.is_null() {
+                TerminateProcess(handle, 1);
+                CloseHandle(handle);
+            }
+        }
+    }
+}
+
+/// Подключается к консоли родителя, чтобы `--check` и `--version` печатали
+/// текст при сборке с `windows_subsystem = "windows"`.
+pub fn attach_parent_console() {
+    use windows_sys::Win32::Storage::FileSystem::{
+        CreateFileW, FILE_GENERIC_READ, FILE_GENERIC_WRITE, FILE_SHARE_READ, FILE_SHARE_WRITE,
+        OPEN_EXISTING,
+    };
+    use windows_sys::Win32::System::Console::{
+        AllocConsole, AttachConsole, SetStdHandle, ATTACH_PARENT_PROCESS,
+        STD_ERROR_HANDLE, STD_OUTPUT_HANDLE,
+    };
+    unsafe {
+        if AttachConsole(ATTACH_PARENT_PROCESS) == 0 {
+            let _ = AllocConsole();
+        }
+        let name = wide("CONOUT$");
+        let handle = CreateFileW(
+            name.as_ptr(),
+            FILE_GENERIC_READ | FILE_GENERIC_WRITE,
+            FILE_SHARE_READ | FILE_SHARE_WRITE,
+            std::ptr::null(),
+            OPEN_EXISTING,
+            0,
+            std::ptr::null_mut(),
+        );
+        if handle != windows_sys::Win32::Foundation::INVALID_HANDLE_VALUE {
+            SetStdHandle(STD_OUTPUT_HANDLE, handle);
+            SetStdHandle(STD_ERROR_HANDLE, handle);
+        }
+    }
 }
