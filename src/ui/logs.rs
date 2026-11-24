@@ -16,20 +16,11 @@ pub fn show(ui: &mut egui::Ui, ctx: &mut UiCtx) {
         .filter(|l| matches!(l.level, LogLevel::Warn | LogLevel::Error))
         .count();
 
-    ui.horizontal(|ui| {
-        ui.vertical(|ui| {
-            ui.label(
-                egui::RichText::new("Журнал")
-                    .font(theme::semibold(24.0))
-                    .color(theme::TEXT),
-            );
-            ui.label(
-                egui::RichText::new(format!("{total} строк · предупреждений и ошибок: {errors}"))
-                    .size(12.0)
-                    .color(theme::TEXT_FAINT),
-            );
-        });
-        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+    page_header(
+        ui,
+        "Журнал",
+        &format!("{total} строк · предупреждений и ошибок: {errors}"),
+        |ui| {
             if action_button(ui, "Открыть папку", theme::TEXT_DIM, false) {
                 let _ = open::that(&ctx.paths.logs);
             }
@@ -47,12 +38,16 @@ pub fn show(ui: &mut egui::Ui, ctx: &mut UiCtx) {
                 ctx.send(crate::core::runtime::Command::ProbeNow);
                 ctx.toast("Журнал обновится после следующей проверки");
             }
-            ui.checkbox(&mut ctx.inputs.errors_only, "только проблемы");
-            ui.checkbox(&mut ctx.inputs.autoscroll, "прокрутка");
-        });
-    });
+        },
+    );
 
     ui.add_space(10.0);
+    ui.horizontal(|ui| {
+        ui.spacing_mut().item_spacing.x = 16.0;
+        check(ui, &mut ctx.inputs.errors_only, "только проблемы");
+        check(ui, &mut ctx.inputs.autoscroll, "прокручивать автоматически");
+    });
+    ui.add_space(6.0);
 
     egui::Frame::new()
         .fill(theme::BG_RAISED)
@@ -77,9 +72,9 @@ pub fn show(ui: &mut egui::Ui, ctx: &mut UiCtx) {
                             LogLevel::Error => theme::DANGER,
                         };
                         let source_color = match line.source.as_str() {
-                            "vpn" => theme::VPN,
-                            "zapret" => theme::DPI,
-                            "tgws" => theme::TG,
+                            "vpn" => theme::accent(),
+                            "zapret" => theme::accent(),
+                            "tgws" => theme::accent(),
                             "auto" => theme::AUTO,
                             _ => theme::TEXT_FAINT,
                         };

@@ -180,7 +180,9 @@ pub fn build_config(p: &ConfigParams) -> Value {
         "route": {
             "rules": rules,
             "final": final_out,
-            "auto_detect_interface": true
+            "auto_detect_interface": true,
+            // sing-box 1.14 требует явный резолвер для доменов в dial-полях.
+            "default_domain_resolver": "local"
         }
     })
 }

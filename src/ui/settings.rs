@@ -217,36 +217,27 @@ pub fn show(ui: &mut egui::Ui, ctx: &mut UiCtx) {
     let mut save_clicked = false;
     let mut cancel_clicked = false;
 
-    ui.horizontal(|ui| {
-        ui.vertical(|ui| {
-            ui.label(
-                egui::RichText::new("Настройки")
-                    .font(theme::semibold(24.0))
-                    .color(theme::TEXT),
-            );
-            ui.label(
-                egui::RichText::new("изменения применяются к движку сразу после сохранения")
-                    .size(12.0)
-                    .color(theme::TEXT_FAINT),
-            );
-        });
-        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+    page_header(
+        ui,
+        "Настройки",
+        "изменения применяются к движку сразу после сохранения",
+        |ui| {
             if action_button(ui, "Сохранить", theme::AUTO, true) {
                 save_clicked = true;
             }
             if action_button(ui, "Отмена", theme::TEXT_DIM, false) {
                 cancel_clicked = true;
             }
-        });
-    });
+        },
+    );
 
-    ui.add_space(10.0);
+    ui.add_space(12.0);
     if let Some(err) = &inputs.settings_error {
         egui::Frame::new()
             .fill(theme::DANGER.gamma_multiply(0.10))
             .stroke(egui::Stroke::new(1.0_f32, theme::DANGER.gamma_multiply(0.4)))
-            .corner_radius(egui::CornerRadius::same(10))
-            .inner_margin(egui::Margin::symmetric(12, 8))
+            .corner_radius(egui::CornerRadius::same(theme::RADIUS_CARD))
+            .inner_margin(egui::Margin::symmetric(14, 9))
             .show(ui, |ui| {
                 ui.label(egui::RichText::new(err).size(12.0).color(theme::DANGER));
             });
@@ -259,7 +250,7 @@ pub fn show(ui: &mut egui::Ui, ctx: &mut UiCtx) {
         .show(ui, |ui| {
             let draft = inputs.settings.as_mut().expect("draft");
 
-            card_frame().show(ui, |ui| {
+            card(ui, |ui| {
                 section(
                     ui,
                     "Права администратора",
@@ -304,20 +295,20 @@ pub fn show(ui: &mut egui::Ui, ctx: &mut UiCtx) {
                     );
                 }
             });
-            ui.add_space(10.0);
+            ui.add_space(12.0);
 
-            card_frame().show(ui, |ui| {
+            card(ui, |ui| {
                 section(ui, "Общие", None);
-                ui.checkbox(&mut draft.autostart, "Запускать при входе в Windows (в трее)");
-                ui.checkbox(&mut draft.start_minimized, "При запуске сразу сворачиваться в трей");
-                ui.checkbox(&mut draft.close_to_tray, "Кнопка закрытия прячет в трей");
+                check(ui, &mut draft.autostart, "Запускать при входе в Windows (в трее)");
+                check(ui, &mut draft.start_minimized, "При запуске сразу сворачиваться в трей");
+                check(ui, &mut draft.close_to_tray, "Кнопка закрытия прячет в трей");
                 if draft.autostart {
                     small(ui, "Создаётся задача Планировщика с правами администратора");
                 }
             });
-            ui.add_space(10.0);
+            ui.add_space(12.0);
 
-            card_frame().show(ui, |ui| {
+            card(ui, |ui| {
                 section(
                     ui,
                     "Auto",
@@ -335,23 +326,25 @@ pub fn show(ui: &mut egui::Ui, ctx: &mut UiCtx) {
                     );
                     small(ui, "5–600");
                 });
-                ui.checkbox(&mut draft.prefer_zapret, "Сначала пробовать Zapret (быстрее VPN)");
-                ui.checkbox(&mut draft.escalate, "Если Zapret не помог — направлять в VPN");
-                ui.checkbox(&mut draft.learn, "Запоминать рабочие решения для каждой сети");
+                check(ui, &mut draft.prefer_zapret, "Сначала пробовать Zapret (быстрее VPN)");
+                check(ui, &mut draft.escalate, "Если Zapret не помог — направлять в VPN");
+                check(ui, &mut draft.learn, "Запоминать рабочие решения для каждой сети");
                 divider(ui);
                 ui.label(
                     egui::RichText::new("Игровой режим")
                         .size(13.0)
                         .color(theme::TEXT),
                 );
-                ui.checkbox(&mut draft.game_enabled, "Замечать игры и не мешать им");
+                check(ui, &mut draft.game_enabled, "Замечать игры и не мешать им");
                 ui.add_enabled_ui(draft.game_enabled, |ui| {
-                    ui.checkbox(&mut draft.pause_probes, "Останавливать проверки во время игры");
-                    ui.checkbox(
+                    check(ui, &mut draft.pause_probes, "Останавливать проверки во время игры");
+                    check(
+                        ui,
                         &mut draft.detect_fullscreen,
                         "Считать игрой любое полноэкранное приложение",
                     );
-                    ui.checkbox(
+                    check(
+                        ui,
                         &mut draft.relax_dpi,
                         "Не перезапускать Zapret во время игры",
                     );
@@ -363,9 +356,9 @@ pub fn show(ui: &mut egui::Ui, ctx: &mut UiCtx) {
                     );
                 }
             });
-            ui.add_space(10.0);
+            ui.add_space(12.0);
 
-            card_frame().show(ui, |ui| {
+            card(ui, |ui| {
                 section(ui, "VPN", Some("sing-box: режим и порты"));
                 ui.horizontal(|ui| {
                     ui.label(egui::RichText::new("Режим").size(12.5).color(theme::TEXT_DIM));
@@ -395,18 +388,18 @@ pub fn show(ui: &mut egui::Ui, ctx: &mut UiCtx) {
                         ui.add(egui::TextEdit::singleline(&mut draft.proxy_port).desired_width(80.0));
                         ui.end_row();
                     });
-                ui.checkbox(&mut draft.use_tun, "Перехватывать трафик приложений (TUN, нужен админ)");
+                check(ui, &mut draft.use_tun, "Перехватывать трафик приложений (TUN, нужен админ)");
                 ui.add_enabled_ui(draft.mode == VpnMode::Full, |ui| {
-                    ui.checkbox(&mut draft.full_tunnel, "Полный туннель (весь трафик через VPN)");
+                    check(ui, &mut draft.full_tunnel, "Полный туннель (весь трафик через VPN)");
                 });
-                ui.checkbox(&mut draft.allow_lan, "Разрешать подключения из локальной сети");
-                ui.checkbox(&mut draft.auto_select_best, "Автоматически выбирать сервер с лучшим пингом");
+                check(ui, &mut draft.allow_lan, "Разрешать подключения из локальной сети");
+                check(ui, &mut draft.auto_select_best, "Автоматически выбирать сервер с лучшим пингом");
             });
-            ui.add_space(10.0);
+            ui.add_space(12.0);
 
-            card_frame().show(ui, |ui| {
+            card(ui, |ui| {
                 section(ui, "Zapret (обход DPI)", Some("winws и стратегии из сборки"));
-                ui.checkbox(&mut draft.dpi_auto, "Подбирать лучшую стратегию автоматически");
+                check(ui, &mut draft.dpi_auto, "Подбирать лучшую стратегию автоматически");
                 ui.horizontal(|ui| {
                     ui.label(
                         egui::RichText::new("Стратегия (id)")
@@ -470,9 +463,9 @@ pub fn show(ui: &mut egui::Ui, ctx: &mut UiCtx) {
                     small(ui, format!("сейчас: {strategy}"));
                 }
             });
-            ui.add_space(10.0);
+            ui.add_space(12.0);
 
-            card_frame().show(ui, |ui| {
+            card(ui, |ui| {
                 section(ui, "Telegram", Some("TgWsProxy (MTProto через WebSocket)"));
                 ui.horizontal(|ui| {
                     ui.label(egui::RichText::new("Хост").size(12.0).color(theme::TEXT_DIM));
@@ -481,8 +474,8 @@ pub fn show(ui: &mut egui::Ui, ctx: &mut UiCtx) {
                     ui.label(egui::RichText::new("Порт").size(12.0).color(theme::TEXT_DIM));
                     ui.add(egui::TextEdit::singleline(&mut draft.tg_port).desired_width(70.0));
                 });
-                ui.checkbox(&mut draft.tg_cfproxy, "Через Cloudflare-прокси");
-                ui.checkbox(&mut draft.tg_h2, "HTTP/2");
+                check(ui, &mut draft.tg_cfproxy, "Через Cloudflare-прокси");
+                check(ui, &mut draft.tg_h2, "HTTP/2");
                 ui.label(
                     egui::RichText::new("Домен Cloudflare Worker (необязательно)")
                         .size(12.0)
@@ -509,9 +502,9 @@ pub fn show(ui: &mut egui::Ui, ctx: &mut UiCtx) {
                 });
                 small(ui, "Вставьте ссылку в Telegram → Настройки → Продвинутые → Прокси");
             });
-            ui.add_space(10.0);
+            ui.add_space(12.0);
 
-            card_frame().show(ui, |ui| {
+            card(ui, |ui| {
                 section(ui, "Компоненты", Some("скачиваются с GitHub Releases, SHA-256 проверяется"));
                 let installing = s.install.as_ref().map(|i| i.active).unwrap_or(false);
                 if let Some(install) = &s.install {
@@ -529,7 +522,7 @@ pub fn show(ui: &mut egui::Ui, ctx: &mut UiCtx) {
                     });
                     ui.add(
                         egui::ProgressBar::new(install.percent)
-                            .fill(if install.error.is_some() { theme::DANGER } else { theme::VPN })
+                            .fill(if install.error.is_some() { theme::DANGER } else { theme::accent() })
                             .desired_height(6.0),
                     );
                     ui.add_space(4.0);
@@ -568,14 +561,15 @@ pub fn show(ui: &mut egui::Ui, ctx: &mut UiCtx) {
                     &handle,
                 );
                 ui.add_space(4.0);
-                ui.checkbox(
+                check(
+                    ui,
                     &mut draft.components_auto_update,
                     "Проверять обновления компонентов при запуске",
                 );
             });
-            ui.add_space(10.0);
+            ui.add_space(12.0);
 
-            card_frame().show(ui, |ui| {
+            card(ui, |ui| {
                 section(ui, "Данные", None);
                 ui.horizontal(|ui| {
                     if action_button(ui, "Открыть папку данных", theme::TEXT_DIM, false) {

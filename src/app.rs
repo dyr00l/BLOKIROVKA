@@ -66,17 +66,17 @@ impl App {
 
         let painter = ui.painter();
         let logo_rect = egui::Rect::from_min_size(
-            egui::pos2(full.left() + 14.0, full.center().y - 9.0),
+            egui::pos2(full.left() + 16.0, full.center().y - 9.0),
             egui::vec2(18.0, 18.0),
         );
         crate::ui::widgets::draw_icon(
             painter,
             logo_rect,
             crate::ui::widgets::Icon::Shield,
-            crate::theme::VPN,
+            crate::theme::accent(),
         );
         painter.text(
-            egui::pos2(full.left() + 40.0, full.center().y),
+            egui::pos2(full.left() + 42.0, full.center().y),
             egui::Align2::LEFT_CENTER,
             "BLOKIROVKA",
             crate::theme::semibold(13.0),
@@ -86,26 +86,36 @@ impl App {
         let status = if !snap.admin {
             ("нужны права администратора", crate::theme::WARN)
         } else if snap.auto {
-            ("Auto · защита включена", crate::theme::AUTO)
+            ("Auto · защита включена", crate::theme::OK)
         } else {
             ("ручной режим", crate::theme::TEXT_FAINT)
         };
-        let status_x = full.left() + 150.0;
+        let status_x = full.left() + 148.0;
         painter.circle_filled(
             egui::pos2(status_x, full.center().y),
-            3.5,
+            3.0,
             status.1.gamma_multiply(0.9),
         );
         painter.text(
             egui::pos2(status_x + 10.0, full.center().y),
             egui::Align2::LEFT_CENTER,
             status.0,
-            egui::FontId::proportional(11.5),
-            crate::theme::TEXT_FAINT,
+            egui::FontId::proportional(12.0),
+            status.1.gamma_multiply(0.9),
+        );
+
+        // Линия-разделитель под заголовком окна (Fluent).
+        painter.line_segment(
+            [
+                egui::pos2(full.left(), full.bottom() - 0.5),
+                egui::pos2(full.right(), full.bottom() - 0.5),
+            ],
+            egui::Stroke::new(1.0_f32, crate::theme::STROKE),
         );
 
         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-            if window_button(ui, "✕", crate::theme::DANGER) {
+            ui.spacing_mut().item_spacing.x = 0.0;
+            if window_button(ui, Caption::Close) {
                 if self.cfg.ui.close_to_tray {
                     ctx.send_viewport_cmd(egui::ViewportCommand::Visible(false));
                 } else {
@@ -114,11 +124,11 @@ impl App {
                     ctx.send_viewport_cmd(egui::ViewportCommand::Close);
                 }
             }
-            if window_button(ui, "□", crate::theme::TEXT_DIM) {
+            if window_button(ui, Caption::Maximize) {
                 self.maximized = !self.maximized;
                 ctx.send_viewport_cmd(egui::ViewportCommand::Maximized(self.maximized));
             }
-            if window_button(ui, "—", crate::theme::TEXT_DIM) {
+            if window_button(ui, Caption::Minimize) {
                 ctx.send_viewport_cmd(egui::ViewportCommand::Visible(false));
             }
         });
@@ -126,65 +136,67 @@ impl App {
 
     fn sidebar(&mut self, ui: &mut egui::Ui) {
         let snap = self.handle.snapshot();
-        ui.add_space(4.0);
+        ui.add_space(2.0);
+        ui.spacing_mut().item_spacing.y = 2.0;
         for screen in Screen::ALL {
             if crate::ui::widgets::nav_item(ui, self.screen == screen, screen.title()) {
                 self.screen = screen;
             }
-            ui.add_space(3.0);
         }
 
-        ui.add_space(10.0);
+        ui.spacing_mut().item_spacing.y = 8.0;
+        ui.add_space(12.0);
         ui.with_layout(egui::Layout::bottom_up(egui::Align::Min), |ui| {
-            ui.add_space(4.0);
+            ui.add_space(2.0);
             ui.label(
                 egui::RichText::new(format!("BLOKIROVKA {}", env!("CARGO_PKG_VERSION")))
-                    .size(10.0)
+                    .size(10.5)
                     .color(crate::theme::TEXT_FAINT),
             );
             ui.label(
                 egui::RichText::new(format!("сеть {}", snap.network))
-                    .size(10.5)
+                    .size(11.0)
                     .color(crate::theme::TEXT_FAINT),
             );
             if !snap.admin {
                 ui.label(
                     egui::RichText::new("нет прав администратора")
-                        .size(10.5)
+                        .size(11.0)
                         .color(crate::theme::WARN),
                 );
             }
-            ui.add_space(8.0);
+            ui.add_space(10.0);
 
             let auto_color = if snap.auto {
-                crate::theme::AUTO
+                crate::theme::OK
             } else {
                 crate::theme::TEXT_DIM
             };
-            let bg = auto_color.gamma_multiply(if snap.auto { 0.16 } else { 0.06 });
+            let bg = crate::theme::CARD_HOVER;
             let button = egui::Button::new(
-                egui::RichText::new(if snap.auto { "●  Auto включено" } else { "○  Auto выключено" })
+                egui::RichText::new(if snap.auto { "Auto включено" } else { "Auto выключено" })
                     .size(13.0)
                     .color(auto_color),
             )
             .fill(bg)
-            .stroke(egui::Stroke::new(1.0_f32, auto_color.gamma_multiply(0.4)))
-            .min_size(egui::vec2(ui.available_width(), 36.0));
+            .stroke(egui::Stroke::new(1.0_f32, crate::theme::STROKE))
+            .corner_radius(egui::CornerRadius::same(crate::theme::RADIUS_CONTROL))
+            .min_size(egui::vec2(ui.available_width(), 34.0));
             if ui.add(button).clicked() {
                 self.handle.send(Command::SetAuto(!snap.auto));
             }
-            ui.add_space(8.0);
+            ui.add_space(10.0);
 
             if let Some(install) = &snap.install {
                 if install.active {
                     ui.add(
                         egui::ProgressBar::new(install.percent)
-                            .fill(crate::theme::VPN)
-                            .desired_height(5.0),
+                            .fill(crate::theme::accent())
+                            .desired_height(4.0),
                     );
                     ui.label(
-                        egui::RichText::new(&install.message)
-                            .size(10.0)
+                        egui::RichText::new(crate::util::clamp_text(&install.message, 24))
+                            .size(10.5)
                             .color(crate::theme::TEXT_FAINT),
                     );
                 }
@@ -235,8 +247,8 @@ impl App {
                 egui::Frame::new()
                     .fill(crate::theme::CARD)
                     .stroke(egui::Stroke::new(1.0_f32, crate::theme::STROKE_STRONG))
-                    .corner_radius(egui::CornerRadius::same(12))
-                    .inner_margin(egui::Margin::symmetric(14, 10))
+                    .corner_radius(egui::CornerRadius::same(crate::theme::RADIUS_CARD))
+                    .inner_margin(egui::Margin::symmetric(16, 10))
                     .show(ui, |ui| {
                         ui.label(
                             egui::RichText::new(text)
@@ -270,21 +282,21 @@ impl eframe::App for App {
         }
 
         egui::TopBottomPanel::top("titlebar")
-            .exact_height(44.0)
+            .exact_height(crate::theme::TITLEBAR_H)
             .frame(
                 egui::Frame::new()
                     .fill(crate::theme::BG_RAISED)
-                    .inner_margin(egui::Margin::symmetric(8, 0)),
+                    .inner_margin(egui::Margin::symmetric(0, 0)),
             )
             .show(ctx, |ui| self.titlebar(ui, ctx));
 
         egui::SidePanel::left("nav")
-            .exact_width(206.0)
+            .exact_width(crate::theme::NAV_W)
             .resizable(false)
             .frame(
                 egui::Frame::new()
                     .fill(crate::theme::BG_RAISED)
-                    .inner_margin(egui::Margin::symmetric(14, 14)),
+                    .inner_margin(egui::Margin::symmetric(12, 12)),
             )
             .show(ctx, |ui| self.sidebar(ui));
 
@@ -292,7 +304,7 @@ impl eframe::App for App {
             .frame(
                 egui::Frame::new()
                     .fill(crate::theme::BG)
-                    .inner_margin(egui::Margin::symmetric(22, 16)),
+                    .inner_margin(egui::Margin::symmetric(24, 14)),
             )
             .show(ctx, |ui| {
                 egui::ScrollArea::vertical()
@@ -359,15 +371,66 @@ fn tray_state(snap: &Snapshot) -> TrayState {
     }
 }
 
-fn window_button(ui: &mut egui::Ui, glyph: &str, color: egui::Color32) -> bool {
-    let button = egui::Button::new(
-        egui::RichText::new(glyph)
-            .size(13.0)
-            .color(color),
-    )
-    .frame(false)
-    .min_size(egui::vec2(34.0, 28.0));
-    ui.add(button)
-        .on_hover_cursor(egui::CursorIcon::PointingHand)
-        .clicked()
+#[derive(Clone, Copy)]
+enum Caption {
+    Minimize,
+    Maximize,
+    Close,
+}
+
+/// Кнопки заголовка Fluent: 46×32, скругление 4, красный ховер у «закрыть».
+fn window_button(ui: &mut egui::Ui, kind: Caption) -> bool {
+    let (rect, resp) = ui.allocate_exact_size(egui::vec2(46.0, 32.0), egui::Sense::click());
+    let hovered = resp.hovered();
+    let is_close = matches!(kind, Caption::Close);
+    if hovered {
+        let bg = if is_close {
+            egui::Color32::from_rgb(0xC4, 0x2B, 0x1C)
+        } else {
+            egui::Color32::from_rgba_unmultiplied(255, 255, 255, 18)
+        };
+        ui.painter()
+            .rect_filled(rect, egui::CornerRadius::same(4), bg);
+    }
+    let color = if hovered && is_close {
+        egui::Color32::WHITE
+    } else {
+        crate::theme::TEXT_DIM
+    };
+    let stroke = egui::Stroke::new(1.0_f32, color);
+    let c = rect.center();
+    let p = ui.painter();
+    match kind {
+        Caption::Minimize => {
+            p.line_segment(
+                [egui::pos2(c.x - 5.0, c.y), egui::pos2(c.x + 5.0, c.y)],
+                stroke,
+            );
+        }
+        Caption::Maximize => {
+            p.rect_stroke(
+                egui::Rect::from_center_size(c, egui::vec2(10.0, 10.0)),
+                egui::CornerRadius::same(1),
+                stroke,
+                egui::StrokeKind::Inside,
+            );
+        }
+        Caption::Close => {
+            p.line_segment(
+                [
+                    egui::pos2(c.x - 5.0, c.y - 5.0),
+                    egui::pos2(c.x + 5.0, c.y + 5.0),
+                ],
+                stroke,
+            );
+            p.line_segment(
+                [
+                    egui::pos2(c.x + 5.0, c.y - 5.0),
+                    egui::pos2(c.x - 5.0, c.y + 5.0),
+                ],
+                stroke,
+            );
+        }
+    }
+    resp.on_hover_cursor(egui::CursorIcon::PointingHand).clicked()
 }

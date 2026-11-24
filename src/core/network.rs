@@ -42,6 +42,12 @@ pub fn friendly_name(id: &str) -> String {
     }
 }
 
+/// Подсети наших туннелей: их нельзя считать «сетью пользователя», иначе
+/// обученные стратегии теряются при включении TUN.
+pub fn is_tunnel(id: &str) -> bool {
+    id.starts_with("172.19.") || id.starts_with("198.18.") || id.starts_with("198.19.")
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

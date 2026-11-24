@@ -433,10 +433,27 @@ pub struct Engine {
 }
 
 impl Engine {
-    fn new(paths: Paths, cfg: AppConfig, snap: Arc<Mutex<Arc<Snapshot>>>, ctx: egui::Context) -> Self {
+    fn new(
+        paths: Paths,
+        mut cfg: AppConfig,
+        snap: Arc<Mutex<Arc<Snapshot>>>,
+        ctx: egui::Context,
+    ) -> Self {
         let (line_tx, line_rx) = unbounded_channel();
         let admin = winapi::is_admin();
-        let network = network::current_id();
+        let detected = network::current_id();
+        // Если VPN уже поднят, ОС считает «своей» сетью TUN — берём последнюю
+        // настоящую сеть, иначе обучение стратегий поедет.
+        let mut network = if network::is_tunnel(&detected) {
+            cfg.auto.last_network.clone().unwrap_or(detected)
+        } else {
+            detected
+        };
+        if !network::is_tunnel(&network) {
+            cfg.auto.last_network = Some(network.clone());
+        } else {
+            network = "unknown".into();
+        }
         let mut learned = LearnedState::load(&paths);
         {
             let entry = learned.network_mut(&network);
@@ -1522,6 +1539,7 @@ impl Engine {
                 "в подписке только заглушки — обновите её"
             };
             self.vpn.set(SubState::Error, detail);
+            self.log(LogLevel::Warn, "vpn", detail);
             self.vpn.retry_at = Some(Instant::now() + Duration::from_secs(30));
             return;
         };
@@ -1591,6 +1609,7 @@ impl Engine {
 
         self.vpn.set(SubState::Starting, "проверка конфигурации");
         if let Err(err) = singbox::validate(&install.exe, &config_path).await {
+            self.log(LogLevel::Error, "vpn", format!("sing-box отверг конфиг: {err}"));
             self.vpn.set(SubState::Error, err);
             self.vpn.retry_at = Some(Instant::now() + Duration::from_secs(20));
             return;
@@ -1630,11 +1649,13 @@ impl Engine {
                     self.direct_ok_streak = 0;
                 } else {
                     let err = self.last_child_error("sing-box");
+                    self.log(LogLevel::Error, "vpn", format!("sing-box завершился: {err}"));
                     self.vpn.set(SubState::Error, err);
                     self.vpn.retry_at = Some(Instant::now() + Duration::from_secs(15));
                 }
             }
             Err(err) => {
+                self.log(LogLevel::Error, "vpn", format!("не удалось запустить sing-box: {err}"));
                 self.vpn.set(SubState::Error, err.to_string());
                 self.vpn.retry_at = Some(Instant::now() + Duration::from_secs(10));
             }

@@ -11,30 +11,21 @@ use crate::util::{format_bytes, format_eta_secs, now_unix};
 pub fn show(ui: &mut egui::Ui, ctx: &mut UiCtx) {
     let s = ctx.snap;
 
-    ui.horizontal(|ui| {
-        ui.vertical(|ui| {
-            ui.label(
-                egui::RichText::new("Подписки")
-                    .font(theme::semibold(24.0))
-                    .color(theme::TEXT),
-            );
-            ui.label(
-                egui::RichText::new("ссылки v2rayNG / v2rayTun / Happ — серверы обновляются автоматически")
-                    .size(12.0)
-                    .color(theme::TEXT_FAINT),
-            );
-        });
-        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-            if action_button(ui, "Обновить все", theme::TG, false) {
+    page_header(
+        ui,
+        "Подписки",
+        "ссылки v2rayNG / v2rayTun / Happ — серверы обновляются автоматически",
+        |ui| {
+            if action_button(ui, "Обновить все", theme::accent(), false) {
                 ctx.send(Command::RefreshSubscriptions);
                 ctx.toast("Обновляю подписки…");
             }
-        });
-    });
+        },
+    );
 
     ui.add_space(12.0);
 
-    card_frame().show(ui, |ui| {
+    card(ui, |ui| {
         ui.label(
             egui::RichText::new("Новая подписка")
                 .font(theme::semibold(15.0))
@@ -67,7 +58,7 @@ pub fn show(ui: &mut egui::Ui, ctx: &mut UiCtx) {
     ui.add_space(12.0);
 
     if s.subscriptions.is_empty() {
-        card_frame().show(ui, |ui| {
+        card(ui, |ui| {
             dim(ui, "Подписок пока нет");
             small(ui, "Можно также добавить один сервер вручную на вкладке VPN");
         });
@@ -75,7 +66,7 @@ pub fn show(ui: &mut egui::Ui, ctx: &mut UiCtx) {
     }
 
     for sub in &s.subscriptions {
-        card_frame().show(ui, |ui| {
+        card(ui, |ui| {
             ui.horizontal(|ui| {
                 ui.vertical(|ui| {
                     ui.label(
@@ -98,15 +89,8 @@ pub fn show(ui: &mut egui::Ui, ctx: &mut UiCtx) {
                         if ui.small_button("нет").clicked() {
                             ctx.inputs.confirm_delete_sub = None;
                         }
-                    } else if ui.small_button("✕").clicked() {
+                    } else if ui.small_button("×").clicked() {
                         ctx.inputs.confirm_delete_sub = Some(sub.id.clone());
-                    }
-                    let mut enabled = sub.enabled;
-                    if ui.checkbox(&mut enabled, "включена").changed() {
-                        ctx.send(Command::SetSubscriptionEnabled {
-                            id: sub.id.clone(),
-                            enabled,
-                        });
                     }
                     if ui.small_button("обновить").clicked() {
                         ctx.send(Command::RefreshSubscription(sub.id.clone()));
@@ -126,7 +110,7 @@ pub fn show(ui: &mut egui::Ui, ctx: &mut UiCtx) {
                 let p = (used as f32 / sub.total as f32).clamp(0.0, 1.0);
                 ui.add(
                     egui::ProgressBar::new(p)
-                        .fill(if p > 0.9 { theme::DANGER } else { theme::VPN })
+                        .fill(if p > 0.9 { theme::DANGER } else { theme::accent() })
                         .desired_height(6.0),
                 );
                 ui.horizontal(|ui| {
@@ -161,9 +145,20 @@ pub fn show(ui: &mut egui::Ui, ctx: &mut UiCtx) {
                 small(ui, format!("использовано {}", format_bytes(used)));
             }
 
-            if let Some(updated) = &sub.updated_at {
-                small(ui, format!("обновлено {updated}"));
-            }
+            ui.horizontal(|ui| {
+                let mut enabled = sub.enabled;
+                if check(ui, &mut enabled, "включена").changed() {
+                    ctx.send(Command::SetSubscriptionEnabled {
+                        id: sub.id.clone(),
+                        enabled,
+                    });
+                }
+                if let Some(updated) = &sub.updated_at {
+                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                        small(ui, format!("обновлено {updated}"));
+                    });
+                }
+            });
             if let Some(err) = &sub.last_error {
                 ui.label(
                     egui::RichText::new(format!("ошибка: {err}"))
