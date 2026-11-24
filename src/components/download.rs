@@ -12,41 +12,31 @@ use crate::util::sha256_hex;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Component {
-    Zapret,
     SingBox,
-    TgWs,
 }
 
 impl Component {
     pub fn key(self) -> &'static str {
         match self {
-            Component::Zapret => "zapret",
             Component::SingBox => "singbox",
-            Component::TgWs => "tgws",
         }
     }
 
     pub fn title(self) -> &'static str {
         match self {
-            Component::Zapret => "Zapret (winws)",
             Component::SingBox => "sing-box",
-            Component::TgWs => "TgWsProxy",
         }
     }
 
     pub fn repo(self) -> &'static str {
         match self {
-            Component::Zapret => "Flowseal/zapret-discord-youtube",
             Component::SingBox => "SagerNet/sing-box",
-            Component::TgWs => "Flowseal/tg-ws-proxy",
         }
     }
 
     pub fn default_dir(self, paths: &Paths) -> PathBuf {
         match self {
-            Component::Zapret => paths.zapret_dir(),
             Component::SingBox => paths.singbox_dir(),
-            Component::TgWs => paths.tgws_dir(),
         }
     }
 }
@@ -186,7 +176,7 @@ pub async fn install(
     })
     .await??;
 
-    if component == Component::SingBox {
+    {
         send(
             InstallStage::Extracting,
             downloaded,
@@ -233,19 +223,12 @@ async fn ensure_wintun(client: &reqwest::Client, dir: &Path) -> anyhow::Result<(
 }
 
 fn install_blocking(
-    component: Component,
+    _component: Component,
     download: &Path,
     target: &Path,
     asset_name: &str,
     _tag: &str,
 ) -> anyhow::Result<PathBuf> {
-    if component == Component::TgWs {
-        std::fs::create_dir_all(target)?;
-        let exe = target.join("TgWsProxy.exe");
-        std::fs::copy(download, &exe)?;
-        return Ok(exe);
-    }
-
     let staging = target.with_extension("staging");
     if staging.exists() {
         std::fs::remove_dir_all(&staging)?;
@@ -268,10 +251,8 @@ fn install_blocking(
     let _ = std::fs::remove_dir_all(&staging);
     let _ = std::fs::remove_dir_all(&backup);
 
-    let exe = match component {
-        Component::Zapret => find_file(target, "winws.exe", 5),
+    let exe = match _component {
         Component::SingBox => find_file(target, "sing-box.exe", 5),
-        Component::TgWs => unreachable!(),
     };
     exe.with_context(|| format!("после распаковки {asset_name} не найден исполняемый файл"))
 }
@@ -279,11 +260,7 @@ fn install_blocking(
 fn asset_matches(component: Component, name: &str) -> bool {
     let n = name.to_ascii_lowercase();
     match component {
-        Component::Zapret => n.ends_with(".zip"),
         Component::SingBox => n.contains("windows-amd64") && n.ends_with(".zip"),
-        Component::TgWs => {
-            n.ends_with(".exe") && n.contains("windows") && !n.contains("32bit") && !n.contains("arm")
-        }
     }
 }
 

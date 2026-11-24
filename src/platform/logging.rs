@@ -14,8 +14,12 @@ pub fn init(logs_dir: &Path, verbose: bool) -> anyhow::Result<()> {
     std::mem::forget(guard);
 
     let level = if verbose { "debug" } else { "info" };
-    let filter = EnvFilter::try_from_default_env()
-        .unwrap_or_else(|_| EnvFilter::new(format!("blokirovka={level},warn")));
+    // Движок пишет с target = "engine": без отдельного правила его INFO
+    // отфильтровывался, и в файле журнала не было строк про VPN, Zapret
+    // и прокси Telegram, хотя в окне они были.
+    let filter = EnvFilter::try_from_default_env().unwrap_or_else(|_| {
+        EnvFilter::new(format!("blokirovka={level},engine={level},warn"))
+    });
 
     let file_layer = tracing_subscriber::fmt::layer()
         .with_writer(non_blocking)
@@ -33,6 +37,9 @@ pub fn init(logs_dir: &Path, verbose: bool) -> anyhow::Result<()> {
             .with_target(false),
     );
     registry.try_init()?;
+    // Встроенный TgWsProxy пишет через `log`; направляем его в tracing,
+    // чтобы ошибки прокси попадали в наш журнал.
+    tracing_log::LogTracer::init().ok();
     Ok(())
 }
 

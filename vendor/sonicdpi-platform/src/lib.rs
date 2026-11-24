@@ -1,0 +1,70 @@
+//! Перехват пакетов для движка sonicdpi (вендор upstream, только Windows).
+//!
+//! Каждый бэкенд отдаёт один и тот же трейт `Interceptor`. BLOKIROVKA
+//! использует Windows-бэкенд на WinDivert: он требует прав администратора,
+//! зато не запускает отдельный процесс.
+
+use anyhow::Result;
+use sonicdpi_engine::{Direction, Engine};
+use std::sync::Arc;
+
+#[cfg(target_os = "windows")]
+mod windows;
+#[cfg(target_os = "windows")]
+pub use windows::WinDivertInterceptor as DefaultInterceptor;
+
+pub use sonicdpi_engine::Engine as SonicEngine;
+
+/// Что приложение передаёт бэкенду при старте.
+#[derive(Debug, Clone)]
+pub struct InterceptorConfig {
+    /// TCP-порты назначения (обычно 80 и 443).
+    pub tcp_ports: Vec<u16>,
+    /// UDP-порты назначения (443 и диапазоны голоса Discord).
+    pub udp_ports: Vec<PortRange>,
+    /// Отдавать ли движку входящий трафик.
+    pub include_inbound: bool,
+}
+
+#[derive(Debug, Clone, Copy)]
+pub struct PortRange {
+    pub lo: u16,
+    pub hi: u16,
+}
+
+impl PortRange {
+    pub fn single(port: u16) -> Self {
+        Self { lo: port, hi: port }
+    }
+}
+
+/// Общий интерфейс бэкенда.
+pub trait Interceptor: Send {
+    /// Открыть перехват. Может установить драйвер WinDivert.
+    fn open(cfg: &InterceptorConfig) -> Result<Self>
+    where
+        Self: Sized;
+
+    /// Крутиться до закрытия источника или `stop_flag`.
+    fn run(
+        &mut self,
+        engine: Arc<Engine>,
+        stop_flag: Arc<dyn Fn() -> bool + Send + Sync>,
+    ) -> Result<()>;
+
+    /// Закрыть дескрипторы и освободить драйвер.
+    fn close(&mut self) -> Result<()>;
+}
+
+/// Превращает пакет из ОС в решение движка.
+pub(crate) fn dispatch(
+    engine: &Engine,
+    bytes: Vec<u8>,
+    direction: Direction,
+) -> sonicdpi_engine::Action {
+    use sonicdpi_engine::Packet;
+    match Packet::parse(bytes, direction) {
+        Some(mut pkt) => engine.handle(&mut pkt),
+        None => sonicdpi_engine::Action::Pass,
+    }
+}

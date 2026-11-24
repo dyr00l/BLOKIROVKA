@@ -130,7 +130,7 @@ fn main() -> eframe::Result {
     };
 
     if !platform::winapi::is_admin() {
-        tracing::warn!("нет прав администратора: TUN и winws недоступны");
+        tracing::warn!("нет прав администратора: TUN и обход DPI недоступны");
     } else if elevated {
         tracing::info!("запуск из задачи Планировщика: права администратора без UAC");
     }
@@ -202,7 +202,7 @@ fn self_check(paths: &core::config::Paths) -> i32 {
         if platform::winapi::is_admin() {
             "да"
         } else {
-            "нет (TUN и winws не смогут работать)"
+            "нет (TUN и обход DPI не смогут работать)"
         }
     );
     say!(
@@ -214,38 +214,39 @@ fn self_check(paths: &core::config::Paths) -> i32 {
         }
     );
 
-    match components::zapret::resolve(
-        cfg.components.zapret_path.as_deref(),
-        &paths.zapret_dir(),
-    ) {
-        Some(install) => {
-            say!(
-                "Zapret: {} · стратегий {}",
-                install.winws.display(),
-                install.strategies.len()
-            );
-            if install.strategies.is_empty() {
+    // Обход DPI встроен в процесс: проверяем драйвер WinDivert и профиль,
+    // а не внешний winws.exe.
+    {
+        let driver = std::env::current_exe()
+            .ok()
+            .and_then(|p| p.parent().map(|d| d.join("WinDivert64.sys")));
+        match driver {
+            Some(path) if path.exists() => {
+                say!(
+                    "Zapret: встроен · профилей {}",
+                    components::dpi_native::PROFILES.len()
+                );
+            }
+            Some(path) => {
                 ok = false;
-                say!("  ошибка: в сборке нет .bat стратегий");
+                say!("Zapret: нет {} (встроенный обход не запустится)", path.display());
             }
-            if !install.skipped.is_empty() {
-                say!("  пропущено .bat: {}", install.skipped.len());
-                for note in install.skipped.iter().take(3) {
-                    say!("    {note}");
-                }
-            }
-            if let Some(id) = cfg.dpi.strategy.as_deref() {
-                if install.find_strategy(id).is_none() {
-                    ok = false;
-                    say!("  ошибка: стратегия «{id}» не найдена в сборке");
-                } else {
-                    say!("  выбранная стратегия: {id}");
-                }
+            None => {
+                ok = false;
+                say!("Zapret: не удалось определить каталог приложения");
             }
         }
-        None => {
-            ok = false;
-            say!("Zapret: winws.exe не найден (установите в Настройках)");
+        let id = cfg
+            .dpi
+            .strategy
+            .as_deref()
+            .unwrap_or(components::dpi_native::default_profile_id());
+        match components::dpi_native::profile(id) {
+            Some(profile) => say!("  профиль: {} ({})", profile.name, profile.id),
+            None => {
+                ok = false;
+                say!("  ошибка: профиль «{id}» неизвестен");
+            }
         }
     }
 
@@ -311,20 +312,7 @@ fn self_check(paths: &core::config::Paths) -> i32 {
         }
     }
 
-    match components::tgws::resolve(cfg.components.tgws_path.as_deref(), &paths.tgws_dir()) {
-        Some(install) => {
-            say!("TgWsProxy: {}", install.exe.display());
-            let path = components::tgws::config_path(&install.exe);
-            say!(
-                "  конфиг Telegram: {} ({})",
-                path.display(),
-                if path.exists() { "есть" } else { "будет создан" }
-            );
-        }
-        None => {
-            say!("TgWsProxy: не найден (Telegram-прокси будет недоступен)");
-        }
-    }
+    say!("TgWsProxy: встроен в BLOKIROVKA (нативный Rust, отдельного процесса нет)");
 
     let report_path = paths.root.join("check-report.txt");
     let _ = std::fs::write(&report_path, lines.join("\r\n") + "\r\n");

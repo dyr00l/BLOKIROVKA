@@ -1,19 +1,13 @@
-# Компоненты (sidecar-процессы)
+# Компоненты
 
-Приложение не реализует протоколы само — оно **управляет проверенными бинарниками**.
-Так меньше кода, выше совместимость и проще обновление.
+Приложение состоит из собственных движков и одного внешнего бинарника:
 
-Все компоненты лежат в `%LOCALAPPDATA%\Blokirovka\components\`:
+- **VPN** — внешний `sing-box.exe` (sidecar, управляется супервизором);
+- **обход DPI** — встроенный движок sonicdpi + WinDivert в нашем процессе;
+- **Telegram** — встроенное ядро TgWsProxy+ в нашем процессе.
 
-```
-components\
-  singbox\   sing-box.exe, wintun.dll
-  zapret\    winws.exe, WinDivert.dll, WinDivert64.sys, *.bat, lists\
-  tgws\      TgWsProxy.exe
-```
-
-Путь к каждому можно переопределить в `config.toml` (`[components] singbox_path`, `zapret_path`,
-`tgws_path`). Если путь не задан — используется каталог по умолчанию.
+Встроенные движки — это вендоренные Rust-пакеты в `vendor/`, а не отдельные процессы.
+Их обновление = обновить исходники и пересобрать приложение.
 
 ## sing-box — VPN-ядро
 
@@ -21,6 +15,7 @@ components\
 |---|---|
 | Что | Универсальный прокси-клиент (VLESS+REALITY, VMess, Shadowsocks, Hysteria2, TUIC) |
 | Откуда | GitHub `SagerNet/sing-box`, релизный zip (Windows amd64) |
+| Где лежит | `%LOCALAPPDATA%\Blokirovka\components\singbox\` |
 | Запуск | `sing-box run -c runtime\singbox\config.json` |
 | Проверка | `sing-box check -c …` перед каждым стартом |
 
@@ -36,57 +31,70 @@ components\
 распаковывает `wintun/bin/amd64/wintun.dll`. Если DLL нет — TUN отключается автоматически,
 приложение продолжает работать как локальный прокси.
 
-## Zapret (winws) — обход DPI
+Путь можно переопределить в `config.toml` (`[components] singbox_path`).
+
+## Zapret — встроенный обход DPI
 
 | | |
 |---|---|
-| Что | `winws.exe` из сборки Flowseal (`zapret-win-bundle`) |
-| Откуда | GitHub `Flowseal/zapret-discord-youtube` (zip релиза) |
-| Запуск | `winws.exe <аргументы стратегии> --hostlist=<сгенерированный список>` |
-| Требования | Права администратора, WinDivert (идёт в комплекте) |
+| Что | Движок sonicdpi (разбор TLS ClientHello/QUIC, desync) + WinDivert |
+| Откуда | `vendor/sonicdpi-engine`, `vendor/sonicdpi-platform` (MIT/Apache-2.0) |
+| Запуск | поток `dpi-native` внутри `blokirovka.exe` |
+| Требования | Права администратора, `WinDivert.dll` + `WinDivert64.sys` рядом с exe |
 
-Стратегии **не запускаются как .bat**. Парсер читает `.bat`, склеивает caret-переносы,
-вырезает неразрешённые `%GameFilterTCP%`/`%GameFilterUDP%`, сохраняет секции `--new` и
-превращает команду в argv. Затем к каждому `--hostlist=` дописывается сгенерированный
-hostlist с доменами проблемных сервисов (сейчас `--ipset-exclude` пропускается).
+`build.rs` копирует WinDivert из `vendor/windivert/x64` в `target\<profile>\`, `build.ps1 -Dist`
+кладёт их в `dist`. WinDivert распространяется по LGPLv3 — тексты лицензий в `vendor/`.
 
-Автоподбор: стратегии перебираются по очереди, для каждой проверяется доступность целей;
-выигрышная запоминается в `config.toml` → `[dpi.best_by_network]` для текущей сети.
+Профили (`src/components/dpi_native.rs`):
 
-## TgWsProxy — Telegram
+1. **Универсальная** — fake + multidisorder, подходит большинству провайдеров;
+2. **Мультисплит** — дробление ClientHello, мягче для Cloudflare;
+3. **Агрессивная** — серия фейков для Discord, если обычная не берёт.
+
+Домены сервисов и пользовательские «свои домены» собираются в `TargetSet.sni_patterns`;
+IP-адреса и пустые строки отбрасываются. Автоподбор перебирает профили, выигрышный
+запоминается в `config.toml` → `[dpi.best_by_network]` для текущей сети.
+
+## TgWsProxy — встроенный прокси для Telegram
 
 | | |
 |---|---|
-| Что | Официальный `TgWsProxy_windows.exe` (сохраняется как `TgWsProxy.exe`) |
-| Откуда | GitHub `Flowseal/tg-ws-proxy` |
-| Запуск | `TgWsProxy.exe` с `config.json` рядом (portable-режим) |
-| Порт | `127.0.0.1:1443` (настраивается) |
+| Что | Ядро TgWsProxy+ (Rust, MIT) |
+| Откуда | `vendor/tg-ws-proxy-plus` |
+| Запуск | tokio-задача внутри `blokirovka.exe` |
+| Порт | `127.0.0.1:1443` (настраивается в `[tg]`) |
 
-Конфиг пишется в `TgWsProxy_data\config.json` рядом с exe: порт, secret, режим CF-прокси,
-HTTP/2. Ссылка `tg://proxy?server=127.0.0.1&port=…&secret=…` формируется и копируется из UI.
-Если процесс упал — супервизор поднимает его с задержкой и ограничением попыток.
+Конфиг собирается из секции `[tg]`: хост, порт, secret, режим CF-прокси, HTTP/2, буфер, пул,
+тестовые DC. Ссылка `tg://proxy?server=127.0.0.1&port=…&secret=…` формируется и копируется из UI.
+Если задача завершилась — движок покажет причину и перезапустит её с задержкой.
 
 ## Супервизор процессов
 
-`src/components/process.rs`:
+`src/components/process.rs` — только для sing-box:
 
 - запуск с `CREATE_NO_WINDOW`, stdout/stderr построчно уходят в лог;
-- Job Object с `KILL_ON_JOB_CLOSE` — при выходе приложения (в том числе аварийном) дочерние
-  процессы гарантированно умирают, «сирот» не остаётся;
+- Job Object с `KILL_ON_JOB_CLOSE` — при выходе приложения (в том числе аварийном) дочерний
+  процесс гарантированно умирает, «сирот» не остаётся;
 - перезапуск с backoff, счётчик падений, состояние `Off/Starting/Running/Error/NotInstalled`.
+
+Встроенные движки останавливаются через свой `Handle`: у Telegram — отмена tokio-задачи,
+у обхода DPI — флаг + «будильник» на UDP-порт 55555, потому что `recv()` WinDivert блокирующий.
 
 ## Загрузка и проверка
 
-`src/components/download.rs`:
+`src/components/download.rs` (сейчас только sing-box):
 
 - HTTPS через `reqwest` (rustls), потоковая запись, ограничение размера;
 - SHA-256 для файлов, где он известен;
 - безопасная распаковка zip: запрет абсолютных путей и `..`, лимит на число файлов;
 - прогресс отдаётся в UI через `Arc<Mutex<…>>` (фаза, проценты, байты).
 
-## Почему sidecar, а не своя реализация
+## Лицензии вендоренных движков
 
-1. VLESS/REALITY/Hysteria2/TUIC и WinDivert — большой объём тонкой работы, где ошибки стоят
-   пользователю доступа в сеть.
-2. Апстрим-бинарники обновляются независимо; нам достаточно подменить файл.
-3. Отладка: видно ровно то, что запущено, аргументы пишутся в лог.
+| Пакет | Лицензия | Файлы |
+|---|---|---|
+| sonicdpi | MIT OR Apache-2.0 | `vendor/sonicdpi-LICENSE-MIT`, `-APACHE`, `-THIRD-PARTY.md` |
+| TgWsProxy+ | MIT | `vendor/tg-ws-proxy-plus/LICENSE`, `NOTICE.md` |
+| WinDivert | LGPL-3.0 | `vendor/windivert/LICENSE` |
+
+При обновлении вендора лицензии и `NOTICE`-файлы обновлять вместе с кодом.

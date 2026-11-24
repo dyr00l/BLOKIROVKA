@@ -1,12 +1,14 @@
-//! Zapret: стратегия, списки доменов и игровые настройки — без CLI.
+//! Zapret: встроенный обход DPI — профиль, свои домены и автоподбор.
+//!
+//! Отдельного `winws.exe` больше нет: движок работает внутри приложения,
+//! поэтому здесь только профили и списки доменов.
 
 use eframe::egui;
 
 use super::widgets::*;
 use super::UiCtx;
-use crate::components::download::Component;
-use crate::core::config::{GameFilter, IpsetMode};
-use crate::core::runtime::Command;
+use crate::components::dpi_native;
+use crate::core::runtime::{Command, SubState};
 use crate::theme;
 
 pub fn show(ui: &mut egui::Ui, ctx: &mut UiCtx) {
@@ -14,7 +16,7 @@ pub fn show(ui: &mut egui::Ui, ctx: &mut UiCtx) {
     page_header(
         ui,
         "Zapret",
-        "обход DPI для браузера и приложений: домены, стратегия, игровой фильтр",
+        "встроенный обход DPI: профили, свои домены и автоподбор — без внешних программ",
         |ui| {
             let (label, color) = if s.want_dpi {
                 ("Выключить", theme::danger())
@@ -25,31 +27,22 @@ pub fn show(ui: &mut egui::Ui, ctx: &mut UiCtx) {
                 ctx.send(Command::SetDpi(!s.want_dpi));
             }
             ui.add_space(8.0);
-            pill(
-                ui,
-                s.dpi.state.label(),
-                subsystem_color(&s.dpi),
-            );
+            pill(ui, s.dpi.state.label(), subsystem_color(&s.dpi));
             status_dot(ui, subsystem_color(&s.dpi));
         },
     );
 
     ui.add_space(10.0);
-    if s.dpi.state == crate::core::runtime::SubState::NotInstalled {
-        banner(
-            ui,
-            "winws не установлен. Установите Zapret — это займёт несколько секунд.",
-            theme::warn(),
-            Some(("Установить", Component::Zapret)),
-            ctx,
-        );
-    } else if s.dpi.state == crate::core::runtime::SubState::Error {
-        banner(ui, &s.dpi.detail, theme::danger(), None, ctx);
+    if s.dpi.state == SubState::Error {
+        banner(ui, &s.dpi.detail, theme::danger(), ctx);
     }
-    if let Some(strategy) = &s.strategy {
+    if let Some(id) = &s.strategy {
+        let name = dpi_native::profile(id)
+            .map(|p| p.name)
+            .unwrap_or(id.as_str());
         ui.horizontal(|ui| {
             small(ui, "сейчас:");
-            pill(ui, strategy.clone(), theme::accent());
+            pill(ui, name, theme::accent());
             if s.dpi.state.is_running() {
                 small(ui, "работает");
             }
@@ -58,30 +51,72 @@ pub fn show(ui: &mut egui::Ui, ctx: &mut UiCtx) {
     }
 
     let mut dirty = false;
+    let mut bench = false;
     let cfg = &mut *ctx.cfg;
 
     card(ui, |ui| {
-        section(ui, "Стратегия", Some("Auto подбирает её под вашу сеть и провайдера"));
-        dirty |= switch(ui, &mut cfg.dpi.auto_strategy, "Подбирать стратегию автоматически").changed();
-        ui.add_space(4.0);
+        section(
+            ui,
+            "Профиль",
+            Some("Auto меняет профиль сам, если сеть его не принимает"),
+        );
+        dirty |= switch(ui, &mut cfg.dpi.auto_strategy, "Подбирать профиль автоматически")
+            .changed();
+        ui.add_space(6.0);
+
+        let current = cfg
+            .dpi
+            .strategy
+            .clone()
+            .unwrap_or_else(|| dpi_native::default_profile_id().to_string());
+        let current_name = dpi_native::profile(&current)
+            .map(|p| p.name)
+            .unwrap_or("неизвестный профиль");
+
         ui.add_enabled_ui(!cfg.dpi.auto_strategy, |ui| {
             ui.horizontal(|ui| {
                 ui.label(
-                    egui::RichText::new("Стратегия")
+                    egui::RichText::new("Профиль")
                         .size(12.5)
                         .color(theme::text_dim()),
                 );
-                dirty |= ui
-                    .add(
-                        egui::TextEdit::singleline(
-                            cfg.dpi.strategy.get_or_insert_with(String::new),
-                        )
-                        .hint_text("general")
-                        .desired_width(200.0),
-                    )
-                    .lost_focus();
+                egui::ComboBox::from_id_salt("dpi_profile")
+                    .selected_text(current_name)
+                    .width(260.0)
+                    .show_ui(ui, |ui| {
+                        for profile in dpi_native::PROFILES {
+                            if ui.selectable_label(current == profile.id, profile.name).clicked() {
+                                cfg.dpi.strategy = Some(profile.id.to_string());
+                                dirty = true;
+                            }
+                        }
+                    });
             });
-            small(ui, "id стратегии из папки Zapret (general, discord, youtube…)");
+            if let Some(profile) = dpi_native::profile(&current) {
+                small(ui, profile.hint);
+            }
+        });
+
+        ui.add_space(8.0);
+        ui.horizontal(|ui| {
+            if s.bench.running {
+                let progress = if s.bench.total > 0 {
+                    format!("подбор профиля: {}/{}", s.bench.done, s.bench.total)
+                } else {
+                    "подбор профиля…".to_string()
+                };
+                small(ui, progress);
+            } else if action_button(ui, "Подобрать профиль", theme::accent(), false) {
+                bench = true;
+            }
+            if !s.bench.running {
+                if let Some(best) = &s.bench.best {
+                    let name = dpi_native::profile(best)
+                        .map(|p| p.name)
+                        .unwrap_or(best.as_str());
+                    small(ui, format!("лучший: {name}"));
+                }
+            }
         });
     });
     ui.add_space(10.0);
@@ -148,119 +183,24 @@ pub fn show(ui: &mut egui::Ui, ctx: &mut UiCtx) {
             }
         }
     });
-    ui.add_space(10.0);
 
-    card(ui, |ui| {
-        section(ui, "Списки и игры", Some("точнее, чем параметры командной строки"));
-        ui.horizontal(|ui| {
-            ui.label(
-                egui::RichText::new("IP-сеты")
-                    .size(12.5)
-                    .color(theme::text_dim()),
-            );
-            egui::ComboBox::from_id_salt("zapret_ipset")
-                .selected_text(match cfg.dpi.ipset_mode {
-                    IpsetMode::Basic => "базовые списки",
-                    IpsetMode::Full => "полные списки",
-                    IpsetMode::All => "весь трафик",
-                })
-                .show_ui(ui, |ui| {
-                    dirty |= ui
-                        .selectable_value(&mut cfg.dpi.ipset_mode, IpsetMode::Basic, "базовые списки")
-                        .changed();
-                    dirty |= ui
-                        .selectable_value(&mut cfg.dpi.ipset_mode, IpsetMode::Full, "полные списки")
-                        .changed();
-                    dirty |= ui
-                        .selectable_value(&mut cfg.dpi.ipset_mode, IpsetMode::All, "весь трафик")
-                        .changed();
-                });
-            ui.add_space(12.0);
-            ui.label(
-                egui::RichText::new("Игры")
-                    .size(12.5)
-                    .color(theme::text_dim()),
-            );
-            egui::ComboBox::from_id_salt("zapret_game")
-                .selected_text(match cfg.dpi.game_filter {
-                    GameFilter::Off => "не трогать",
-                    GameFilter::Tcp => "TCP",
-                    GameFilter::Udp => "UDP",
-                    GameFilter::Both => "TCP+UDP",
-                })
-                .show_ui(ui, |ui| {
-                    dirty |= ui
-                        .selectable_value(&mut cfg.dpi.game_filter, GameFilter::Off, "не трогать")
-                        .changed();
-                    dirty |= ui
-                        .selectable_value(&mut cfg.dpi.game_filter, GameFilter::Tcp, "TCP")
-                        .changed();
-                    dirty |= ui
-                        .selectable_value(&mut cfg.dpi.game_filter, GameFilter::Udp, "UDP")
-                        .changed();
-                    dirty |= ui
-                        .selectable_value(&mut cfg.dpi.game_filter, GameFilter::Both, "TCP+UDP")
-                        .changed();
-                });
-        });
-        small(
-            ui,
-            "«Весь трафик» помогает при жёстком DPI, но нагружает процессор. Игровой фильтр не даёт ломать UDP-игры.",
-        );
-    });
-    ui.add_space(10.0);
-
-    card(ui, |ui| {
-        section(ui, "Дополнительно", Some("только если понимаете, что делаете"));
-        ui.label(
-            egui::RichText::new("Аргументы winws (заменяют стратегию)")
-                .size(12.0)
-                .color(theme::text_dim()),
-        );
-        let resp = ui.add(
-            egui::TextEdit::multiline(cfg.dpi.custom_args.get_or_insert_with(String::new))
-                .hint_text("--wf-tcp=80,443 --filter-tcp=443 --dpi-desync=fake,split2")
-                .desired_rows(2)
-                .desired_width(f32::INFINITY),
-        );
-        if resp.lost_focus() {
-            dirty = true;
-            if cfg.dpi.custom_args.as_deref() == Some("") {
-                cfg.dpi.custom_args = None;
-            }
-        }
-        small(ui, "Пустое поле — использовать выбранную стратегию.");
-    });
-
+    if bench {
+        ctx.send(Command::Benchmark);
+    }
     if dirty {
         ctx.save();
         ctx.toast("Zapret: настройки сохранены");
     }
 }
 
-fn banner(
-    ui: &mut egui::Ui,
-    text: &str,
-    color: egui::Color32,
-    install: Option<(&str, Component)>,
-    ctx: &mut UiCtx,
-) {
+fn banner(ui: &mut egui::Ui, text: &str, color: egui::Color32, _ctx: &mut UiCtx) {
     egui::Frame::new()
         .fill(theme::tint(color, 24))
         .stroke(egui::Stroke::new(1.0_f32, theme::tint(color, 85)))
         .corner_radius(egui::CornerRadius::same(theme::RADIUS_CARD))
         .inner_margin(egui::Margin::symmetric(12, 8))
         .show(ui, |ui| {
-            ui.horizontal(|ui| {
-                ui.label(egui::RichText::new(text).size(12.0).color(color));
-                if let Some((label, component)) = install {
-                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                        if action_button(ui, label, color, true) {
-                            ctx.send(Command::Install(component));
-                        }
-                    });
-                }
-            });
+            ui.label(egui::RichText::new(text).size(12.0).color(color));
         });
     ui.add_space(8.0);
 }

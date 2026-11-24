@@ -257,7 +257,7 @@ pub fn show(ui: &mut egui::Ui, ctx: &mut UiCtx) {
                 section(
                     ui,
                     "Права администратора",
-                    Some("TUN и Zapret (winws) требуют повышенных прав"),
+                    Some("TUN и встроенный обход DPI требуют повышенных прав"),
                 );
                 if s.admin {
                     ui.label(
@@ -425,7 +425,7 @@ pub fn show(ui: &mut egui::Ui, ctx: &mut UiCtx) {
                 section(
                     ui,
                     "Компоненты",
-                    Some("скачиваются с GitHub Releases, SHA-256 проверяется"),
+                    Some("скачивается с GitHub Releases, SHA-256 проверяется"),
                 );
                 let installing = s.install.as_ref().map(|i| i.active).unwrap_or(false);
                 if let Some(install) = &s.install {
@@ -451,17 +451,6 @@ pub fn show(ui: &mut egui::Ui, ctx: &mut UiCtx) {
 
                 component_row(
                     ui,
-                    "Zapret · winws",
-                    s.dpi.state,
-                    &mut draft.zapret_path,
-                    &paths.zapret_dir(),
-                    Component::Zapret,
-                    installing,
-                    &handle,
-                );
-                divider(ui);
-                component_row(
-                    ui,
                     "sing-box",
                     s.vpn.state,
                     &mut draft.singbox_path,
@@ -470,16 +459,10 @@ pub fn show(ui: &mut egui::Ui, ctx: &mut UiCtx) {
                     installing,
                     &handle,
                 );
-                divider(ui);
-                component_row(
+                ui.add_space(4.0);
+                small(
                     ui,
-                    "TgWsProxy",
-                    s.tg.state,
-                    &mut draft.tgws_path,
-                    &paths.tgws_dir(),
-                    Component::TgWs,
-                    installing,
-                    &handle,
+                    "Обход DPI и Telegram-прокси встроены в приложение: winws.exe и TgWsProxy не нужны.",
                 );
                 ui.add_space(4.0);
                 check(

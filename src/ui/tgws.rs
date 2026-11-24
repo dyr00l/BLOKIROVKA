@@ -4,7 +4,6 @@ use eframe::egui;
 
 use super::widgets::*;
 use super::UiCtx;
-use crate::components::download::Component;
 use crate::core::runtime::Command;
 use crate::theme;
 
@@ -30,28 +29,7 @@ pub fn show(ui: &mut egui::Ui, ctx: &mut UiCtx) {
     );
 
     ui.add_space(10.0);
-    if s.tg.state == crate::core::runtime::SubState::NotInstalled {
-        egui::Frame::new()
-            .fill(theme::tint(theme::warn(), 24))
-            .stroke(egui::Stroke::new(1.0_f32, theme::tint(theme::warn(), 85)))
-            .corner_radius(egui::CornerRadius::same(theme::RADIUS_CARD))
-            .inner_margin(egui::Margin::symmetric(12, 8))
-            .show(ui, |ui| {
-                ui.horizontal(|ui| {
-                    ui.label(
-                        egui::RichText::new("TgWsProxy не установлен.")
-                            .size(12.0)
-                            .color(theme::warn()),
-                    );
-                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                        if action_button(ui, "Установить", theme::warn(), true) {
-                            ctx.send(Command::Install(Component::TgWs));
-                        }
-                    });
-                });
-            });
-        ui.add_space(10.0);
-    } else if s.tg.state == crate::core::runtime::SubState::Error {
+    if s.tg.state == crate::core::runtime::SubState::Error {
         egui::Frame::new()
             .fill(theme::tint(theme::danger(), 24))
             .stroke(egui::Stroke::new(1.0_f32, theme::tint(theme::danger(), 85)))
@@ -72,7 +50,11 @@ pub fn show(ui: &mut egui::Ui, ctx: &mut UiCtx) {
         let cfg = &mut *ctx.cfg;
 
     card(ui, |ui| {
-        section(ui, "Подключение", Some("один экземпляр, без отдельного окна"));
+        section(
+            ui,
+            "Подключение",
+            Some("встроенный прокси, отдельного процесса нет"),
+        );
         ui.horizontal(|ui| {
             ui.label(
                 egui::RichText::new("Хост")

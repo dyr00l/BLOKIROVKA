@@ -1,0 +1,23 @@
+[package]
+name = "sonicdpi-platform"
+version = "0.1.0"
+edition = "2021"
+rust-version = "1.78"
+license = "MIT OR Apache-2.0"
+description = "Перехват пакетов через WinDivert для движка sonicdpi"
+repository = "https://github.com/by-sonic/sonicdpi"
+publish = false
+
+[dependencies]
+anyhow = "1"
+sonicdpi-engine = { path = "../sonicdpi-engine" }
+thiserror = "2"
+tracing = "0.1"
+
+[target.'cfg(target_os = "windows")'.dependencies]
+windivert = { version = "0.6", default-features = false }
+windows-sys = { version = "0.59", features = [
+    "Win32_Foundation",
+    "Win32_Security",
+    "Win32_System_Threading",
+] }

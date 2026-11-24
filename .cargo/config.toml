@@ -3,3 +3,10 @@
 
 [target.x86_64-pc-windows-gnu]
 # Работает со встроенным linker'ом rustup-тулчейна.
+
+# WinDivert (для встроенного Zapret) берём официальные подписанные
+# библиотеки из vendor/windivert/x64. Собственная сборка dll из исходников
+# переполняет стек парсера фильтров на длинных фильтрах, а MSVC-линкера
+# здесь нет. Это не меняет тулчейн — только путь к готовой dll/lib/sys.
+[env]
+WINDIVERT_PATH = { value = "vendor/windivert/x64", relative = true, force = true }

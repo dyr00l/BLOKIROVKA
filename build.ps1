@@ -30,6 +30,15 @@ if ($Dist) {
     $dist = Join-Path $PSScriptRoot "dist"
     New-Item -ItemType Directory -Force -Path $dist | Out-Null
     Copy-Item $exe $dist -Force
+    # Встроенный обход DPI грузит WinDivert.dll и драйвер из каталога exe.
+    foreach ($name in @("WinDivert.dll", "WinDivert64.sys")) {
+        $src = Join-Path $PSScriptRoot "vendor\windivert\x64\$name"
+        if (Test-Path $src) {
+            Copy-Item $src $dist -Force
+        } else {
+            Write-Warning "нет $src — обход DPI не запустится"
+        }
+    }
     Copy-Item (Join-Path $PSScriptRoot "README.md") $dist -Force
     Copy-Item (Join-Path $PSScriptRoot "docs") $dist -Recurse -Force
     Write-Host "== dist: $dist" -ForegroundColor Green

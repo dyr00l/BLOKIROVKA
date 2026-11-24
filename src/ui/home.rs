@@ -490,7 +490,7 @@ fn quick_actions(ui: &mut egui::Ui, ctx: &mut UiCtx) {
             }
             if action_button(
                 ui,
-                if s.bench.running { "Идёт подбор…" } else { "Подобрать стратегию" },
+                if s.bench.running { "Идёт подбор…" } else { "Подобрать профиль" },
                 theme::accent(),
                 false,
             ) && !s.bench.running
@@ -509,7 +509,7 @@ fn quick_actions(ui: &mut egui::Ui, ctx: &mut UiCtx) {
                 0.0
             };
             ui.add(egui::ProgressBar::new(p).fill(theme::accent()).desired_height(6.0));
-            small(ui, "подбор стратегии может кратко прерывать обход — это нормально");
+            small(ui, "подбор профиля может кратко прерывать обход — это нормально");
         }
         ui.add_space(6.0);
         ui.horizontal(|ui| {
@@ -590,7 +590,10 @@ fn server_card(ui: &mut egui::Ui, ctx: &mut UiCtx) {
         });
         if let Some(sp) = &s.strategy {
             ui.add_space(6.0);
-            small(ui, format!("стратегия: {sp}"));
+            let name = crate::components::dpi_native::profile(sp)
+                .map(|p| p.name)
+                .unwrap_or(sp.as_str());
+            small(ui, format!("профиль: {name}"));
         }
         if s.vpn.state == SubState::Running {
             let (label, color) = match s.proxy_ok {
