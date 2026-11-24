@@ -1,70 +1,200 @@
-//! Визуальный слой BLOKIROVKA — Fluent (Windows 11), тёмная тема.
+//! Визуальный слой BLOKIROVKA — Fluent (Windows 11), тёмная и светлая темы.
 //!
-//! Правила, обязательные для всех новых экранов:
-//! * Поверхности нейтральные, без цветных градиентов и «неоновых» свечений.
-//! * Цвет кодирует **состояние**, а не подсистему: акцент — действие/включено,
-//!   зелёный — работает, жёлтый — внимание, красный — ошибка.
-//! * Акцент один — системный цвет Windows из персонализации.
+//! Тема берётся из Windows (`AppsUseLightTheme`). Все поверхности, текст и цвет
+//! состояния — функции, а не константы: палитра выбирается один раз при старте.
+//!
+//! Правила для экранов:
+//! * Поверхности нейтральные, без градиентов и свечений.
+//! * Цвет кодирует состояние: акцент — действие/включено, зелёный — работает,
+//!   жёлтый — внимание, красный — ошибка.
 //! * Сетка отступов 4 px: 4 · 8 · 12 · 16 · 24.
-//! * Скругления: карточка 8, контрол 4, пилюля 999.
+//! * Скругления: карточка 12, контрол 8, пилюля 999.
 
-use std::sync::{Arc, OnceLock};
+use std::sync::{OnceLock, RwLock};
 
 use eframe::egui::{self, Color32, CornerRadius, FontData, FontFamily, FontId, Stroke, TextStyle};
 
-// ─────────────────────────────────────────── поверхности
+#[derive(Clone, Copy)]
+pub struct Palette {
+    pub light: bool,
+    pub bg: Color32,
+    pub bg_raised: Color32,
+    pub card: Color32,
+    pub card_hover: Color32,
+    pub field: Color32,
+    pub stroke: Color32,
+    pub stroke_strong: Color32,
+    pub text: Color32,
+    pub text_dim: Color32,
+    pub text_faint: Color32,
+    pub ok: Color32,
+    pub warn: Color32,
+    pub danger: Color32,
+    pub hover: Color32,
+}
 
-pub const BG: Color32 = Color32::from_rgb(0x1B, 0x1B, 0x1B);
-pub const BG_RAISED: Color32 = Color32::from_rgb(0x20, 0x20, 0x20);
-pub const CARD: Color32 = Color32::from_rgb(0x27, 0x27, 0x27);
-pub const CARD_HOVER: Color32 = Color32::from_rgb(0x2E, 0x2E, 0x2E);
-pub const FIELD: Color32 = Color32::from_rgb(0x1F, 0x1F, 0x1F);
-pub const STROKE: Color32 = Color32::from_rgb(0x35, 0x35, 0x35);
-pub const STROKE_STRONG: Color32 = Color32::from_rgb(0x4A, 0x4A, 0x4A);
+const DARK: Palette = Palette {
+    light: false,
+    bg: Color32::from_rgb(0x19, 0x19, 0x1C),
+    bg_raised: Color32::from_rgb(0x1F, 0x1F, 0x23),
+    card: Color32::from_rgb(0x26, 0x26, 0x2B),
+    card_hover: Color32::from_rgb(0x2E, 0x2E, 0x34),
+    field: Color32::from_rgb(0x1B, 0x1B, 0x1F),
+    stroke: Color32::from_rgb(0x34, 0x34, 0x3A),
+    stroke_strong: Color32::from_rgb(0x49, 0x49, 0x52),
+    text: Color32::from_rgb(0xF5, 0xF5, 0xF7),
+    text_dim: Color32::from_rgb(0xC2, 0xC2, 0xC9),
+    text_faint: Color32::from_rgb(0x8E, 0x8E, 0x97),
+    ok: Color32::from_rgb(0x63, 0xC8, 0x55),
+    warn: Color32::from_rgb(0xEF, 0xBE, 0x57),
+    danger: Color32::from_rgb(0xFF, 0x93, 0x9E),
+    hover: Color32::from_rgb(0x35, 0x35, 0x3C),
+};
 
-// ─────────────────────────────────────────── текст
+const LIGHT: Palette = Palette {
+    light: true,
+    bg: Color32::from_rgb(0xF3, 0xF3, 0xF6),
+    bg_raised: Color32::from_rgb(0xEA, 0xEA, 0xEE),
+    card: Color32::from_rgb(0xFF, 0xFF, 0xFF),
+    card_hover: Color32::from_rgb(0xF7, 0xF7, 0xFA),
+    field: Color32::from_rgb(0xFF, 0xFF, 0xFF),
+    stroke: Color32::from_rgb(0xE1, 0xE1, 0xE6),
+    stroke_strong: Color32::from_rgb(0xC4, 0xC4, 0xCC),
+    text: Color32::from_rgb(0x1B, 0x1B, 0x1F),
+    text_dim: Color32::from_rgb(0x55, 0x55, 0x5E),
+    text_faint: Color32::from_rgb(0x86, 0x86, 0x90),
+    ok: Color32::from_rgb(0x0E, 0x7B, 0x0E),
+    warn: Color32::from_rgb(0x9A, 0x5B, 0x00),
+    danger: Color32::from_rgb(0xC4, 0x2B, 0x1C),
+    hover: Color32::from_rgb(0xF0, 0xF0, 0xF4),
+};
 
-pub const TEXT: Color32 = Color32::from_rgb(0xF5, 0xF5, 0xF5);
-pub const TEXT_DIM: Color32 = Color32::from_rgb(0xC6, 0xC6, 0xC6);
-pub const TEXT_FAINT: Color32 = Color32::from_rgb(0x94, 0x94, 0x94);
+static PALETTE: OnceLock<RwLock<Palette>> = OnceLock::new();
 
-// ─────────────────────────────────────────── состояние
+fn slot() -> &'static RwLock<Palette> {
+    PALETTE.get_or_init(|| {
+        let chosen = if system_uses_light() { LIGHT } else { DARK };
+        RwLock::new(chosen)
+    })
+}
 
-pub const OK: Color32 = Color32::from_rgb(0x6C, 0xCB, 0x5F);
-pub const AUTO: Color32 = OK;
-pub const WARN: Color32 = Color32::from_rgb(0xF0, 0xC1, 0x5C);
-pub const DANGER: Color32 = Color32::from_rgb(0xFF, 0x9A, 0xA4);
+pub fn palette() -> Palette {
+    *slot().read().unwrap_or_else(|e| e.into_inner())
+}
 
-// ─────────────────────────────────────────── метрики
+/// Перечитать тему Windows. Возвращает `true`, если тема изменилась.
+pub fn refresh_theme() -> bool {
+    let light = system_uses_light();
+    let mut guard = slot().write().unwrap_or_else(|e| e.into_inner());
+    if guard.light == light {
+        return false;
+    }
+    *guard = if light { LIGHT } else { DARK };
+    drop(guard);
+    // Акцент тоже зависит от темы: в светлой его нужно затемнить, в тёмной —
+    // осветлить. Пересчитываем вместе с палитрой.
+    *accent_slot().write().unwrap_or_else(|e| e.into_inner()) = compute_accent();
+    true
+}
 
-pub const RADIUS_CARD: u8 = 8;
-pub const RADIUS_CONTROL: u8 = 4;
-pub const RADIUS_PILL: u8 = 255;
+pub fn is_light() -> bool {
+    palette().light
+}
 
-pub const GAP_XS: f32 = 4.0;
-pub const GAP_S: f32 = 8.0;
-pub const GAP_M: f32 = 12.0;
-pub const GAP_L: f32 = 16.0;
-pub const GAP_XL: f32 = 24.0;
+pub fn bg() -> Color32 {
+    palette().bg
+}
+pub fn bg_raised() -> Color32 {
+    palette().bg_raised
+}
+pub fn card() -> Color32 {
+    palette().card
+}
+pub fn card_hover() -> Color32 {
+    palette().card_hover
+}
+pub fn field() -> Color32 {
+    palette().field
+}
+pub fn stroke() -> Color32 {
+    palette().stroke
+}
+pub fn stroke_strong() -> Color32 {
+    palette().stroke_strong
+}
+pub fn text() -> Color32 {
+    palette().text
+}
+pub fn text_dim() -> Color32 {
+    palette().text_dim
+}
+pub fn text_faint() -> Color32 {
+    palette().text_faint
+}
+pub fn ok() -> Color32 {
+    palette().ok
+}
+pub fn warn() -> Color32 {
+    palette().warn
+}
+pub fn danger() -> Color32 {
+    palette().danger
+}
 
-pub const TITLEBAR_H: f32 = 48.0;
-pub const NAV_W: f32 = 212.0;
-pub const CARD_PAD_X: i8 = 16;
-pub const CARD_PAD_Y: i8 = 14;
+/// Полупрозрачный слой поверх карточки: белый в тёмной теме, чёрный в светлой.
+pub fn overlay(alpha: u8) -> Color32 {
+    if is_light() {
+        Color32::from_rgba_unmultiplied(0, 0, 0, alpha)
+    } else {
+        Color32::from_rgba_unmultiplied(255, 255, 255, alpha)
+    }
+}
 
-static ACCENT: OnceLock<Color32> = OnceLock::new();
+/// Мягкая акцентная подложка: одинаково читается в обеих темах.
+pub fn accent_soft(alpha: u8) -> Color32 {
+    accent().gamma_multiply(alpha as f32 / 255.0)
+}
+
+/// Мягкая подложка цвета состояния (для бейджей и баннеров).
+pub fn tint(color: Color32, alpha: u8) -> Color32 {
+    color.gamma_multiply(alpha as f32 / 255.0)
+}
+
+/// Переустановить стиль после смены системной темы.
+pub fn reapply(ctx: &egui::Context) {
+    install_style(ctx);
+}
+
+// ─────────────────────────────────────────── акцент
+
+static ACCENT: OnceLock<RwLock<Color32>> = OnceLock::new();
+
+fn accent_slot() -> &'static RwLock<Color32> {
+    ACCENT.get_or_init(|| RwLock::new(compute_accent()))
+}
 
 /// Единственный акцент приложения. Берём цвет Windows, но только если он
-/// действительно цветной: у нейтральной темы Windows акцент почти серый,
-/// и интерфейс становится безликим. Иначе — спокойный «пыльный» синий Fluent.
+/// действительно цветной: у нейтральной темы Windows акцент почти серый.
 pub fn accent() -> Color32 {
-    *ACCENT.get_or_init(|| {
-        let fallback = Color32::from_rgb(0x3F, 0x86, 0xC9);
-        match read_system_accent() {
-            Some(raw) if saturation(raw) >= 0.25 => for_dark(raw),
-            _ => fallback,
+    *accent_slot().read().unwrap_or_else(|e| e.into_inner())
+}
+
+fn compute_accent() -> Color32 {
+    let fallback = if is_light() {
+        Color32::from_rgb(0x1F, 0x6F, 0xB2)
+    } else {
+        Color32::from_rgb(0x4C, 0x9A, 0xE0)
+    };
+    match read_system_accent() {
+        Some(raw) if saturation(raw) >= 0.25 => {
+            if is_light() {
+                for_light(raw)
+            } else {
+                for_dark(raw)
+            }
         }
-    })
+        _ => fallback,
+    }
 }
 
 /// Цвет текста/иконок поверх акцентной заливки.
@@ -100,6 +230,14 @@ fn for_dark(c: Color32) -> Color32 {
     }
 }
 
+fn for_light(c: Color32) -> Color32 {
+    if luminance(c) <= 150.0 {
+        c
+    } else {
+        mix(c, Color32::BLACK, 0.35)
+    }
+}
+
 fn read_system_accent() -> Option<Color32> {
     let hkcu = winreg::RegKey::predef(winreg::enums::HKEY_CURRENT_USER);
     let dwm = hkcu
@@ -116,10 +254,20 @@ fn read_system_accent() -> Option<Color32> {
     }
 }
 
+fn system_uses_light() -> bool {
+    let hkcu = winreg::RegKey::predef(winreg::enums::HKEY_CURRENT_USER);
+    let key = hkcu
+        .open_subkey(r"Software\Microsoft\Windows\CurrentVersion\Themes\Personalize")
+        .ok();
+    key.and_then(|k| k.get_value::<u32, _>("AppsUseLightTheme").ok())
+        .map(|v| v != 0)
+        .unwrap_or(false)
+}
+
 // ─────────────────────────────────────────── шрифты и стиль
 
 pub fn semibold(size: f32) -> FontId {
-    FontId::new(size, FontFamily::Name(Arc::from("semibold")))
+    FontId::new(size, FontFamily::Name(std::sync::Arc::from("semibold")))
 }
 
 pub fn install(ctx: &egui::Context) {
@@ -130,7 +278,6 @@ pub fn install(ctx: &egui::Context) {
 fn install_fonts(ctx: &egui::Context) {
     let mut fonts = egui::FontDefinitions::default();
 
-    // Segoe UI Variable — системный шрифт Windows 11, полная кириллица.
     let regular = ["SegUIVar.ttf", "segoeui.ttf"];
     for name in regular {
         let path = format!(r"C:\Windows\Fonts\{name}");
@@ -139,7 +286,7 @@ fn install_fonts(ctx: &egui::Context) {
         };
         fonts
             .font_data
-            .insert("segoe".to_owned(), Arc::new(FontData::from_owned(bytes)));
+            .insert("segoe".to_owned(), std::sync::Arc::new(FontData::from_owned(bytes)));
         fonts
             .families
             .entry(FontFamily::Proportional)
@@ -156,10 +303,10 @@ fn install_fonts(ctx: &egui::Context) {
         };
         fonts
             .font_data
-            .insert("semibold".to_owned(), Arc::new(FontData::from_owned(bytes)));
+            .insert("semibold".to_owned(), std::sync::Arc::new(FontData::from_owned(bytes)));
         fonts
             .families
-            .entry(FontFamily::Name(Arc::from("semibold")))
+            .entry(FontFamily::Name(std::sync::Arc::from("semibold")))
             .or_default()
             .insert(0, "semibold".to_owned());
         break;
@@ -168,10 +315,10 @@ fn install_fonts(ctx: &egui::Context) {
     ctx.set_fonts(fonts);
 }
 
-fn install_style(ctx: &egui::Context) {
+pub fn install_style(ctx: &egui::Context) {
     let mut style = (*ctx.style()).clone();
 
-    style.spacing.item_spacing = egui::vec2(GAP_S, GAP_S);
+    style.spacing.item_spacing = egui::vec2(gap_s(), gap_s());
     style.spacing.button_padding = egui::vec2(12.0, 6.0);
     style.spacing.interact_size = egui::vec2(24.0, 32.0);
     style.spacing.menu_margin = egui::Margin::same(4);
@@ -190,53 +337,78 @@ fn install_style(ctx: &egui::Context) {
     .into();
 
     let accent = accent();
-    let mut visuals = egui::Visuals::dark();
-    visuals.override_text_color = Some(TEXT);
-    visuals.panel_fill = BG;
-    visuals.window_fill = CARD;
-    visuals.extreme_bg_color = FIELD;
-    visuals.faint_bg_color = CARD_HOVER;
-    visuals.window_stroke = Stroke::new(1.0_f32, STROKE);
+    let mut visuals = if is_light() {
+        egui::Visuals::light()
+    } else {
+        egui::Visuals::dark()
+    };
+    visuals.override_text_color = Some(text());
+    visuals.panel_fill = bg();
+    visuals.window_fill = card();
+    visuals.extreme_bg_color = field();
+    visuals.faint_bg_color = card_hover();
+    visuals.window_stroke = Stroke::new(1.0_f32, stroke());
     visuals.window_corner_radius = CornerRadius::same(RADIUS_CARD);
     visuals.menu_corner_radius = CornerRadius::same(RADIUS_CARD);
     visuals.selection.bg_fill = accent.gamma_multiply(0.35);
     visuals.selection.stroke = Stroke::new(1.0_f32, accent);
     visuals.hyperlink_color = accent;
-    visuals.weak_text_color = Some(TEXT_FAINT);
-    visuals.error_fg_color = DANGER;
-    visuals.warn_fg_color = WARN;
+    visuals.weak_text_color = Some(text_faint());
+    visuals.error_fg_color = danger();
+    visuals.warn_fg_color = warn();
 
     let w = &mut visuals.widgets;
-    w.noninteractive.bg_fill = CARD;
-    w.noninteractive.weak_bg_fill = CARD;
-    w.noninteractive.bg_stroke = Stroke::new(1.0_f32, STROKE);
-    w.noninteractive.fg_stroke = Stroke::new(1.0_f32, TEXT_DIM);
+    w.noninteractive.bg_fill = card();
+    w.noninteractive.weak_bg_fill = card();
+    w.noninteractive.bg_stroke = Stroke::new(1.0_f32, stroke());
+    w.noninteractive.fg_stroke = Stroke::new(1.0_f32, text_dim());
     w.noninteractive.corner_radius = CornerRadius::same(RADIUS_CARD);
 
-    w.inactive.bg_fill = CARD_HOVER;
-    w.inactive.weak_bg_fill = CARD_HOVER;
-    w.inactive.bg_stroke = Stroke::new(1.0_f32, STROKE);
-    w.inactive.fg_stroke = Stroke::new(1.0_f32, TEXT);
+    w.inactive.bg_fill = card_hover();
+    w.inactive.weak_bg_fill = card_hover();
+    w.inactive.bg_stroke = Stroke::new(1.0_f32, stroke());
+    w.inactive.fg_stroke = Stroke::new(1.0_f32, text());
     w.inactive.corner_radius = CornerRadius::same(RADIUS_CONTROL);
 
-    w.hovered.bg_fill = Color32::from_rgb(0x33, 0x33, 0x33);
-    w.hovered.weak_bg_fill = Color32::from_rgb(0x33, 0x33, 0x33);
-    w.hovered.bg_stroke = Stroke::new(1.0_f32, STROKE_STRONG);
-    w.hovered.fg_stroke = Stroke::new(1.0_f32, TEXT);
+    w.hovered.bg_fill = palette().hover;
+    w.hovered.weak_bg_fill = palette().hover;
+    w.hovered.bg_stroke = Stroke::new(1.0_f32, stroke_strong());
+    w.hovered.fg_stroke = Stroke::new(1.0_f32, text());
     w.hovered.corner_radius = CornerRadius::same(RADIUS_CONTROL);
 
     w.active.bg_fill = accent.gamma_multiply(0.22);
     w.active.weak_bg_fill = accent.gamma_multiply(0.22);
     w.active.bg_stroke = Stroke::new(1.0_f32, accent);
-    w.active.fg_stroke = Stroke::new(1.0_f32, TEXT);
+    w.active.fg_stroke = Stroke::new(1.0_f32, text());
     w.active.corner_radius = CornerRadius::same(RADIUS_CONTROL);
 
-    w.open.bg_fill = CARD_HOVER;
-    w.open.weak_bg_fill = CARD_HOVER;
-    w.open.bg_stroke = Stroke::new(1.0_f32, STROKE_STRONG);
-    w.open.fg_stroke = Stroke::new(1.0_f32, TEXT);
+    w.open.bg_fill = card_hover();
+    w.open.weak_bg_fill = card_hover();
+    w.open.bg_stroke = Stroke::new(1.0_f32, stroke_strong());
+    w.open.fg_stroke = Stroke::new(1.0_f32, text());
     w.open.corner_radius = CornerRadius::same(RADIUS_CONTROL);
 
     style.visuals = visuals;
     ctx.set_style(style);
+}
+
+// ─────────────────────────────────────────── метрики
+
+pub const RADIUS_CARD: u8 = 12;
+pub const RADIUS_CONTROL: u8 = 8;
+pub const RADIUS_PILL: u8 = 255;
+
+pub const GAP_XS: f32 = 4.0;
+pub const GAP_S: f32 = 8.0;
+pub const GAP_M: f32 = 12.0;
+pub const GAP_L: f32 = 16.0;
+pub const GAP_XL: f32 = 24.0;
+
+pub const TITLEBAR_H: f32 = 52.0;
+pub const NAV_W: f32 = 212.0;
+pub const CARD_PAD_X: i8 = 16;
+pub const CARD_PAD_Y: i8 = 14;
+
+pub fn gap_s() -> f32 {
+    GAP_S
 }

@@ -91,10 +91,14 @@ pub fn write_config(cfg: &TgConfig, exe: &Path) -> anyhow::Result<PathBuf> {
     map.insert("verbose".into(), json!(false));
     map.insert("check_updates".into(), json!(false));
     map.insert("autostart".into(), json!(false));
-    map.insert("appearance".into(), json!("dark"));
+    map.insert("appearance".into(), json!(if crate::theme::is_light() { "light" } else { "dark" }));
     map.insert("language".into(), json!("ru"));
     map.insert("cfproxy".into(), json!(cfg.use_cfproxy));
     map.insert("h2".into(), json!(cfg.use_h2));
+    map.insert("buf_kb".into(), json!(cfg.buffer_kb));
+    map.insert("pool_size".into(), json!(cfg.pool_size));
+    map.insert("no_secure".into(), json!(cfg.no_secure));
+    map.insert("force_test_dc".into(), json!(cfg.force_test_dc));
     map.insert(
         "cfproxy_worker_enabled".into(),
         json!(cfg.worker_domain.as_ref().map(|s| !s.trim().is_empty()).unwrap_or(false)),

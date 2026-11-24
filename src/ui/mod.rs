@@ -5,8 +5,10 @@ pub mod logs;
 pub mod services;
 pub mod settings;
 pub mod subs;
+pub mod tgws;
 pub mod vpn;
 pub mod widgets;
+pub mod zapret;
 
 use std::time::Instant;
 
@@ -17,7 +19,8 @@ use crate::core::runtime::{Command, Handle, Snapshot};
 pub enum Screen {
     Home,
     Vpn,
-    Subscriptions,
+    Zapret,
+    Tgws,
     Services,
     Settings,
     Logs,
@@ -28,20 +31,32 @@ impl Screen {
         match self {
             Screen::Home => "Обзор",
             Screen::Vpn => "VPN",
-            Screen::Subscriptions => "Подписки",
+            Screen::Zapret => "Zapret",
+            Screen::Tgws => "TgWsProxy",
             Screen::Services => "Сервисы",
             Screen::Settings => "Настройки",
             Screen::Logs => "Журнал",
         }
     }
 
-    pub const ALL: [Screen; 6] = [
+    pub fn icon(self) -> widgets::Icon {
+        match self {
+            Screen::Home => widgets::Icon::Home,
+            Screen::Vpn => widgets::Icon::Globe,
+            Screen::Zapret => widgets::Icon::Bolt,
+            Screen::Tgws => widgets::Icon::Plane,
+            Screen::Services => widgets::Icon::Spark,
+            Screen::Settings => widgets::Icon::Gear,
+            Screen::Logs => widgets::Icon::List,
+        }
+    }
+
+    pub const ALL: [Screen; 5] = [
         Screen::Home,
         Screen::Vpn,
-        Screen::Subscriptions,
+        Screen::Zapret,
+        Screen::Tgws,
         Screen::Services,
-        Screen::Settings,
-        Screen::Logs,
     ];
 }
 
@@ -49,6 +64,8 @@ impl Screen {
 pub struct Inputs {
     pub server_link: String,
     pub sub_url: String,
+    pub vpn_tab: usize,
+    pub zapret_domain: String,
     pub settings: Option<settings::SettingsDraft>,
     pub errors_only: bool,
     pub autoscroll: bool,

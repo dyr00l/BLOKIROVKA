@@ -17,6 +17,10 @@ pub struct App {
     toast: Option<(String, Instant)>,
     maximized: bool,
     hide_frames: u8,
+    history: Vec<Screen>,
+    history_pos: usize,
+    size_dirty: Option<Instant>,
+    last_size: Option<egui::Vec2>,
 }
 
 impl App {
@@ -27,6 +31,7 @@ impl App {
         start_hidden: bool,
     ) -> Self {
         crate::theme::install(&cc.egui_ctx);
+        let maximized = cfg.ui.window_maximized;
         let handle = crate::core::runtime::spawn(cc.egui_ctx.clone(), paths.clone(), cfg.clone());
         let snapshot = handle.snapshot();
         spawn_tray(handle.clone(), tray_state(&snapshot));
@@ -38,8 +43,12 @@ impl App {
             screen: Screen::Home,
             inputs: Inputs::new(),
             toast: None,
-            maximized: false,
+            maximized,
             hide_frames: if start_hidden { 2 } else { 0 },
+            history: vec![Screen::Home],
+            history_pos: 0,
+            size_dirty: None,
+            last_size: None,
         }
     }
 
@@ -81,15 +90,15 @@ impl App {
             egui::Align2::LEFT_CENTER,
             "BLOKIROVKA",
             crate::theme::semibold(13.0),
-            crate::theme::TEXT,
+            crate::theme::text(),
         );
 
         let status = if !snap.admin {
-            ("нужны права администратора", crate::theme::WARN)
+            ("нужны права администратора", crate::theme::warn())
         } else if snap.auto {
-            ("Auto · защита включена", crate::theme::OK)
+            ("Auto · защита включена", crate::theme::ok())
         } else {
-            ("ручной режим", crate::theme::TEXT_FAINT)
+            ("ручной режим", crate::theme::text_faint())
         };
         let status_x = full.left() + 148.0;
         painter.circle_filled(
@@ -111,7 +120,7 @@ impl App {
                 egui::pos2(full.left(), full.bottom() - 0.5),
                 egui::pos2(full.right(), full.bottom() - 0.5),
             ],
-            egui::Stroke::new(1.0_f32, crate::theme::STROKE),
+            egui::Stroke::new(1.0_f32, crate::theme::stroke()),
         );
 
         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
@@ -136,71 +145,88 @@ impl App {
     }
 
     fn sidebar(&mut self, ui: &mut egui::Ui) {
-        let snap = self.handle.snapshot();
         ui.add_space(2.0);
         ui.spacing_mut().item_spacing.y = 2.0;
         for screen in Screen::ALL {
-            if crate::ui::widgets::nav_item(ui, self.screen == screen, screen.title()) {
+            if crate::ui::widgets::nav_item(
+                ui,
+                self.screen == screen,
+                screen.icon(),
+                screen.title(),
+            ) {
                 self.screen = screen;
             }
         }
 
-        ui.spacing_mut().item_spacing.y = 8.0;
-        ui.add_space(12.0);
+        // Внизу — только «Настройки» и «Журнал»: остальное относится к защите.
         ui.with_layout(egui::Layout::bottom_up(egui::Align::Min), |ui| {
             ui.add_space(2.0);
-            ui.label(
-                egui::RichText::new(format!("BLOKIROVKA {}", env!("CARGO_PKG_VERSION")))
-                    .size(10.5)
-                    .color(crate::theme::TEXT_FAINT),
-            );
-            ui.label(
-                egui::RichText::new(format!("сеть {}", snap.network))
-                    .size(11.0)
-                    .color(crate::theme::TEXT_FAINT),
-            );
-            if !snap.admin {
-                ui.label(
-                    egui::RichText::new("нет прав администратора")
-                        .size(11.0)
-                        .color(crate::theme::WARN),
-                );
+            for screen in [Screen::Logs, Screen::Settings] {
+                if crate::ui::widgets::nav_item(
+                    ui,
+                    self.screen == screen,
+                    screen.icon(),
+                    screen.title(),
+                ) {
+                    self.screen = screen;
+                }
             }
-            ui.add_space(10.0);
+            ui.add_space(6.0);
+        });
+    }
 
-            let auto_color = if snap.auto {
-                crate::theme::OK
-            } else {
-                crate::theme::TEXT_DIM
+    /// Полоса активности внизу: показывается только когда что-то происходит,
+    /// чтобы не занимать место постоянной строкой состояния.
+    fn activity_strip(&self, ui: &mut egui::Ui) {
+        let snap = self.handle.snapshot();
+        let mut text: Option<(String, Option<f32>, bool)> = None;
+        if let Some(install) = &snap.install {
+            if install.active {
+                text = Some((
+                    format!("{} · {}", install.component, install.message),
+                    Some(install.percent),
+                    install.error.is_some(),
+                ));
+            }
+        }
+        if text.is_none() {
+            let state = |sys: &crate::core::runtime::Subsystem, name: &str| match sys.state {
+                crate::core::runtime::SubState::Starting => Some(format!("Запускаю {name}…")),
+                crate::core::runtime::SubState::Stopping => Some(format!("Останавливаю {name}…")),
+                _ => None,
             };
-            let bg = crate::theme::CARD_HOVER;
-            let button = egui::Button::new(
-                egui::RichText::new(if snap.auto { "Auto включено" } else { "Auto выключено" })
-                    .size(13.0)
-                    .color(auto_color),
-            )
-            .fill(bg)
-            .stroke(egui::Stroke::new(1.0_f32, crate::theme::STROKE))
-            .corner_radius(egui::CornerRadius::same(crate::theme::RADIUS_CONTROL))
-            .min_size(egui::vec2(ui.available_width(), 34.0));
-            if ui.add(button).clicked() {
-                self.handle.send(Command::SetAuto(!snap.auto));
-            }
-            ui.add_space(10.0);
-
-            if let Some(install) = &snap.install {
-                if install.active {
+            text = state(&snap.vpn, "VPN")
+                .or_else(|| state(&snap.dpi, "Zapret"))
+                .or_else(|| state(&snap.tg, "TgWsProxy"))
+                .map(|t| (t, None, false));
+        }
+        if text.is_none() && snap.probing {
+            text = Some(("Проверяю сервисы…".into(), None, false));
+        }
+        if text.is_none() && snap.bench.running {
+            text = Some(("Подбираю лучший сервер…".into(), None, false));
+        }
+        let Some((label, percent, error)) = text else {
+            return;
+        };
+        let color = if error { crate::theme::danger() } else { crate::theme::text_dim() };
+        ui.horizontal(|ui| {
+            ui.add(egui::Spinner::new().size(14.0).color(crate::theme::accent()));
+            ui.add_space(6.0);
+            ui.label(egui::RichText::new(label).size(12.0).color(color));
+            if let Some(p) = percent {
+                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                     ui.add(
-                        egui::ProgressBar::new(install.percent)
-                            .fill(crate::theme::accent())
+                        egui::ProgressBar::new(p)
+                            .fill(if error {
+                                crate::theme::danger()
+                            } else {
+                                crate::theme::accent()
+                            })
+                            .desired_width(180.0)
                             .desired_height(4.0),
                     );
-                    ui.label(
-                        egui::RichText::new(crate::util::clamp_text(&install.message, 24))
-                            .size(10.5)
-                            .color(crate::theme::TEXT_FAINT),
-                    );
-                }
+                });
             }
         });
     }
@@ -208,6 +234,11 @@ impl App {
     fn content(&mut self, ui: &mut egui::Ui) {
         let snapshot = self.handle.snapshot();
         let screen = self.screen;
+        // Черновик настроек не должен переживать уход с экрана: иначе он
+        // затрёт изменения, сделанные на отдельных экранах VPN/Zapret/TgWsProxy.
+        if screen != Screen::Settings {
+            self.inputs.settings = None;
+        }
         let mut ctx = UiCtx {
             snap: &snapshot,
             cfg: &mut self.cfg,
@@ -220,11 +251,167 @@ impl App {
         match screen {
             Screen::Home => crate::ui::home::show(ui, &mut ctx),
             Screen::Vpn => crate::ui::vpn::show(ui, &mut ctx),
-            Screen::Subscriptions => crate::ui::subs::show(ui, &mut ctx),
+            Screen::Zapret => crate::ui::zapret::show(ui, &mut ctx),
+            Screen::Tgws => crate::ui::tgws::show(ui, &mut ctx),
             Screen::Services => crate::ui::services::show(ui, &mut ctx),
             Screen::Settings => crate::ui::settings::show(ui, &mut ctx),
             Screen::Logs => crate::ui::logs::show(ui, &mut ctx),
         }
+    }
+
+    /// Баннер «пропал интернет»: называет причину и предлагает одно действие.
+    fn net_banner(&self, ui: &mut egui::Ui) {
+        let snap = self.handle.snapshot();
+        if snap.online {
+            return;
+        }
+        let cause = snap.cause.unwrap_or(crate::core::runtime::NetCause::Unknown);
+        let danger = crate::theme::danger();
+        egui::Frame::new()
+            .fill(crate::theme::tint(danger, 26))
+            .stroke(egui::Stroke::new(1.0_f32, crate::theme::tint(danger, 90)))
+            .corner_radius(egui::CornerRadius::same(crate::theme::RADIUS_CARD))
+            .inner_margin(egui::Margin::symmetric(14, 9))
+            .show(ui, |ui| {
+                ui.horizontal(|ui| {
+                    crate::ui::widgets::draw_icon(
+                        ui.painter(),
+                        egui::Rect::from_min_size(ui.cursor().min, egui::vec2(16.0, 16.0)),
+                        crate::ui::widgets::Icon::Globe,
+                        danger,
+                    );
+                    ui.add_space(22.0);
+                    ui.vertical(|ui| {
+                        ui.label(
+                            egui::RichText::new(format!(
+                                "Интернет недоступен · {}",
+                                cause.text()
+                            ))
+                            .size(12.5)
+                            .color(crate::theme::text()),
+                        );
+                        ui.label(
+                            egui::RichText::new(match cause {
+                                crate::core::runtime::NetCause::Warp => {
+                                    "WARP забирает трафик или DNS. Выключите его — остальные сервисы продолжат работать."
+                                }
+                                crate::core::runtime::NetCause::Cable => {
+                                    "Проверьте кабель, Wi-Fi и роутер."
+                                }
+                                crate::core::runtime::NetCause::Vpn => {
+                                    "Попробуйте другой сервер или выключите VPN."
+                                }
+                                crate::core::runtime::NetCause::Dns => {
+                                    "Проверьте DNS или выключите WARP/VPN и повторите проверку."
+                                }
+                                crate::core::runtime::NetCause::Unknown => {
+                                    "Запустите проверку ещё раз или перезапустите роутер."
+                                }
+                            })
+                            .size(11.0)
+                            .color(crate::theme::text_faint()),
+                        );
+                    });
+                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                        if ui
+                            .add(
+                                egui::Button::new(
+                                    egui::RichText::new("Проверить снова")
+                                        .size(12.0)
+                                        .color(crate::theme::text()),
+                                )
+                                .fill(crate::theme::card_hover())
+                                .stroke(egui::Stroke::new(1.0_f32, crate::theme::stroke_strong()))
+                                .corner_radius(egui::CornerRadius::same(crate::theme::RADIUS_CONTROL))
+                                .min_size(egui::vec2(0.0, 28.0)),
+                            )
+                            .clicked()
+                        {
+                            self.handle.send(Command::ProbeNow);
+                        }
+                        if cause == crate::core::runtime::NetCause::Warp {
+                            if ui
+                                .add(
+                                    egui::Button::new(
+                                        egui::RichText::new("Выключить WARP")
+                                            .size(12.0)
+                                            .color(crate::theme::on_accent()),
+                                    )
+                                    .fill(danger)
+                                    .stroke(egui::Stroke::NONE)
+                                    .corner_radius(egui::CornerRadius::same(crate::theme::RADIUS_CONTROL))
+                                    .min_size(egui::vec2(0.0, 28.0)),
+                                )
+                                .clicked()
+                            {
+                                self.handle.send(Command::SetWarp(false));
+                            }
+                        }
+                    });
+                });
+            });
+        ui.add_space(10.0);
+    }
+
+    /// Баннер конфликта с WARP: VPN включён, но приостановлен, пока чужой
+    /// туннель забирает маршруты. WARP сами не выключаем — только предлагаем.
+    fn warp_banner(&self, ui: &mut egui::Ui) {
+        let snap = self.handle.snapshot();
+        if !snap.warp_connected || !snap.want_vpn {
+            return;
+        }
+        let warn = crate::theme::warn();
+        egui::Frame::new()
+            .fill(crate::theme::tint(warn, 22))
+            .stroke(egui::Stroke::new(1.0_f32, crate::theme::tint(warn, 80)))
+            .corner_radius(egui::CornerRadius::same(crate::theme::RADIUS_CARD))
+            .inner_margin(egui::Margin::symmetric(14, 9))
+            .show(ui, |ui| {
+                ui.horizontal(|ui| {
+                    crate::ui::widgets::draw_icon(
+                        ui.painter(),
+                        egui::Rect::from_min_size(ui.cursor().min, egui::vec2(16.0, 16.0)),
+                        crate::ui::widgets::Icon::Globe,
+                        warn,
+                    );
+                    ui.add_space(22.0);
+                    ui.vertical(|ui| {
+                        ui.label(
+                            egui::RichText::new("Cloudflare WARP включён · VPN на паузе")
+                                .size(12.5)
+                                .color(crate::theme::text()),
+                        );
+                        ui.label(
+                            egui::RichText::new(
+                                "WARP забирает маршруты, и туннели конфликтуют. BLOKIROVKA не выключает WARP сама.",
+                            )
+                            .size(11.0)
+                            .color(crate::theme::text_faint()),
+                        );
+                    });
+                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                        if ui
+                            .add(
+                                egui::Button::new(
+                                    egui::RichText::new("Выключить WARP")
+                                        .size(12.0)
+                                        .color(crate::theme::on_accent()),
+                                )
+                                .fill(warn)
+                                .stroke(egui::Stroke::NONE)
+                                .corner_radius(egui::CornerRadius::same(
+                                    crate::theme::RADIUS_CONTROL,
+                                ))
+                                .min_size(egui::vec2(0.0, 28.0)),
+                            )
+                            .clicked()
+                        {
+                            self.handle.send(Command::SetWarp(false));
+                        }
+                    });
+                });
+            });
+        ui.add_space(10.0);
     }
 
     fn draw_toast(&mut self, ctx: &egui::Context) {
@@ -246,15 +433,15 @@ impl App {
             .interactable(false)
             .show(ctx, |ui| {
                 egui::Frame::new()
-                    .fill(crate::theme::CARD)
-                    .stroke(egui::Stroke::new(1.0_f32, crate::theme::STROKE_STRONG))
+                    .fill(crate::theme::card())
+                    .stroke(egui::Stroke::new(1.0_f32, crate::theme::stroke_strong()))
                     .corner_radius(egui::CornerRadius::same(crate::theme::RADIUS_CARD))
                     .inner_margin(egui::Margin::symmetric(16, 10))
                     .show(ui, |ui| {
                         ui.label(
                             egui::RichText::new(text)
                                 .size(12.5)
-                                .color(crate::theme::TEXT),
+                                .color(crate::theme::text()),
                         );
                     });
             });
@@ -264,6 +451,20 @@ impl App {
 
 impl eframe::App for App {
     fn update(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
+        // Тема Windows может смениться на лету: перечитываем и переустанавливаем
+        // палитру, чтобы окно и трей не оставались в старой теме.
+        if crate::theme::refresh_theme() {
+            crate::theme::reapply(ctx);
+        }
+
+        // Боковые кнопки мыши — назад/вперёд, как в браузере.
+        if ctx.input(|i| i.pointer.button_pressed(egui::PointerButton::Extra1)) {
+            self.go_back();
+        }
+        if ctx.input(|i| i.pointer.button_pressed(egui::PointerButton::Extra2)) {
+            self.go_forward();
+        }
+
         // У окна без системной рамки нет своих зон изменения размера — рисуем
         // их сами по краям: 6 px, курсор и BeginResize по нажатию.
         handle_resize(ctx, self.maximized);
@@ -290,17 +491,41 @@ impl eframe::App for App {
             .exact_height(crate::theme::TITLEBAR_H)
             .frame(
                 egui::Frame::new()
-                    .fill(crate::theme::BG_RAISED)
+                    .fill(crate::theme::bg_raised())
                     .inner_margin(egui::Margin::symmetric(0, 0)),
             )
             .show(ctx, |ui| self.titlebar(ui, ctx));
+
+        let busy = {
+            let snap = self.handle.snapshot();
+            snap.probing
+                || snap.bench.running
+                || snap.install.as_ref().map(|i| i.active).unwrap_or(false)
+                || matches!(snap.vpn.state, crate::core::runtime::SubState::Starting | crate::core::runtime::SubState::Stopping)
+                || matches!(snap.dpi.state, crate::core::runtime::SubState::Starting | crate::core::runtime::SubState::Stopping)
+                || matches!(snap.tg.state, crate::core::runtime::SubState::Starting | crate::core::runtime::SubState::Stopping)
+        };
+        if busy {
+            egui::TopBottomPanel::bottom("activity")
+                .exact_height(30.0)
+                .frame(
+                    egui::Frame::new()
+                        .fill(crate::theme::bg_raised())
+                        .inner_margin(egui::Margin::symmetric(16, 0)),
+                )
+                .show(ctx, |ui| {
+                    ui.with_layout(egui::Layout::left_to_right(egui::Align::Center), |ui| {
+                        self.activity_strip(ui);
+                    });
+                });
+        }
 
         egui::SidePanel::left("nav")
             .exact_width(crate::theme::NAV_W)
             .resizable(false)
             .frame(
                 egui::Frame::new()
-                    .fill(crate::theme::BG_RAISED)
+                    .fill(crate::theme::bg_raised())
                     .inner_margin(egui::Margin::symmetric(12, 12)),
             )
             .show(ctx, |ui| self.sidebar(ui));
@@ -308,10 +533,12 @@ impl eframe::App for App {
         egui::CentralPanel::default()
             .frame(
                 egui::Frame::new()
-                    .fill(crate::theme::BG)
+                    .fill(crate::theme::bg())
                     .inner_margin(egui::Margin::symmetric(24, 14)),
             )
             .show(ctx, |ui| {
+                self.net_banner(ui);
+                self.warp_banner(ui);
                 // Полоса прокрутки всегда занимает своё место: иначе её
                 // появление/исчезновение меняет ширину контента, и экран
                 // «дёргается» влево-вправо (жалоба про Обзор).
@@ -324,8 +551,72 @@ impl eframe::App for App {
                     .show(ui, |ui| self.content(ui));
             });
 
+        // Запоминаем переходы, чтобы боковые кнопки мыши работали как в браузере.
+        if self.screen != self.history[self.history_pos] {
+            self.history.truncate(self.history_pos + 1);
+            self.history.push(self.screen);
+            self.history_pos = self.history.len() - 1;
+        }
+
+        self.track_window(ctx);
         self.draw_toast(ctx);
         ctx.request_repaint_after(Duration::from_millis(500));
+    }
+}
+
+impl App {
+    fn go_back(&mut self) {
+        if self.history_pos > 0 {
+            self.history_pos -= 1;
+            self.screen = self.history[self.history_pos];
+        }
+    }
+
+    fn go_forward(&mut self) {
+        if self.history_pos + 1 < self.history.len() {
+            self.history_pos += 1;
+            self.screen = self.history[self.history_pos];
+        }
+    }
+
+    /// Сохраняет размер и состояние окна после того, как пользователь
+    /// закончил его тянуть (пауза 1,2 с), чтобы не писать конфиг на каждый пиксель.
+    fn track_window(&mut self, ctx: &egui::Context) {
+        let (size, maximized) = ctx.input(|i| {
+            (
+                i.viewport().outer_rect.map(|r| r.size()),
+                i.viewport().maximized.unwrap_or(false),
+            )
+        });
+        if maximized != self.maximized {
+            self.maximized = maximized;
+            self.size_dirty = Some(Instant::now());
+        }
+        if !maximized {
+            if let Some(size) = size {
+                let changed = self
+                    .last_size
+                    .map_or(true, |s| (s.x - size.x).abs() > 0.5 || (s.y - size.y).abs() > 0.5);
+                if changed {
+                    self.last_size = Some(size);
+                    self.size_dirty = Some(Instant::now());
+                }
+            }
+        }
+        let Some(at) = self.size_dirty else {
+            return;
+        };
+        if at.elapsed() < Duration::from_millis(1200) {
+            return;
+        }
+        self.size_dirty = None;
+        if let Some(size) = self.last_size {
+            self.cfg.ui.window_width = size.x;
+            self.cfg.ui.window_height = size.y;
+        }
+        self.cfg.ui.window_maximized = self.maximized;
+        self.handle
+            .send(Command::SaveConfig(Box::new(self.cfg.clone())));
     }
 }
 
@@ -463,7 +754,7 @@ fn window_button(ui: &mut egui::Ui, kind: Caption) -> bool {
     let color = if hovered && is_close {
         egui::Color32::WHITE
     } else {
-        crate::theme::TEXT_DIM
+        crate::theme::text_dim()
     };
     let stroke = egui::Stroke::new(1.0_f32, color);
     let c = rect.center();

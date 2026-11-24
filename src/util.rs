@@ -195,6 +195,147 @@ pub fn display_name(name: &str) -> String {
     }
 }
 
+/// ISO-код страны из имени сервера: эмодзи-флаг, двухбуквенный токен или
+/// название страны по-русски/по-английски. Нужен, чтобы рисовать настоящий
+/// флаг вместо квадратика из шрифта.
+pub fn country_code(name: &str) -> Option<&'static str> {
+    let chars: Vec<char> = name.chars().collect();
+    for pair in chars.windows(2) {
+        let a = pair[0] as u32;
+        let b = pair[1] as u32;
+        if (0x1F1E6..=0x1F1FF).contains(&a) && (0x1F1E6..=0x1F1FF).contains(&b) {
+            let code: String = [
+                (b'A' + (a - 0x1F1E6) as u8) as char,
+                (b'A' + (b - 0x1F1E6) as u8) as char,
+            ]
+            .into_iter()
+            .collect();
+            if let Some(found) = code_from_letters(&code) {
+                return Some(found);
+            }
+        }
+    }
+
+    for token in name.split(|c: char| !c.is_ascii_alphabetic()) {
+        if token.len() == 2 {
+            if let Some(code) = code_from_letters(token) {
+                return Some(code);
+            }
+        }
+    }
+
+    let lower = name.to_lowercase();
+    for (needle, code) in COUNTRY_WORDS {
+        if lower.contains(needle) {
+            return Some(code);
+        }
+    }
+    None
+}
+
+fn code_from_letters(token: &str) -> Option<&'static str> {
+    let upper = token.to_ascii_uppercase();
+    COUNTRIES
+        .iter()
+        .find(|code| **code == upper.as_str())
+        .copied()
+}
+
+const COUNTRIES: &[&str] = &[
+    "AE", "AM", "AT", "AU", "BE", "BG", "BR", "CA", "CH", "CN", "CY", "CZ", "DE", "DK", "EE",
+    "ES", "FI", "FR", "GB", "GE", "GR", "HK", "HR", "HU", "IE", "IL", "IN", "IS", "IT", "JP",
+    "KR", "KZ", "LT", "LU", "LV", "MD", "MT", "NL", "NO", "PL", "PT", "RO", "RS", "RU", "SE",
+    "SG", "SI", "SK", "TR", "UA", "US",
+];
+
+const COUNTRY_WORDS: &[(&str, &str)] = &[
+    ("нидерланд", "NL"), ("голланд", "NL"), ("netherland", "NL"), ("holland", "NL"),
+    ("германи", "DE"), ("german", "DE"), ("deutsch", "DE"),
+    ("финлянди", "FI"), ("finland", "FI"),
+    ("франци", "FR"), ("france", "FR"),
+    ("швеци", "SE"), ("sweden", "SE"),
+    ("норвеги", "NO"), ("norway", "NO"),
+    ("дания", "DK"), ("denmark", "DK"),
+    ("швейцари", "CH"), ("switzerland", "CH"),
+    ("австри", "AT"), ("austria", "AT"),
+    ("польш", "PL"), ("poland", "PL"),
+    ("чехи", "CZ"), ("czech", "CZ"),
+    ("словаки", "SK"), ("slovak", "SK"),
+    ("венгри", "HU"), ("hungary", "HU"),
+    ("румыни", "RO"), ("romania", "RO"),
+    ("болгари", "BG"), ("bulgaria", "BG"),
+    ("серби", "RS"), ("serbia", "RS"),
+    ("хорвати", "HR"), ("croatia", "HR"),
+    ("словени", "SI"), ("slovenia", "SI"),
+    ("эстони", "EE"), ("estonia", "EE"),
+    ("латви", "LV"), ("latvia", "LV"),
+    ("литв", "LT"), ("lithuania", "LT"),
+    ("исланди", "IS"), ("iceland", "IS"),
+    ("ирланди", "IE"), ("ireland", "IE"),
+    ("великобритани", "GB"), ("британи", "GB"), ("англи", "GB"), ("united kingdom", "GB"),
+    ("london", "GB"), ("лондон", "GB"),
+    ("испани", "ES"), ("spain", "ES"),
+    ("португали", "PT"), ("portugal", "PT"),
+    ("итали", "IT"), ("italy", "IT"),
+    ("греци", "GR"), ("greece", "GR"),
+    ("кипр", "CY"), ("cyprus", "CY"),
+    ("турци", "TR"), ("turkey", "TR"), ("türkiye", "TR"),
+    ("украин", "UA"), ("ukraine", "UA"),
+    ("казахстан", "KZ"), ("kazakhstan", "KZ"),
+    ("грузи", "GE"), ("georgia", "GE"),
+    ("армени", "AM"), ("armenia", "AM"),
+    ("молдов", "MD"), ("moldova", "MD"),
+    ("израил", "IL"), ("israel", "IL"),
+    ("оаэ", "AE"), ("эмират", "AE"), ("emirates", "AE"), ("dubai", "AE"), ("дубай", "AE"),
+    ("сингапур", "SG"), ("singapore", "SG"),
+    ("гонконг", "HK"), ("hong kong", "HK"),
+    ("япони", "JP"), ("japan", "JP"), ("tokyo", "JP"), ("токио", "JP"),
+    ("коре", "KR"), ("korea", "KR"), ("seoul", "KR"),
+    ("китай", "CN"), ("china", "CN"),
+    ("инди", "IN"), ("india", "IN"),
+    ("сша", "US"), ("америк", "US"), ("united states", "US"), ("usa", "US"),
+    ("канад", "CA"), ("canada", "CA"),
+    ("бразили", "BR"), ("brazil", "BR"),
+    ("австрали", "AU"), ("australia", "AU"),
+    ("росси", "RU"), ("russia", "RU"), ("москва", "RU"), ("moscow", "RU"),
+];
+
+/// Серверы «белых списков» и российские узлы часто показывают минимальный пинг,
+/// но не открывают заблокированные сервисы. Auto не должен выбирать их первыми.
+pub fn server_is_whitelist(name: &str) -> bool {
+    let lower = name.to_lowercase();
+    [
+        "белые списки",
+        "белый список",
+        "whitelist",
+        "white list",
+        "white-list",
+        "рф",
+        "россия",
+        "russia",
+        "russian",
+        "москва",
+        "moscow",
+        "spb",
+        "санкт-петербург",
+        "реклама",
+        "promo",
+    ]
+    .iter()
+    .any(|needle| lower.contains(needle))
+        || country_code(name) == Some("RU")
+}
+
+/// Чем меньше число, тем предпочтительнее сервер при автовыборе.
+pub fn server_rank(name: &str, ping_ms: u64) -> u64 {
+    let mut score = ping_ms;
+    if server_is_whitelist(name) {
+        score = score.saturating_add(10_000);
+    }
+    score
+}
+
+
 fn is_emoji(ch: char) -> bool {
     matches!(
         ch as u32,

@@ -1,4 +1,4 @@
-#![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
+#![windows_subsystem = "windows"]
 // Внутренние модули держат полный набор операций подсистем (часть используется
 // только тестами или будущими экранами), поэтому мёртвый код здесь ожидаем.
 #![allow(dead_code)]
@@ -20,6 +20,12 @@ use core::config::AppConfig;
 
 fn main() -> eframe::Result {
     let args: Vec<String> = std::env::args().skip(1).collect();
+    let cli = args.iter().any(|a| {
+        a == "--check" || a == "--version" || a == "-V" || a == "--help" || a == "-h"
+    });
+    if cli {
+        platform::winapi::attach_parent_console();
+    }
     let silent = args
         .iter()
         .any(|a| a == "--silent" || a == "--minimized" || a == "-s");
@@ -37,6 +43,15 @@ fn main() -> eframe::Result {
 
     if args.iter().any(|a| a == "--version" || a == "-V") {
         println!("BLOKIROVKA {}", env!("CARGO_PKG_VERSION"));
+        return Ok(());
+    }
+
+    if args.iter().any(|a| a == "--help" || a == "-h") {
+        println!("BLOKIROVKA {}", env!("CARGO_PKG_VERSION"));
+        println!("  --silent      запуск свёрнутым в трей");
+        println!("  --check       диагностика окружения без интерфейса");
+        println!("  --multi       запуск рядом с другим экземпляром (отладка)");
+        println!("  --verbose     подробный журнал");
         return Ok(());
     }
 
@@ -121,12 +136,15 @@ fn main() -> eframe::Result {
     }
 
     let start_hidden = silent || cfg.ui.start_minimized;
+    let width = cfg.ui.window_width.clamp(940.0, 3840.0);
+    let height = cfg.ui.window_height.clamp(660.0, 2160.0);
     let options = eframe::NativeOptions {
         viewport: egui::ViewportBuilder::default()
-            .with_inner_size([1100.0, 780.0])
+            .with_inner_size([width, height])
             .with_min_inner_size([940.0, 660.0])
             .with_decorations(false)
             .with_transparent(false)
+            .with_maximized(cfg.ui.window_maximized)
             .with_visible(!start_hidden)
             .with_title("BLOKIROVKA")
             .with_icon(Arc::new(platform::icon::app_icon(128))),
