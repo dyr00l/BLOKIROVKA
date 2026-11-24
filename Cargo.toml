@@ -1,0 +1,47 @@
+[package]
+name = "blokirovka"
+version = "0.1.0"
+edition = "2024"
+description = "BLOKIROVKA — один агент вместо VPN + Zapret + TgWsProxy"
+license = "MIT"
+rust-version = "1.85"
+
+# Релиз собираем максимально компактным: приложение живёт в трее и должно
+# занимать минимум памяти и диска.
+[profile.release]
+opt-level = "s"
+lto = true
+codegen-units = 1
+panic = "abort"
+strip = true
+debug = false
+
+[dependencies]
+anyhow = "1.0.105"
+base64 = "0.23.1"
+chrono = { version = "0.4.45", features = ["serde"] }
+dirs = "7.0.0"
+eframe = "0.32.3"
+egui = "0.32.3"
+futures-util = "0.3.34"
+hex = "0.4.3"
+open = "5.4.5"
+parking_lot = "0.13.0"
+percent-encoding = "2.3.2"
+rand = "0.10.4"
+reqwest = { version = "0.13.5", default-features = false, features = ["json", "socks", "rustls", "gzip", "stream", "charset", "http2"] }
+serde = { version = "1.0.229", features = ["derive"] }
+serde_json = "1.0.154"
+sha2 = "0.11.1"
+thiserror = "2.0.21"
+tokio = { version = "1.54.1", features = ["full"] }
+toml = "1.2.2"
+tracing = "0.1.44"
+tracing-appender = "0.2.5"
+tracing-subscriber = { version = "0.3.23", features = ["env-filter"] }
+tray-icon = "0.26.1"
+url = "2.5.9"
+uuid = { version = "1.29.3", features = ["v4"] }
+windows-sys = { version = "0.61.2", features = ["Win32_Foundation", "Win32_System_JobObjects", "Win32_System_Threading", "Win32_UI_WindowsAndMessaging", "Win32_System_ProcessStatus", "Win32_Security", "Win32_Storage_FileSystem", "Win32_System_LibraryLoader", "Win32_System_Console", "Win32_Graphics_Gdi"] }
+winreg = "0.56.0"
+zip = "9.8.2"

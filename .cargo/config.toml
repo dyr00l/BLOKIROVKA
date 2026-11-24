@@ -1,0 +1,5 @@
+# Проект собирается GNU-тулчейном (MSVC build tools на этой машине нет).
+# Тулчейн зафиксирован в rust-toolchain.toml, поэтому target здесь не задаём.
+
+[target.x86_64-pc-windows-gnu]
+# Работает со встроенным linker'ом rustup-тулчейна.
