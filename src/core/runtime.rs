@@ -220,6 +220,8 @@ pub enum Command {
     FixService(String),
     Benchmark,
     ProbeNow,
+    /// Очистить список журнала в памяти (файл на диске остаётся).
+    ClearLogs,
     Shutdown,
 }
 
@@ -840,6 +842,10 @@ impl Engine {
             }
             Command::Benchmark => self.start_benchmark(true).await,
             Command::ProbeNow => self.probe_now(),
+            Command::ClearLogs => {
+                self.logs.clear();
+                tracing::info!("журнал в интерфейсе очищен");
+            }
             Command::Shutdown => {
                 self.shutting_down = true;
                 return true;

@@ -118,7 +118,7 @@ fn mode_card(ui: &mut egui::Ui, ctx: &mut UiCtx) {
             "Выбирать сервер автоматически (с учётом белых списков)",
         )
         .changed();
-        changed |= check(
+        changed |= switch(
             ui,
             &mut ctx.cfg.vpn.use_tun,
             "Перехватывать трафик приложений (TUN, нужны права)",
