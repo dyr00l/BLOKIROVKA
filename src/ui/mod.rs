@@ -45,7 +45,7 @@ impl Screen {
             Screen::Vpn => widgets::Icon::Globe,
             Screen::Zapret => widgets::Icon::Bolt,
             Screen::Tgws => widgets::Icon::Plane,
-            Screen::Services => widgets::Icon::Spark,
+            Screen::Services => widgets::Icon::Grid,
             Screen::Settings => widgets::Icon::Gear,
             Screen::Logs => widgets::Icon::List,
         }

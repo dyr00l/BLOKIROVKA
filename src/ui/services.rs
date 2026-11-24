@@ -27,6 +27,23 @@ pub fn show(ui: &mut egui::Ui, ctx: &mut UiCtx) {
         "Сервисы",
         "реальные endpoint'ы: видно, что именно не открывается",
         |ui| {
+            if down > 0
+                && action_button(
+                    ui,
+                    &format!("Исправить всё ({down})"),
+                    theme::accent(),
+                    false,
+                )
+            {
+                for svc in s
+                    .services
+                    .iter()
+                    .filter(|svc| svc.level == HealthLevel::Down)
+                {
+                    ctx.send(Command::FixService(svc.id.clone()));
+                }
+                ctx.toast("Чиню сервисы: включаю обход и VPN");
+            }
             if action_button(ui, "Проверить все", theme::accent(), true) {
                 ctx.send(Command::ProbeNow);
             }

@@ -35,8 +35,8 @@ pub fn show(ui: &mut egui::Ui, ctx: &mut UiCtx) {
                 ctx.toast("Журнал скопирован");
             }
             if action_button(ui, "Очистить", theme::text_dim(), false) {
-                ctx.send(crate::core::runtime::Command::ProbeNow);
-                ctx.toast("Журнал обновится после следующей проверки");
+                ctx.send(crate::core::runtime::Command::ClearLogs);
+                ctx.toast("Журнал очищен");
             }
         },
     );
@@ -60,6 +60,9 @@ pub fn show(ui: &mut egui::Ui, ctx: &mut UiCtx) {
                 .auto_shrink([false, false])
                 .stick_to_bottom(ctx.inputs.autoscroll)
                 .show(ui, |ui| {
+                    // Журнал — плотный список строк, а не карточки: без этого
+                    // между записями остаются «дыры» по 8 px.
+                    ui.spacing_mut().item_spacing.y = 2.0;
                     for line in &s.logs {
                         if ctx.inputs.errors_only
                             && !matches!(line.level, LogLevel::Warn | LogLevel::Error)
@@ -78,7 +81,11 @@ pub fn show(ui: &mut egui::Ui, ctx: &mut UiCtx) {
                             "auto" => theme::ok(),
                             _ => theme::text_faint(),
                         };
-                        ui.horizontal_wrapped(|ui| {
+                        // Одна строка — одна запись: длинные пути winws раньше
+                        // переносились на несколько строк и журнал превращался
+                        // в кашу. Полный текст доступен по наведению.
+                        ui.horizontal(|ui| {
+                            ui.spacing_mut().item_spacing.x = 8.0;
                             ui.label(
                                 egui::RichText::new(&line.at)
                                     .monospace()
@@ -91,12 +98,20 @@ pub fn show(ui: &mut egui::Ui, ctx: &mut UiCtx) {
                                     .size(10.5)
                                     .color(source_color),
                             );
-                            ui.label(
-                                egui::RichText::new(&line.text)
-                                    .monospace()
-                                    .size(11.5)
-                                    .color(color),
+                            let short = crate::util::clamp_text(&line.text, 400);
+                            let resp = ui.add(
+                                egui::Label::new(
+                                    egui::RichText::new(short)
+                                        .monospace()
+                                        .size(11.5)
+                                        .color(color),
+                                )
+                                .truncate()
+                                .sense(egui::Sense::hover()),
                             );
+                            if line.text.chars().count() > 40 {
+                                resp.on_hover_text(&line.text);
+                            }
                         });
                     }
                 });

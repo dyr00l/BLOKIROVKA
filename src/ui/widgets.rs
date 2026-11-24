@@ -23,6 +23,7 @@ pub enum Icon {
     Server,
     Spark,
     List,
+    Grid,
     Gear,
 }
 
@@ -511,6 +512,17 @@ pub fn draw_icon(painter: &egui::Painter, rect: Rect, icon: Icon, color: Color32
             painter.line_segment([pt(0.08, 0.5), pt(0.92, 0.5)], stroke);
             painter.line_segment([pt(0.22, 0.22), pt(0.78, 0.78)], Stroke::new(1.2_f32, color));
             painter.line_segment([pt(0.78, 0.22), pt(0.22, 0.78)], Stroke::new(1.2_f32, color));
+        }
+        Icon::Grid => {
+            // Четыре квадрата: «плитка сервисов» читается лучше искры.
+            for (x, y) in [(0.10, 0.10), (0.56, 0.10), (0.10, 0.56), (0.56, 0.56)] {
+                painter.rect_stroke(
+                    Rect::from_min_size(pt(x, y), Vec2::new(rect.width() * 0.34, rect.height() * 0.34)),
+                    CornerRadius::same(3),
+                    stroke,
+                    StrokeKind::Inside,
+                );
+            }
         }
     }
 }

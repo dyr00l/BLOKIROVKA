@@ -144,13 +144,30 @@ impl HealthTracker {
         if snap.iter().all(|s| s.level == HealthLevel::Unknown) {
             return HealthLevel::Unknown;
         }
-        if snap.iter().any(|s| s.level == HealthLevel::Down) {
-            return HealthLevel::Down;
+        // Один упавший сервис из двадцати — это «нестабильно», а не «всё
+        // недоступно». Красный статус заслуживает критичный сервис (YouTube,
+        // Telegram, ChatGPT) или массовый сбой.
+        let down: Vec<&ServiceHealth> = snap
+            .iter()
+            .filter(|s| s.level == HealthLevel::Down)
+            .collect();
+        if down.is_empty() {
+            if snap.iter().any(|s| s.level == HealthLevel::Degraded) {
+                return HealthLevel::Degraded;
+            }
+            return HealthLevel::Ok;
         }
-        if snap.iter().any(|s| s.level == HealthLevel::Degraded) {
-            return HealthLevel::Degraded;
+        let critical = down.iter().any(|s| {
+            targets::by_id(&s.id)
+                .map(|t| t.critical)
+                .unwrap_or(false)
+        });
+        let ratio = down.len() as f32 / snap.len().max(1) as f32;
+        if critical || ratio >= 0.2 {
+            HealthLevel::Down
+        } else {
+            HealthLevel::Degraded
         }
-        HealthLevel::Ok
     }
 
     pub fn reset(&mut self) {
