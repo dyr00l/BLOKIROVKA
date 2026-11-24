@@ -42,10 +42,14 @@ PowerShell в консоли показывает кириллицу как `?` 
   check-report.txt
   logs\
   components\singbox\   sing-box 1.14.4 + wintun.dll
-  components\zapret\    остатки старой сборки Flowseal, приложением не используется
-  components\tgws\      остатки старого TgWsProxy.exe, приложением не используется
   runtime\singbox\config.json
 ```
+
+Старые `components\zapret` (Flowseal) и `components\tgws` (TgWsProxy.exe) удалены:
+приложение их больше не использует. Из автозапуска убран `HKCU\…\Run\TgWsProxy`
+(`D:\useless\tgwsproxy\TgWsProxy_windows.exe`) — он поднимал отдельный процесс в обход
+приложения. Сам каталог `D:\useless\zapret` — ручная сборка пользователя, приложением не
+управляется.
 
 ## Как проверять UI без рук (PowerShell + user32)
 
@@ -154,6 +158,11 @@ $p = Get-Process blokirovka; $r = New-Object W+R
 - `build.rs` копирует `WinDivert.dll` и `WinDivert64.sys` из `vendor/windivert/x64` в
   `target/<profile>`; драйвер грузится из каталога exe. `build.ps1 -Dist` копирует их в `dist`.
   Без этих двух файлов встроенный обход не стартует (в `--check` будет ошибка).
+- Служба `WinDivert` запоминает путь к `.sys` навсегда. Если раньше драйвер грузился из
+  старой папки Zapret, после её удаления нужно `sc stop WinDivert` + `sc delete WinDivert`,
+  иначе следующий запуск попытается поднять несуществующий файл. При старте приложения
+  WinDivert сам создаёт службу уже из каталога exe (проверено: `BINARY_PATH_NAME` указывает
+  на `target\release\WinDivert64.sys`).
 - WinDivert — LGPLv3, движок sonicdpi — MIT/Apache-2.0; тексты лицензий лежат в `vendor/`
   (`sonicdpi-LICENSE-*`, `windivert/LICENSE`). Не удалять при обновлении вендора.
 - `Profile::builtin_*` применяют desync только к `Target::{YouTube, DiscordGateway,
