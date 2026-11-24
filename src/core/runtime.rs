@@ -1,0 +1,2340 @@
+//! Движок: единственный владелец сетевых подсистем.
+//!
+//! UI общается с ним командами и читает неизменяемый `Snapshot`.
+//! Все процессы живут в Job Object и гарантированно умирают вместе с приложением.
+
+use std::collections::{HashMap, VecDeque};
+use std::path::PathBuf;
+use std::sync::Arc;
+use std::sync::atomic::{AtomicU64, Ordering};
+use std::time::{Duration, Instant};
+
+use futures_util::future::join_all;
+use parking_lot::Mutex;
+use tokio::sync::mpsc::{UnboundedReceiver, UnboundedSender, unbounded_channel};
+
+use crate::components::{download, process, singbox, subscription, tgws, zapret};
+use crate::core::config::{AppConfig, Paths, VpnMode};
+use crate::core::gamemode::{self, GameStatus};
+use crate::core::health::{HealthLevel, HealthTracker, ServiceHealth};
+use crate::core::probe::{ProbePath, ProbeResult, Prober};
+use crate::core::state::LearnedState;
+use crate::core::{network, targets};
+use crate::platform::job::JobObject;
+use crate::platform::winapi;
+
+const LOG_LIMIT: usize = 400;
+const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+
+// ─────────────────────────────────────────────── публичные типы
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum SubState {
+    Off,
+    Starting,
+    Running,
+    Stopping,
+    NotInstalled,
+    Error,
+}
+
+impl SubState {
+    pub fn label(self) -> &'static str {
+        match self {
+            SubState::Off => "выключено",
+            SubState::Starting => "запуск",
+            SubState::Running => "работает",
+            SubState::Stopping => "остановка",
+            SubState::NotInstalled => "не установлено",
+            SubState::Error => "ошибка",
+        }
+    }
+
+    pub fn is_running(self) -> bool {
+        matches!(self, SubState::Running | SubState::Starting)
+    }
+}
+
+#[derive(Debug, Clone)]
+pub struct Subsystem {
+    pub state: SubState,
+    pub detail: String,
+    pub since: String,
+}
+
+impl Subsystem {
+    fn new(state: SubState, detail: impl Into<String>) -> Self {
+        Self {
+            state,
+            detail: detail.into(),
+            since: now_hms(),
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum LogLevel {
+    Info,
+    Warn,
+    Error,
+}
+
+#[derive(Debug, Clone)]
+pub struct LogLine {
+    pub at: String,
+    pub source: String,
+    pub text: String,
+    pub level: LogLevel,
+}
+
+#[derive(Debug, Clone)]
+pub struct ServerView {
+    pub id: String,
+    pub name: String,
+    pub protocol: String,
+    pub host: String,
+    pub port: u16,
+    pub ping_ms: Option<u64>,
+    pub active: bool,
+    pub subscription: Option<String>,
+}
+
+#[derive(Debug, Clone)]
+pub struct SubView {
+    pub id: String,
+    pub name: String,
+    pub url: String,
+    pub enabled: bool,
+    pub upload: u64,
+    pub download: u64,
+    pub total: u64,
+    pub expire_unix: i64,
+    pub updated_at: Option<String>,
+    pub last_error: Option<String>,
+    pub servers: usize,
+}
+
+#[derive(Debug, Clone)]
+pub struct InstallView {
+    pub component: String,
+    pub active: bool,
+    pub percent: f32,
+    pub message: String,
+    pub error: Option<String>,
+}
+
+#[derive(Debug, Clone, Default)]
+pub struct BenchView {
+    pub running: bool,
+    pub current: Option<String>,
+    pub done: usize,
+    pub total: usize,
+    pub best: Option<String>,
+    pub message: String,
+}
+
+#[derive(Debug, Clone)]
+pub struct Snapshot {
+    pub auto: bool,
+    pub want_vpn: bool,
+    pub want_dpi: bool,
+    pub want_tg: bool,
+    pub vpn: Subsystem,
+    pub dpi: Subsystem,
+    pub tg: Subsystem,
+    pub health: HealthLevel,
+    pub services: Vec<ServiceHealth>,
+    pub servers: Vec<ServerView>,
+    pub subscriptions: Vec<SubView>,
+    pub active_server: Option<String>,
+    pub network: String,
+    pub strategy: Option<String>,
+    pub split_domains: Vec<String>,
+    pub game_active: bool,
+    pub game_text: String,
+    pub logs: Vec<LogLine>,
+    pub install: Option<InstallView>,
+    pub bench: BenchView,
+    pub auto_action: Option<String>,
+    pub online: bool,
+    pub admin: bool,
+    pub last_probe_secs: Option<u64>,
+    pub probing: bool,
+    pub proxy_ok: Option<bool>,
+}
+
+#[derive(Debug, Clone)]
+pub enum Command {
+    SetAuto(bool),
+    SetVpn(bool),
+    SetDpi(bool),
+    SetTg(bool),
+    SelectServer(Option<String>),
+    SaveConfig(Box<AppConfig>),
+    RefreshSubscriptions,
+    RefreshSubscription(String),
+    AddSubscription(String),
+    SetSubscriptionEnabled { id: String, enabled: bool },
+    RemoveSubscription(String),
+    AddLink(String),
+    RemoveServer(String),
+    ClearSplitDomains,
+    RemoveSplitDomain(String),
+    Install(download::Component),
+    Benchmark,
+    ProbeNow,
+    Shutdown,
+}
+
+#[derive(Clone)]
+pub struct Handle {
+    cmd: UnboundedSender<Command>,
+    snapshot: Arc<Mutex<Arc<Snapshot>>>,
+}
+
+impl Handle {
+    pub fn send(&self, cmd: Command) {
+        let _ = self.cmd.send(cmd);
+    }
+
+    pub fn snapshot(&self) -> Arc<Snapshot> {
+        self.snapshot.lock().clone()
+    }
+}
+
+/// Запускает движок в отдельном потоке и возвращает ручку для UI.
+pub fn spawn(ctx: egui::Context, paths: Paths, cfg: AppConfig) -> Handle {
+    let snapshot = Arc::new(Mutex::new(Arc::new(initial_snapshot(&cfg))));
+    let (cmd_tx, cmd_rx) = unbounded_channel();
+    let snap = snapshot.clone();
+
+    let thread = std::thread::Builder::new()
+        .name("blokirovka-engine".into())
+        .spawn(move || {
+            let rt = match tokio::runtime::Builder::new_current_thread()
+                .enable_all()
+                .build()
+            {
+                Ok(rt) => rt,
+                Err(err) => {
+                    tracing::error!("не удалось создать runtime движка: {err}");
+                    return;
+                }
+            };
+            rt.block_on(async move {
+                let engine = Engine::new(paths, cfg, snap, ctx);
+                engine.run(cmd_rx).await;
+            });
+        });
+
+    if let Err(err) = thread {
+        tracing::error!("не удалось запустить поток движка: {err}");
+    }
+
+    Handle {
+        cmd: cmd_tx,
+        snapshot,
+    }
+}
+
+fn initial_snapshot(cfg: &AppConfig) -> Snapshot {
+    let health = HealthTracker::default();
+    let sub_names: HashMap<&str, &str> = cfg
+        .subscriptions
+        .iter()
+        .map(|s| (s.id.as_str(), s.name.as_str()))
+        .collect();
+    Snapshot {
+        auto: cfg.auto.enabled,
+        want_vpn: cfg.vpn.enabled_on_start,
+        want_dpi: cfg.dpi.enabled_on_start,
+        want_tg: cfg.tg.enabled_on_start,
+        vpn: Subsystem::new(SubState::Off, "выключено"),
+        dpi: Subsystem::new(SubState::Off, "выключено"),
+        tg: Subsystem::new(SubState::Off, "выключено"),
+        health: HealthLevel::Unknown,
+        services: health.snapshot(),
+        servers: cfg
+            .servers
+            .iter()
+            .map(|s| ServerView {
+                id: s.id.clone(),
+                name: s.name.clone(),
+                protocol: s.protocol.clone(),
+                host: s.host.clone(),
+                port: s.port,
+                ping_ms: None,
+                active: cfg.vpn.selected_server.as_deref() == Some(s.id.as_str()),
+                subscription: s
+                    .subscription_id
+                    .as_deref()
+                    .and_then(|id| sub_names.get(id))
+                    .map(|n| n.to_string()),
+            })
+            .collect(),
+        subscriptions: cfg
+            .subscriptions
+            .iter()
+            .map(|s| SubView {
+                id: s.id.clone(),
+                name: s.name.clone(),
+                url: s.url.clone(),
+                enabled: s.enabled,
+                upload: s.upload,
+                download: s.download,
+                total: s.total,
+                expire_unix: s.expire_unix,
+                updated_at: s.updated_at.clone(),
+                last_error: s.last_error.clone(),
+                servers: cfg
+                    .servers
+                    .iter()
+                    .filter(|e| e.subscription_id.as_deref() == Some(s.id.as_str()))
+                    .count(),
+            })
+            .collect(),
+        active_server: cfg.vpn.selected_server.clone(),
+        network: "…".into(),
+        strategy: cfg.dpi.strategy.clone(),
+        split_domains: cfg.vpn.split_domains.clone(),
+        game_active: false,
+        game_text: "игровой режим не активен".into(),
+        logs: Vec::new(),
+        install: None,
+        bench: BenchView::default(),
+        auto_action: None,
+        online: false,
+        admin: winapi::is_admin(),
+        last_probe_secs: None,
+        probing: false,
+        proxy_ok: None,
+    }
+}
+
+// ─────────────────────────────────────────────── внутренние типы
+
+struct ParsedEntry {
+    id: String,
+    parsed: subscription::ParsedServer,
+}
+
+struct Managed {
+    info: Subsystem,
+    child: Option<process::ChildProc>,
+    retry_at: Option<Instant>,
+}
+
+impl Managed {
+    fn new(detail: &str) -> Self {
+        Self {
+            info: Subsystem::new(SubState::Off, detail),
+            child: None,
+            retry_at: None,
+        }
+    }
+
+    fn set(&mut self, state: SubState, detail: impl Into<String>) {
+        let detail = detail.into();
+        if self.info.state != state || self.info.detail != detail {
+            self.info = Subsystem::new(state, detail);
+        }
+    }
+
+    fn check_alive(&mut self) {
+        if let Some(child) = self.child.as_mut() {
+            if let Some(status) = child.has_exited() {
+                self.child = None;
+                self.set(SubState::Error, format!("процесс завершился ({status})"));
+            }
+        }
+    }
+}
+
+#[derive(Default)]
+struct BenchShared {
+    view: BenchView,
+    generation: u64,
+    error: Option<String>,
+}
+
+/// Результаты фоновой пробы: системный путь и, если VPN поднят, оба SOCKS-пути.
+struct ProbeBatch {
+    system: Vec<ProbeResult>,
+    record: bool,
+    vpn: Option<VpnPaths>,
+}
+
+struct VpnPaths {
+    proxy: Vec<ProbeResult>,
+    direct: Vec<ProbeResult>,
+}
+
+// ─────────────────────────────────────────────── движок
+
+pub struct Engine {
+    paths: Paths,
+    cfg: AppConfig,
+    learned: LearnedState,
+    snap: Arc<Mutex<Arc<Snapshot>>>,
+    ctx: egui::Context,
+    line_tx: UnboundedSender<process::ProcLine>,
+    line_rx: tokio::sync::mpsc::UnboundedReceiver<process::ProcLine>,
+    job: Option<JobObject>,
+    prober: Prober,
+    probe_tx: UnboundedSender<ProbeBatch>,
+    probe_rx: UnboundedReceiver<ProbeBatch>,
+    probing: bool,
+    health: HealthTracker,
+
+    dpi: Managed,
+    vpn: Managed,
+    tg: Managed,
+    dpi_key: Option<String>,
+    dpi_strategy: Option<String>,
+    /// Сколько раз подряд winws упал сразу после старта: после нескольких
+    /// неудач перестаём долбить перезапуск каждые 15 секунд.
+    dpi_fail_streak: u32,
+    vpn_key: Option<String>,
+    tg_key: Option<String>,
+
+    servers: Vec<ParsedEntry>,
+    pings: HashMap<String, Option<u64>>,
+    last_system: Vec<ProbeResult>,
+    last_proxy: Vec<ProbeResult>,
+    last_direct: Vec<ProbeResult>,
+    proxy_ok: Option<bool>,
+    direct_ok_streak: u8,
+
+    logs: VecDeque<LogLine>,
+    network: String,
+    game: GameStatus,
+    online: bool,
+    admin: bool,
+
+    install_state: Arc<Mutex<Option<InstallView>>>,
+    install_gen: Arc<AtomicU64>,
+    install_gen_seen: u64,
+    /// Когда последний раз пытались автоматически скачать компонент.
+    tg_auto_install: Option<Instant>,
+    singbox_auto_install: Option<Instant>,
+    bench: Arc<Mutex<BenchShared>>,
+    bench_gen_seen: u64,
+
+    last_probe: Option<Instant>,
+    last_ping: Option<Instant>,
+    last_game_poll: Option<Instant>,
+    last_save: Instant,
+    cooldown_until: Option<Instant>,
+    auto_vpn_active: bool,
+    warned_no_server: bool,
+    learned_dirty: bool,
+    auto_action: Option<(String, Instant)>,
+    shutting_down: bool,
+}
+
+impl Engine {
+    fn new(paths: Paths, cfg: AppConfig, snap: Arc<Mutex<Arc<Snapshot>>>, ctx: egui::Context) -> Self {
+        let (line_tx, line_rx) = unbounded_channel();
+        let admin = winapi::is_admin();
+        let network = network::current_id();
+        let mut learned = LearnedState::load(&paths);
+        {
+            let entry = learned.network_mut(&network);
+            entry.last_seen = crate::util::now_rfc3339();
+        }
+
+        let prober = Prober::new(cfg.vpn.socks_direct_port, cfg.vpn.socks_proxy_port);
+        let (probe_tx, probe_rx) = unbounded_channel();
+        let job = match JobObject::new("Blokirovka.Children") {
+            Ok(job) => Some(job),
+            Err(err) => {
+                tracing::warn!("Job Object недоступен: {err}");
+                None
+            }
+        };
+
+        let mut engine = Self {
+            dpi: Managed::new("выключено"),
+            vpn: Managed::new("выключено"),
+            tg: Managed::new("выключено"),
+            paths,
+            cfg,
+            learned,
+            snap,
+            ctx,
+            line_tx,
+            line_rx,
+            job,
+            prober,
+            probe_tx,
+            probe_rx,
+            probing: false,
+            health: HealthTracker::default(),
+            dpi_key: None,
+            dpi_strategy: None,
+            dpi_fail_streak: 0,
+            vpn_key: None,
+            tg_key: None,
+            servers: Vec::new(),
+            pings: HashMap::new(),
+            last_system: Vec::new(),
+            last_proxy: Vec::new(),
+            last_direct: Vec::new(),
+            proxy_ok: None,
+            direct_ok_streak: 0,
+            logs: VecDeque::new(),
+            network,
+            game: GameStatus::default(),
+            online: false,
+            admin,
+            install_state: Arc::new(Mutex::new(None)),
+            install_gen: Arc::new(AtomicU64::new(0)),
+            tg_auto_install: None,
+            singbox_auto_install: None,
+            install_gen_seen: 0,
+            bench: Arc::new(Mutex::new(BenchShared::default())),
+            bench_gen_seen: 0,
+            last_probe: None,
+            last_ping: None,
+            last_game_poll: None,
+            last_save: Instant::now(),
+            cooldown_until: None,
+            auto_vpn_active: false,
+            warned_no_server: false,
+            learned_dirty: false,
+            auto_action: None,
+            shutting_down: false,
+        };
+
+        engine.rebuild_servers();
+        engine.log(
+            LogLevel::Info,
+            "blokirovka",
+            format!(
+                "движок запущен · сеть {} · {} серверов · {}",
+                network::friendly_name(&engine.network),
+                engine.servers.len(),
+                if admin { "права администратора" } else { "без прав администратора" }
+            ),
+        );
+        if !admin {
+            engine.log(
+                LogLevel::Warn,
+                "blokirovka",
+                "нет прав администратора: TUN и winws могут не работать — перезапустите от имени администратора",
+            );
+        }
+        engine.maybe_install_autostart();
+        engine
+    }
+
+    async fn run(mut self, mut cmd_rx: tokio::sync::mpsc::UnboundedReceiver<Command>) {
+        // Первый снимок публикуем сразу: сеть и настройки видны до первых проб.
+        self.publish();
+        let mut ticker = tokio::time::interval(Duration::from_millis(700));
+        ticker.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
+
+        loop {
+            tokio::select! {
+                _ = ticker.tick() => {
+                    self.tick().await;
+                    self.publish();
+                }
+                cmd = cmd_rx.recv() => {
+                    match cmd {
+                        Some(cmd) => {
+                            if self.handle(cmd).await {
+                                break;
+                            }
+                        }
+                        None => break,
+                    }
+                    self.publish();
+                }
+            }
+        }
+        self.shutdown().await;
+    }
+
+    async fn tick(&mut self) {
+        self.drain_lines();
+        self.apply_install_results();
+        self.apply_bench_results();
+        self.drain_probes();
+
+        self.dpi.check_alive();
+        self.vpn.check_alive();
+        self.tg.check_alive();
+
+        self.poll_game();
+
+        self.ensure_dpi().await;
+        self.ensure_vpn().await;
+        self.ensure_tg().await;
+
+        self.maybe_ping().await;
+        self.maybe_probe();
+        self.auto_decide().await;
+
+        if self.learned_dirty && self.last_save.elapsed() > Duration::from_secs(45) {
+            self.learned.save(&self.paths);
+            self.learned_dirty = false;
+            self.last_save = Instant::now();
+        }
+    }
+
+    // ─────────────────────────────────────── команды
+
+    /// Возвращает true, если пора завершать работу.
+    async fn handle(&mut self, cmd: Command) -> bool {
+        match cmd {
+            Command::SetAuto(on) => {
+                self.auto_enabled_set(on);
+            }
+            Command::SetVpn(on) => {
+                self.want_vpn_set(on);
+            }
+            Command::SetDpi(on) => {
+                self.want_dpi_set(on);
+            }
+            Command::SetTg(on) => {
+                self.want_tg_set(on);
+            }
+            Command::SelectServer(id) => {
+                self.cfg.vpn.selected_server = id;
+                self.vpn_key = None;
+                self.last_probe = None;
+                self.save_config();
+                self.log(LogLevel::Info, "vpn", "сервер переключён");
+            }
+            Command::SaveConfig(cfg) => self.apply_settings(*cfg),
+            Command::RefreshSubscriptions => {
+                self.refresh_subs(None).await;
+            }
+            Command::RefreshSubscription(id) => {
+                self.refresh_subs(Some(id)).await;
+            }
+            Command::AddSubscription(url) => self.add_subscription(url).await,
+            Command::SetSubscriptionEnabled { id, enabled } => {
+                if let Some(sub) = self.cfg.subscriptions.iter_mut().find(|s| s.id == id) {
+                    sub.enabled = enabled;
+                }
+                self.save_config();
+                if enabled {
+                    self.refresh_subs(Some(id)).await;
+                }
+            }
+            Command::RemoveSubscription(id) => self.remove_subscription(&id),
+            Command::AddLink(link) => self.add_link(&link),
+            Command::RemoveServer(id) => self.remove_server(&id),
+            Command::ClearSplitDomains => {
+                self.cfg.vpn.split_domains.clear();
+                self.vpn_key = None;
+                self.auto_vpn_active = false;
+                self.save_config();
+                self.log(LogLevel::Info, "vpn", "список доменов для VPN очищен");
+            }
+            Command::RemoveSplitDomain(domain) => {
+                self.cfg.vpn.split_domains.retain(|d| d != &domain);
+                self.vpn_key = None;
+                self.save_config();
+            }
+            Command::Install(component) => self.spawn_install(component),
+            Command::Benchmark => self.start_benchmark(true).await,
+            Command::ProbeNow => self.probe_now(),
+            Command::Shutdown => {
+                self.shutting_down = true;
+                return true;
+            }
+        }
+        false
+    }
+
+    fn auto_enabled_set(&mut self, on: bool) {
+        self.cfg.auto.enabled = on;
+        self.last_probe = None;
+        self.cooldown_until = None;
+        self.save_config();
+        self.log(
+            LogLevel::Info,
+            "auto",
+            if on { "авто включено" } else { "авто выключено" },
+        );
+    }
+
+    fn want_vpn_set(&mut self, on: bool) {
+        self.cfg.vpn.enabled_on_start = on;
+        self.auto_vpn_active = false;
+        self.vpn_key = None;
+        if !on {
+            self.cfg.auto.enabled = false;
+            self.cfg.vpn.split_domains.clear();
+            self.log(
+                LogLevel::Info,
+                "auto",
+                "авто выключено: VPN выключен вручную",
+            );
+        }
+        self.save_config();
+    }
+
+    fn want_dpi_set(&mut self, on: bool) {
+        self.cfg.dpi.enabled_on_start = on;
+        self.dpi_key = None;
+        self.dpi.retry_at = None;
+        if !on {
+            self.cfg.auto.enabled = false;
+            self.log(
+                LogLevel::Info,
+                "auto",
+                "авто выключено: Zapret выключен вручную",
+            );
+        }
+        self.save_config();
+    }
+
+    fn want_tg_set(&mut self, on: bool) {
+        self.cfg.tg.enabled_on_start = on;
+        self.tg_key = None;
+        self.tg.retry_at = None;
+        self.save_config();
+    }
+
+    fn apply_settings(&mut self, mut incoming: AppConfig) {
+        let old = self.cfg.clone();
+        incoming.version = crate::core::config::CONFIG_VERSION;
+        // Данными о серверах и обучении владеет движок.
+        incoming.servers = old.servers.clone();
+        incoming.subscriptions = old.subscriptions.clone();
+        incoming.vpn.split_domains = old.vpn.split_domains.clone();
+        incoming.vpn.selected_server = old.vpn.selected_server.clone();
+        incoming.dpi.best_by_network = old.dpi.best_by_network.clone();
+        incoming.auto.last_network = old.auto.last_network.clone();
+        if incoming.tg.secret.len() != 32
+            || !incoming.tg.secret.chars().all(|c| c.is_ascii_hexdigit())
+        {
+            incoming.tg.secret = old.tg.secret.clone();
+        }
+        incoming.auto.enabled = self.cfg.auto.enabled;
+
+        if incoming.ui.autostart != old.ui.autostart {
+            let enable = incoming.ui.autostart;
+            std::thread::spawn(move || {
+                let result = if enable {
+                    crate::platform::autostart::enable()
+                } else {
+                    crate::platform::autostart::disable()
+                };
+                if let Err(err) = result {
+                    tracing::warn!("автозапуск: {err}");
+                }
+            });
+        }
+
+        if incoming.vpn.socks_direct_port != old.vpn.socks_direct_port
+            || incoming.vpn.socks_proxy_port != old.vpn.socks_proxy_port
+        {
+            self.prober =
+                Prober::new(incoming.vpn.socks_direct_port, incoming.vpn.socks_proxy_port);
+        }
+        if incoming.vpn.local_port != old.vpn.local_port {
+            self.vpn_key = None;
+        }
+        if incoming.dpi.strategy != old.dpi.strategy
+            || incoming.dpi.custom_args != old.dpi.custom_args
+        {
+            self.dpi_key = None;
+        }
+        if incoming.tg.host != old.tg.host
+            || incoming.tg.port != old.tg.port
+            || incoming.tg.secret != old.tg.secret
+            || incoming.tg.worker_domain != old.tg.worker_domain
+        {
+            self.tg_key = None;
+        }
+
+        self.cfg = incoming;
+        self.save_config();
+        self.log(LogLevel::Info, "settings", "настройки сохранены");
+    }
+
+    fn save_config(&mut self) {
+        if let Err(err) = self.cfg.save(&self.paths) {
+            self.log(
+                LogLevel::Error,
+                "settings",
+                format!("не удалось сохранить конфиг: {err}"),
+            );
+        }
+    }
+
+    fn maybe_install_autostart(&self) {
+        if !self.cfg.ui.autostart {
+            return;
+        }
+        let admin = self.admin;
+        std::thread::spawn(move || crate::platform::autostart::ensure(admin));
+    }
+
+    // ─────────────────────────────────────── подписки и серверы
+
+    fn rebuild_servers(&mut self) {
+        let mut parsed = Vec::new();
+        for s in &self.cfg.servers {
+            match subscription::parse_link(&s.raw_link) {
+                Ok(p) => {
+                    if p.is_placeholder() {
+                        tracing::info!("сервер «{}» пропущен: заглушка подписки", s.name);
+                        continue;
+                    }
+                    parsed.push(ParsedEntry {
+                        id: s.id.clone(),
+                        parsed: p,
+                    });
+                }
+                Err(err) => {
+                    tracing::warn!("сервер {} не разобран: {err}", s.name);
+                }
+            }
+        }
+        self.servers = parsed;
+        let selected_exists = self
+            .cfg
+            .vpn
+            .selected_server
+            .as_ref()
+            .map(|id| self.servers.iter().any(|e| &e.id == id))
+            .unwrap_or(false);
+        if !selected_exists {
+            self.cfg.vpn.selected_server = self.servers.first().map(|e| e.id.clone());
+            self.vpn_key = None;
+        }
+        if self.cfg.vpn.auto_select_best {
+            if let Some(best) = self.best_ping_server() {
+                if self.cfg.vpn.selected_server.as_deref() != Some(best.as_str()) {
+                    self.cfg.vpn.selected_server = Some(best);
+                    self.vpn_key = None;
+                }
+            }
+        }
+    }
+
+    fn best_ping_server(&self) -> Option<String> {
+        self.servers
+            .iter()
+            .filter(|e| !e.parsed.is_placeholder())
+            .filter_map(|e| self.pings.get(&e.id).copied().flatten().map(|p| (e.id.clone(), p)))
+            .min_by_key(|(_, p)| *p)
+            .map(|(id, _)| id)
+    }
+
+    fn effective_server(&self) -> Option<&ParsedEntry> {
+        if let Some(id) = &self.cfg.vpn.selected_server {
+            if let Some(entry) = self.servers.iter().find(|e| &e.id == id) {
+                if !entry.parsed.is_placeholder() {
+                    return Some(entry);
+                }
+            }
+        }
+        if self.cfg.vpn.auto_select_best {
+            if let Some(best) = self.best_ping_server() {
+                return self.servers.iter().find(|e| e.id == best);
+            }
+        }
+        self.servers
+            .iter()
+            .find(|e| !e.parsed.is_placeholder())
+    }
+
+    async fn add_subscription(&mut self, url: String) {
+        let url = url.trim().to_string();
+        if !(url.starts_with("http://") || url.starts_with("https://")) {
+            self.log(LogLevel::Error, "subs", "ссылка подписки должна начинаться с http(s)://");
+            return;
+        }
+        if self.cfg.subscriptions.iter().any(|s| s.url == url) {
+            self.log(LogLevel::Warn, "subs", "такая подписка уже добавлена");
+            return;
+        }
+        let name = url::Url::parse(&url)
+            .ok()
+            .and_then(|u| u.host_str().map(|h| h.to_string()))
+            .unwrap_or_else(|| "подписка".into());
+        let id = uuid::Uuid::new_v4().to_string();
+        self.cfg.subscriptions.push(crate::core::config::Subscription {
+            id: id.clone(),
+            name,
+            url,
+            enabled: true,
+            ..Default::default()
+        });
+        self.save_config();
+        self.log(LogLevel::Info, "subs", "подписка добавлена, загружаю серверы");
+        self.refresh_subs(Some(id)).await;
+    }
+
+    fn remove_subscription(&mut self, id: &str) {
+        self.cfg.subscriptions.retain(|s| s.id != id);
+        self.cfg
+            .servers
+            .retain(|s| s.subscription_id.as_deref() != Some(id));
+        if let Some(selected) = &self.cfg.vpn.selected_server {
+            if !self.cfg.servers.iter().any(|s| &s.id == selected) {
+                self.cfg.vpn.selected_server = None;
+            }
+        }
+        self.save_config();
+        self.rebuild_servers();
+        self.log(LogLevel::Info, "subs", "подписка удалена");
+    }
+
+    fn add_link(&mut self, link: &str) {
+        let link = link.trim();
+        match subscription::parse_link(link) {
+            Ok(parsed) => {
+                if self.cfg.servers.iter().any(|s| s.raw_link == link) {
+                    self.log(LogLevel::Warn, "vpn", "этот сервер уже есть в списке");
+                    return;
+                }
+                let id = crate::util::sha256_hex(link.as_bytes())[..16].to_string();
+                self.cfg.servers.push(crate::core::config::ServerEntry {
+                    id: id.clone(),
+                    name: parsed.name.clone(),
+                    protocol: parsed.protocol.as_str().to_string(),
+                    host: parsed.host.clone(),
+                    port: parsed.port,
+                    raw_link: link.to_string(),
+                    subscription_id: None,
+                    added_at: crate::util::now_rfc3339(),
+                });
+                if self.cfg.vpn.selected_server.is_none() {
+                    self.cfg.vpn.selected_server = Some(id);
+                }
+                self.save_config();
+                self.rebuild_servers();
+                self.log(
+                    LogLevel::Info,
+                    "vpn",
+                    format!("сервер добавлен: {}", parsed.name),
+                );
+            }
+            Err(err) => self.log(LogLevel::Error, "vpn", format!("не удалось разобрать ссылку: {err}")),
+        }
+    }
+
+    fn remove_server(&mut self, id: &str) {
+        self.cfg.servers.retain(|s| s.id != id);
+        if self.cfg.vpn.selected_server.as_deref() == Some(id) {
+            self.cfg.vpn.selected_server = None;
+        }
+        self.pings.remove(id);
+        self.save_config();
+        self.rebuild_servers();
+        self.log(LogLevel::Info, "vpn", "сервер удалён");
+    }
+
+    async fn refresh_subs(&mut self, only: Option<String>) {
+        let subs: Vec<crate::core::config::Subscription> = self
+            .cfg
+            .subscriptions
+            .iter()
+            .filter(|s| s.enabled && only.as_ref().map(|id| &s.id == id).unwrap_or(true))
+            .cloned()
+            .collect();
+        if subs.is_empty() {
+            self.log(LogLevel::Warn, "subs", "нет включённых подписок");
+            return;
+        }
+        let client = match reqwest::Client::builder()
+            .user_agent("Blokirovka/0.1 (v2rayNG compatible)")
+            .timeout(Duration::from_secs(25))
+            .build()
+        {
+            Ok(c) => c,
+            Err(err) => {
+                self.log(LogLevel::Error, "subs", format!("HTTP-клиент: {err}"));
+                return;
+            }
+        };
+
+        for sub in subs {
+            self.log(
+                LogLevel::Info,
+                "subs",
+                format!("загружаю подписку «{}»", sub.name),
+            );
+            match fetch_subscription(&client, &sub).await {
+                Ok(fetched) => {
+                    let count = fetched.servers.len();
+                    if let Some(entry) = self.cfg.subscriptions.iter_mut().find(|s| s.id == sub.id) {
+                        entry.updated_at = Some(crate::util::now_rfc3339());
+                        entry.upload = fetched.info.upload;
+                        entry.download = fetched.info.download;
+                        entry.total = fetched.info.total;
+                        entry.expire_unix = fetched.info.expire_unix;
+                        entry.last_error = None;
+                        if entry.name.is_empty() {
+                            entry.name = sub.name.clone();
+                        }
+                    }
+                    self.cfg
+                        .servers
+                        .retain(|s| s.subscription_id.as_deref() != Some(sub.id.as_str()));
+                    self.cfg.servers.extend(fetched.servers);
+                    self.log(
+                        LogLevel::Info,
+                        "subs",
+                        format!("«{}»: серверов {count}", sub.name),
+                    );
+                }
+                Err(err) => {
+                    if let Some(entry) = self.cfg.subscriptions.iter_mut().find(|s| s.id == sub.id) {
+                        entry.last_error = Some(err.clone());
+                    }
+                    self.log(
+                        LogLevel::Error,
+                        "subs",
+                        format!("«{}»: {err}", sub.name),
+                    );
+                }
+            }
+        }
+        self.save_config();
+        self.rebuild_servers();
+        self.pings.clear();
+        self.last_ping = None;
+    }
+
+    // ─────────────────────────────────────── игры и пробы
+
+    fn poll_game(&mut self) {
+        if self
+            .last_game_poll
+            .map(|t| t.elapsed() < Duration::from_secs(2))
+            .unwrap_or(false)
+        {
+            return;
+        }
+        self.last_game_poll = Some(Instant::now());
+        let info = winapi::foreground_info();
+        let status = gamemode::evaluate(info.as_ref(), &self.cfg.auto.game_mode);
+        if status.active != self.game.active {
+            self.log(
+                LogLevel::Info,
+                "auto",
+                if status.active {
+                    format!("{} — пробы приостановлены", status.describe())
+                } else {
+                    "игровой режим завершён".into()
+                },
+            );
+        }
+        self.game = status;
+    }
+
+    async fn maybe_ping(&mut self) {
+        if self.servers.is_empty() || self.game.active {
+            return;
+        }
+        let due = self
+            .last_ping
+            .map(|t| t.elapsed() >= Duration::from_secs(90))
+            .unwrap_or(true);
+        if !due {
+            return;
+        }
+        self.last_ping = Some(Instant::now());
+        let list: Vec<(String, String, u16)> = self
+            .servers
+            .iter()
+            .take(30)
+            .map(|e| (e.id.clone(), e.parsed.host.clone(), e.parsed.port))
+            .collect();
+        let results = join_all(list.into_iter().map(|(id, host, port)| async move {
+            (id, crate::core::probe::tcp_ping(&host, port, 2).await)
+        }))
+        .await;
+        for (id, ping) in results {
+            self.pings.insert(id, ping);
+        }
+        if self.cfg.vpn.auto_select_best {
+            self.rebuild_servers();
+        }
+    }
+
+    fn maybe_probe(&mut self) {
+        if self.probing || self.bench.lock().view.running || self.game.active {
+            return;
+        }
+        let want_status = self.cfg.auto.enabled
+            || self.cfg.vpn.enabled_on_start
+            || self.cfg.dpi.enabled_on_start
+            || self.cfg.tg.enabled_on_start;
+        if !want_status {
+            return;
+        }
+        let interval = self.cfg.auto.interval_secs.clamp(5, 600);
+        let due = self
+            .last_probe
+            .map(|t| t.elapsed() >= Duration::from_secs(interval))
+            .unwrap_or(true);
+        if due {
+            self.spawn_probe(targets::critical(), true);
+        }
+    }
+
+    fn probe_now(&mut self) {
+        if self.probing {
+            return;
+        }
+        self.log(LogLevel::Info, "probe", "проверка всех сервисов");
+        self.spawn_probe(targets::services(), true);
+        // Пинг серверов обновится на следующем тике.
+        self.last_ping = None;
+    }
+
+    /// Пробы идут в отдельной задаче: движок не блокируется на таймаутах.
+    fn spawn_probe(&mut self, services: Vec<targets::Service>, record: bool) {
+        if self.probing {
+            return;
+        }
+        self.probing = true;
+        let prober = self.prober.clone();
+        let tx = self.probe_tx.clone();
+        let vpn_running = self.vpn.info.state.is_running();
+        tokio::spawn(async move {
+            let system = prober.probe_many(&services, ProbePath::System).await;
+            let vpn = if vpn_running {
+                let critical = targets::critical();
+                let proxy = prober.probe_many(&critical, ProbePath::Proxy).await;
+                let direct = prober.probe_many(&critical, ProbePath::Direct).await;
+                Some(VpnPaths { proxy, direct })
+            } else {
+                None
+            };
+            let _ = tx.send(ProbeBatch {
+                system,
+                record,
+                vpn,
+            });
+        });
+    }
+
+    fn drain_probes(&mut self) {
+        let mut latest = None;
+        while let Ok(batch) = self.probe_rx.try_recv() {
+            latest = Some(batch);
+        }
+        let Some(batch) = latest else {
+            return;
+        };
+        self.probing = false;
+        if batch.system.is_empty() {
+            return;
+        }
+        self.online = batch.system.iter().any(|r| r.ok);
+        if batch.record {
+            self.health.record(&batch.system);
+        }
+        self.last_system = batch.system;
+        if let Some(vpn) = batch.vpn {
+            self.proxy_ok = Some(vpn.proxy.iter().any(|r| r.ok));
+            self.last_proxy = vpn.proxy;
+            let all_ok = !vpn.direct.is_empty() && vpn.direct.iter().all(|r| r.ok);
+            self.last_direct = vpn.direct;
+            if all_ok {
+                self.direct_ok_streak = self.direct_ok_streak.saturating_add(1);
+            } else {
+                self.direct_ok_streak = 0;
+            }
+        } else {
+            self.proxy_ok = None;
+            self.last_proxy.clear();
+            self.last_direct.clear();
+            self.direct_ok_streak = 0;
+        }
+        self.last_probe = Some(Instant::now());
+    }
+
+    // ─────────────────────────────────────── Auto
+
+    async fn auto_decide(&mut self) {
+        if !self.cfg.auto.enabled || self.game.active || self.bench.lock().view.running {
+            return;
+        }
+        if self.last_system.is_empty() || self.last_probe.is_none() {
+            return;
+        }
+        if self
+            .cooldown_until
+            .map(|t| t > Instant::now())
+            .unwrap_or(false)
+        {
+            return;
+        }
+
+        let failing: Vec<targets::Service> = targets::critical()
+            .into_iter()
+            .filter(|s| self.health.level(s.id) == HealthLevel::Down)
+            .collect();
+
+        if failing.is_empty() {
+            // Прямой путь снова работает — можно убрать авто-VPN.
+            if self.auto_vpn_active
+                && self.vpn.info.state.is_running()
+                && self.direct_ok_streak >= 3
+                && self.cfg.vpn.mode != VpnMode::Full
+                && !self.cfg.vpn.full_tunnel
+            {
+                self.log(
+                    LogLevel::Info,
+                    "auto",
+                    "прямой путь снова работает — выключаю VPN",
+                );
+                self.auto_action = Some(("Auto: VPN больше не нужен".into(), Instant::now()));
+                self.auto_vpn_active = false;
+                self.vpn_key = None;
+                self.cfg.vpn.enabled_on_start = false;
+                self.cfg.auto.enabled = true;
+                self.save_config();
+                self.direct_ok_streak = 0;
+                self.cooldown_until = Some(Instant::now() + Duration::from_secs(10));
+            }
+            return;
+        }
+
+        let failing_domains: Vec<String> = failing
+            .iter()
+            .flat_map(|s| s.domains.iter().map(|d| d.to_string()))
+            .collect();
+        let names = failing
+            .iter()
+            .map(|s| s.title)
+            .collect::<Vec<_>>()
+            .join(", ");
+
+        // 1. Пробуем Zapret. Без прав администратора winws не запустится.
+        if !self.cfg.dpi.enabled_on_start && self.admin {
+            if zapret::resolve(
+                self.cfg.components.zapret_path.as_deref(),
+                &self.paths.zapret_dir(),
+            )
+            .is_some()
+            {
+                self.log(
+                    LogLevel::Info,
+                    "auto",
+                    format!("{names}: включаю Zapret"),
+                );
+                self.auto_action = Some((format!("Auto: включаю Zapret · {names}"), Instant::now()));
+                self.cfg.dpi.enabled_on_start = true;
+                self.save_config();
+                self.cooldown_until = Some(Instant::now() + Duration::from_secs(14));
+                self.last_probe = None;
+                return;
+            }
+        }
+
+        // 2. Если Zapret уже включён — подбираем стратегию.
+        if self.cfg.dpi.enabled_on_start
+            && self.dpi.info.state == SubState::Running
+            && self.cfg.dpi.auto_strategy
+            && self.learned.network(&self.network).and_then(|n| n.benchmarked_at.clone()).is_none()
+            && !self.want_vpn()
+        {
+            self.log(
+                LogLevel::Info,
+                "auto",
+                "стратегия Zapret не помогает — подбираю лучшую",
+            );
+            self.auto_action = Some(("Auto: подбираю стратегию Zapret".into(), Instant::now()));
+            self.start_benchmark(false).await;
+            return;
+        }
+
+        // 3. Эскалация в VPN.
+        if self.cfg.auto.escalate_to_vpn && !self.cfg.vpn.enabled_on_start {
+            if self.servers.is_empty() {
+                if !self.warned_no_server {
+                    self.warned_no_server = true;
+                    let why = if self.admin {
+                        "Zapret не помог"
+                    } else {
+                        "нет прав администратора для Zapret"
+                    };
+                    self.log(
+                        LogLevel::Error,
+                        "auto",
+                        format!("{names}: {why}, а VPN-серверов нет — добавьте подписку"),
+                    );
+                    self.auto_action = Some(("Auto: нужен VPN-сервер".into(), Instant::now()));
+                }
+                return;
+            }
+            self.log(
+                LogLevel::Info,
+                "auto",
+                format!("{names}: направляю через VPN"),
+            );
+            self.auto_action = Some((format!("Auto: VPN для {names}"), Instant::now()));
+            self.learned.add_vpn_domains(&self.network, &failing_domains);
+            self.learned_dirty = true;
+            for d in failing_domains {
+                if !self.cfg.vpn.split_domains.contains(&d) {
+                    self.cfg.vpn.split_domains.push(d);
+                }
+            }
+            self.cfg.vpn.enabled_on_start = true;
+            self.auto_vpn_active = true;
+            self.vpn_key = None;
+            self.save_config();
+            self.cooldown_until = Some(Instant::now() + Duration::from_secs(14));
+            self.last_probe = None;
+        }
+    }
+
+    fn want_vpn(&self) -> bool {
+        self.cfg.vpn.enabled_on_start
+    }
+
+    // ─────────────────────────────────────── DPI
+
+    async fn ensure_dpi(&mut self) {
+        if self.bench.lock().view.running {
+            return;
+        }
+        if !self.cfg.dpi.enabled_on_start {
+            self.dpi_fail_streak = 0;
+            if self.dpi.child.is_some() || self.dpi.info.state != SubState::Off {
+                self.stop_dpi().await;
+            }
+            return;
+        }
+        if self.dpi.info.state == SubState::Running {
+            return;
+        }
+        if self
+            .dpi
+            .retry_at
+            .map(|t| t > Instant::now())
+            .unwrap_or(false)
+        {
+            return;
+        }
+        if !self.admin {
+            self.dpi.set(SubState::Error, "нужны права администратора");
+            self.dpi.retry_at = Some(Instant::now() + Duration::from_secs(20));
+            return;
+        }
+
+        let Some(install) = zapret::resolve(
+            self.cfg.components.zapret_path.as_deref(),
+            &self.paths.zapret_dir(),
+        ) else {
+            self.dpi.set(SubState::NotInstalled, "winws.exe не найден");
+            self.dpi.retry_at = Some(Instant::now() + Duration::from_secs(6));
+            return;
+        };
+        if install.strategies.is_empty() && self.cfg.dpi.custom_args.is_none() {
+            self.dpi.set(SubState::Error, "в сборке нет стратегий (.bat)");
+            self.dpi.retry_at = Some(Instant::now() + Duration::from_secs(20));
+            return;
+        }
+        let Some(strategy) = self.choose_strategy(&install) else {
+            self.dpi.set(SubState::Error, "нет доступной стратегии");
+            self.dpi.retry_at = Some(Instant::now() + Duration::from_secs(20));
+            return;
+        };
+
+        let hostlist = match self.write_dpi_hostlist() {
+            Ok(p) => p,
+            Err(err) => {
+                self.dpi.set(SubState::Error, format!("hostlist: {err}"));
+                self.dpi.retry_at = Some(Instant::now() + Duration::from_secs(10));
+                return;
+            }
+        };
+        let key = format!(
+            "{}|{}|{}",
+            strategy.id,
+            std::fs::read(&hostlist)
+                .map(|b| crate::util::sha256_hex(&b))
+                .unwrap_or_default(),
+            strategy.args.join(" ")
+        );
+        if self.dpi_key.as_deref() == Some(key.as_str()) && self.dpi.info.state == SubState::Running {
+            return;
+        }
+
+        if self.dpi.child.is_some() {
+            self.stop_dpi().await;
+        }
+        self.dpi.set(SubState::Starting, format!("стратегия {}", strategy.name));
+        let args = zapret::build_effective_args(&strategy, &hostlist);
+        let spec = process::SpawnSpec::new("winws", install.winws.clone(), install.root.clone())
+            .args(args);
+        match process::spawn(spec, self.job.as_ref(), &self.line_tx) {
+            Ok(child) => {
+                self.dpi.child = Some(child);
+                tokio::time::sleep(Duration::from_millis(1200)).await;
+                self.dpi.check_alive();
+                if self.dpi.child.is_some() {
+                    self.dpi_key = Some(key);
+                    self.dpi_strategy = Some(strategy.name.clone());
+                    self.dpi_fail_streak = 0;
+                    self.dpi.set(SubState::Running, format!("стратегия {}", strategy.name));
+                    self.log(
+                        LogLevel::Info,
+                        "zapret",
+                        format!("запущен winws · {}", strategy.name),
+                    );
+                } else {
+                    let err = self.last_child_error("winws");
+                    self.dpi.set(SubState::Error, err.clone());
+                    let delay = self.dpi_backoff();
+                    self.log(
+                        LogLevel::Warn,
+                        "zapret",
+                        format!(
+                            "winws не удержался (попытка {}): {err} · следующая через {} с",
+                            self.dpi_fail_streak,
+                            delay.as_secs()
+                        ),
+                    );
+                    self.dpi.retry_at = Some(Instant::now() + delay);
+                }
+            }
+            Err(err) => {
+                self.dpi.set(SubState::Error, err.to_string());
+                let delay = self.dpi_backoff();
+                self.log(
+                    LogLevel::Warn,
+                    "zapret",
+                    format!("winws не запустился: {err} · следующая попытка через {} с", delay.as_secs()),
+                );
+                self.dpi.retry_at = Some(Instant::now() + delay);
+            }
+        }
+    }
+
+    /// Задержка перед следующей попыткой: 15 с → 60 с → 5 мин.
+    fn dpi_backoff(&mut self) -> Duration {
+        self.dpi_fail_streak = self.dpi_fail_streak.saturating_add(1);
+        match self.dpi_fail_streak {
+            0..=2 => Duration::from_secs(15),
+            3..=5 => Duration::from_secs(60),
+            _ => Duration::from_secs(300),
+        }
+    }
+
+    fn choose_strategy(&self, install: &zapret::Install) -> Option<zapret::Strategy> {
+        if let Some(custom) = zapret::custom_strategy(&self.cfg) {
+            return Some(custom);
+        }
+        if let Some(id) = self.cfg.dpi.strategy.as_deref() {
+            if let Some(s) = install.find_strategy(id) {
+                return Some(s.clone());
+            }
+        }
+        if let Some(id) = self
+            .learned
+            .network(&self.network)
+            .and_then(|n| n.best_strategy.clone())
+        {
+            if let Some(s) = install.find_strategy(&id) {
+                return Some(s.clone());
+            }
+        }
+        install
+            .strategies
+            .iter()
+            .find(|s| s.name.eq_ignore_ascii_case("general"))
+            .or_else(|| {
+                install
+                    .strategies
+                    .iter()
+                    .find(|s| s.name.to_ascii_lowercase().starts_with("general"))
+            })
+            .or_else(|| install.strategies.first())
+            .cloned()
+    }
+
+    /// Домены проблемных сервисов: маршрут по умолчанию для раздельного режима.
+    fn default_split_domains() -> Vec<String> {
+        targets::services()
+            .iter()
+            .flat_map(|s| s.domains.iter().map(|d| d.to_string()))
+            .filter(|d| d.parse::<std::net::IpAddr>().is_err())
+            .collect()
+    }
+
+    fn write_dpi_hostlist(&self) -> anyhow::Result<PathBuf> {
+        let dir = self.paths.runtime.join("zapret");
+        std::fs::create_dir_all(&dir)?;
+        let mut domains: Vec<String> = targets::services()
+            .iter()
+            .flat_map(|s| s.domains.iter().map(|d| d.to_string()))
+            .filter(|d| d.parse::<std::net::IpAddr>().is_err())
+            .collect();
+        domains.extend(self.cfg.dpi.hostlist_extra.iter().cloned());
+        if let Some(net) = self.learned.network(&self.network) {
+            domains.extend(net.vpn_domains.iter().cloned());
+        }
+        let path = dir.join("hosts.txt");
+        zapret::write_hostlist(&path, &domains)?;
+        Ok(path)
+    }
+
+    async fn stop_dpi(&mut self) {
+        self.dpi.set(SubState::Stopping, "остановка");
+        if let Some(mut child) = self.dpi.child.take() {
+            child.stop().await;
+        }
+        self.dpi_key = None;
+        self.dpi_strategy = None;
+        self.dpi.set(SubState::Off, "выключено");
+    }
+
+    // ─────────────────────────────────────── VPN
+
+    async fn ensure_vpn(&mut self) {
+        if !self.cfg.vpn.enabled_on_start {
+            if self.vpn.child.is_some() || self.vpn.info.state != SubState::Off {
+                self.stop_vpn().await;
+            }
+            return;
+        }
+        if self.vpn.info.state == SubState::Running {
+            return;
+        }
+        if self
+            .vpn
+            .retry_at
+            .map(|t| t > Instant::now())
+            .unwrap_or(false)
+        {
+            return;
+        }
+        let Some(entry) = self.effective_server() else {
+            let detail = if self.cfg.servers.is_empty() {
+                "нет серверов — добавьте подписку или ссылку"
+            } else {
+                "в подписке только заглушки — обновите её"
+            };
+            self.vpn.set(SubState::Error, detail);
+            self.vpn.retry_at = Some(Instant::now() + Duration::from_secs(30));
+            return;
+        };
+        let server_id = entry.id.clone();
+        let outbound = entry.parsed.outbound.clone();
+        let server_name = entry.parsed.name.clone();
+
+        let Some(install) = singbox::resolve(
+            self.cfg.components.singbox_path.as_deref(),
+            &self.paths.singbox_dir(),
+        ) else {
+            // VPN включён, а ядра нет — ставим автоматически.
+            self.vpn.set(SubState::NotInstalled, "sing-box скачивается…");
+            self.ensure_component(download::Component::SingBox);
+            self.vpn.retry_at = Some(Instant::now() + Duration::from_secs(30));
+            return;
+        };
+
+        let mut params = singbox::ConfigParams::from_config(&self.cfg, Some(outbound));
+        // Раздельный режим без явного списка доменов: ведём через VPN все
+        // проблемные сервисы, иначе «включённый VPN» не влияет ни на что.
+        if !params.full_tunnel && params.split_domains.is_empty() {
+            params.split_domains = Self::default_split_domains();
+        }
+        if !self.admin {
+            params.tunnel = false;
+            params.full_tunnel = false;
+            params.route_local_proxy = true;
+        } else if params.tunnel && install.wintun.is_none() {
+            self.log(
+                LogLevel::Warn,
+                "vpn",
+                "wintun.dll не найден — TUN недоступен, работаю как локальный прокси",
+            );
+            params.tunnel = false;
+            params.route_local_proxy = true;
+        }
+        let mut split = params.split_domains.clone();
+        split.sort();
+        let key = format!(
+            "{}|{}|{}|{}|{}|{}|{}",
+            server_id,
+            split.join(","),
+            params.local_port,
+            params.direct_port,
+            params.proxy_port,
+            params.tunnel,
+            params.full_tunnel
+        );
+
+        if self.vpn_key.as_deref() == Some(key.as_str()) {
+            return;
+        }
+        let config = singbox::build_config(&params);
+        let dir = self.paths.runtime.join("singbox");
+        if let Err(err) = std::fs::create_dir_all(&dir) {
+            self.vpn.set(SubState::Error, format!("каталог: {err}"));
+            self.vpn.retry_at = Some(Instant::now() + Duration::from_secs(10));
+            return;
+        }
+        let config_path = dir.join("config.json");
+        if let Err(err) = singbox::write_config(&config_path, &config) {
+            self.vpn.set(SubState::Error, format!("config: {err}"));
+            self.vpn.retry_at = Some(Instant::now() + Duration::from_secs(10));
+            return;
+        }
+
+        self.vpn.set(SubState::Starting, "проверка конфигурации");
+        if let Err(err) = singbox::validate(&install.exe, &config_path).await {
+            self.vpn.set(SubState::Error, err);
+            self.vpn.retry_at = Some(Instant::now() + Duration::from_secs(20));
+            return;
+        }
+        if self.vpn.child.is_some() {
+            self.stop_vpn().await;
+        }
+
+        let spec = process::SpawnSpec::new("sing-box", install.exe.clone(), install.root.clone())
+            .args([
+                "run".to_string(),
+                "-c".to_string(),
+                config_path.to_string_lossy().into_owned(),
+            ]);
+        match process::spawn(spec, self.job.as_ref(), &self.line_tx) {
+            Ok(child) => {
+                self.vpn.child = Some(child);
+                tokio::time::sleep(Duration::from_millis(1100)).await;
+                self.vpn.check_alive();
+                if self.vpn.child.is_some() {
+                    self.vpn_key = Some(key);
+                    let mode = if params.tunnel {
+                        if params.full_tunnel {
+                            "полный туннель"
+                        } else {
+                            "раздельный туннель"
+                        }
+                    } else {
+                        "локальный прокси (без прав администратора)"
+                    };
+                    self.vpn.set(SubState::Running, format!("{mode} · {server_name}"));
+                    self.log(
+                        LogLevel::Info,
+                        "vpn",
+                        format!("sing-box запущен · {server_name} · {mode}"),
+                    );
+                    self.direct_ok_streak = 0;
+                } else {
+                    let err = self.last_child_error("sing-box");
+                    self.vpn.set(SubState::Error, err);
+                    self.vpn.retry_at = Some(Instant::now() + Duration::from_secs(15));
+                }
+            }
+            Err(err) => {
+                self.vpn.set(SubState::Error, err.to_string());
+                self.vpn.retry_at = Some(Instant::now() + Duration::from_secs(10));
+            }
+        }
+    }
+
+    async fn stop_vpn(&mut self) {
+        self.vpn.set(SubState::Stopping, "остановка");
+        if let Some(mut child) = self.vpn.child.take() {
+            child.stop().await;
+        }
+        self.vpn_key = None;
+        self.vpn.set(SubState::Off, "выключено");
+        self.proxy_ok = None;
+        self.last_proxy.clear();
+        self.last_direct.clear();
+        self.direct_ok_streak = 0;
+    }
+
+    // ─────────────────────────────────────── Telegram
+
+    async fn ensure_tg(&mut self) {
+        if !self.cfg.tg.enabled_on_start {
+            if self.tg.child.is_some() || self.tg.info.state != SubState::Off {
+                self.stop_tg().await;
+            }
+            return;
+        }
+        if self.tg.info.state == SubState::Running {
+            return;
+        }
+        if self
+            .tg
+            .retry_at
+            .map(|t| t > Instant::now())
+            .unwrap_or(false)
+        {
+            return;
+        }
+        let Some(install) = tgws::resolve(
+            self.cfg.components.tgws_path.as_deref(),
+            &self.paths.tgws_dir(),
+        ) else {
+            // TgWsProxy включён, но компонента нет — ставим сами, один раз.
+            if self.cfg.tg.enabled_on_start {
+                self.tg.set(SubState::NotInstalled, "TgWsProxy скачивается…");
+                self.ensure_component(download::Component::TgWs);
+                self.tg.retry_at = Some(Instant::now() + Duration::from_secs(30));
+            } else {
+                self.tg.set(SubState::NotInstalled, "TgWsProxy не найден");
+                self.tg.retry_at = Some(Instant::now() + Duration::from_secs(6));
+            }
+            return;
+        };
+        let key = format!(
+            "{}|{}|{}|{:?}|{}|{}",
+            self.cfg.tg.host,
+            self.cfg.tg.port,
+            self.cfg.tg.secret,
+            self.cfg.tg.worker_domain,
+            self.cfg.tg.use_cfproxy,
+            self.cfg.tg.use_h2
+        );
+        if self.tg_key.as_deref() == Some(key.as_str()) {
+            return;
+        }
+        if let Err(err) = tgws::write_config(&self.cfg.tg, &install.exe) {
+            self.tg.set(SubState::Error, format!("config: {err}"));
+            self.tg.retry_at = Some(Instant::now() + Duration::from_secs(15));
+            return;
+        }
+        if self.tg.child.is_some() {
+            self.stop_tg().await;
+        }
+        self.tg.set(SubState::Starting, "запуск TgWsProxy");
+        let spec = process::SpawnSpec::new("tgws", install.exe.clone(), install.root.clone());
+        match process::spawn(spec, self.job.as_ref(), &self.line_tx) {
+            Ok(child) => {
+                let pid = child.pid;
+                self.tg.child = Some(child);
+                tokio::time::sleep(Duration::from_millis(900)).await;
+                winapi::hide_process_windows(pid);
+                tokio::time::sleep(Duration::from_millis(1600)).await;
+                self.tg.check_alive();
+                if self.tg.child.is_some() {
+                    let alive = tgws::port_alive(&self.cfg.tg.host, self.cfg.tg.port).await;
+                    if alive {
+                        self.tg_key = Some(key);
+                        self.tg.set(
+                            SubState::Running,
+                            format!("{}:{}", self.cfg.tg.host, self.cfg.tg.port),
+                        );
+                        self.log(
+                            LogLevel::Info,
+                            "tgws",
+                            format!("прокси Telegram слушает {}", self.cfg.tg.port),
+                        );
+                    } else {
+                        self.tg.set(
+                            SubState::Error,
+                            "не слушает порт — проверьте настройки TgWsProxy",
+                        );
+                        self.tg.retry_at = Some(Instant::now() + Duration::from_secs(25));
+                    }
+                } else {
+                    let err = self.last_child_error("tgws");
+                    self.tg.set(SubState::Error, err);
+                    self.tg.retry_at = Some(Instant::now() + Duration::from_secs(15));
+                }
+            }
+            Err(err) => {
+                self.tg.set(SubState::Error, err.to_string());
+                self.tg.retry_at = Some(Instant::now() + Duration::from_secs(10));
+            }
+        }
+    }
+
+    async fn stop_tg(&mut self) {
+        self.tg.set(SubState::Stopping, "остановка");
+        if let Some(mut child) = self.tg.child.take() {
+            child.stop().await;
+        }
+        self.tg_key = None;
+        self.tg.set(SubState::Off, "выключено");
+    }
+
+    // ─────────────────────────────────────── установка компонентов
+
+    /// Ставит компонент сам, но не чаще раза в 10 минут — чтобы при отсутствии
+    /// интернета не долбить GitHub каждые полминуты.
+    fn ensure_component(&mut self, component: download::Component) {
+        if self
+            .install_state
+            .lock()
+            .as_ref()
+            .map(|v| v.active)
+            .unwrap_or(false)
+        {
+            return;
+        }
+        let now = Instant::now();
+        let slot = match component {
+            download::Component::TgWs => &mut self.tg_auto_install,
+            download::Component::SingBox => &mut self.singbox_auto_install,
+            download::Component::Zapret => return,
+        };
+        if slot
+            .map(|t| now.duration_since(t) < Duration::from_secs(600))
+            .unwrap_or(false)
+        {
+            return;
+        }
+        *slot = Some(now);
+        self.spawn_install(component);
+    }
+
+    fn spawn_install(&mut self, component: download::Component) {
+        if self
+            .install_state
+            .lock()
+            .as_ref()
+            .map(|v| v.active)
+            .unwrap_or(false)
+        {
+            self.log(LogLevel::Warn, "install", "установка уже идёт");
+            return;
+        }
+        let title = component.title().to_string();
+        *self.install_state.lock() = Some(InstallView {
+            component: title.clone(),
+            active: true,
+            percent: 0.0,
+            message: "поиск релиза".into(),
+            error: None,
+        });
+        self.log(
+            LogLevel::Info,
+            "install",
+            format!("устанавливаю {title} с GitHub"),
+        );
+
+        let state = self.install_state.clone();
+        let gen_counter = self.install_gen.clone();
+        let paths = self.paths.clone();
+        tokio::spawn(async move {
+            let (tx, mut rx) = unbounded_channel::<download::InstallProgress>();
+            let st = state.clone();
+            let title_reader = title.clone();
+            let reader = tokio::spawn(async move {
+                while let Some(p) = rx.recv().await {
+                    let mut view = st.lock();
+                    let v = view.get_or_insert_with(|| InstallView {
+                        component: title_reader.clone(),
+                        active: true,
+                        percent: 0.0,
+                        message: String::new(),
+                        error: None,
+                    });
+                    v.active = true;
+                    v.percent = if p.total > 0 {
+                        (p.downloaded as f32 / p.total as f32).clamp(0.0, 1.0)
+                    } else {
+                        v.percent
+                    };
+                    v.message = p.message.clone();
+                }
+            });
+
+            let result = download::install(component, &paths, tx.clone()).await;
+            drop(tx);
+            let _ = reader.await;
+
+            let mut view = state.lock();
+            let v = view.get_or_insert_with(|| InstallView {
+                component: title.clone(),
+                active: false,
+                percent: 0.0,
+                message: String::new(),
+                error: None,
+            });
+            v.active = false;
+            match result {
+                Ok(path) => {
+                    v.percent = 1.0;
+                    v.error = None;
+                    v.message = format!("установлено: {}", path.display());
+                    tracing::info!("компонент {} установлен", title);
+                }
+                Err(err) => {
+                    v.error = Some(err.to_string());
+                    v.message = "ошибка установки".into();
+                    tracing::warn!("установка {} не удалась: {err}", title);
+                }
+            }
+            gen_counter.fetch_add(1, Ordering::SeqCst);
+        });
+    }
+
+    fn apply_install_results(&mut self) {
+        let current = self.install_gen.load(Ordering::SeqCst);
+        if current == self.install_gen_seen {
+            return;
+        }
+        self.install_gen_seen = current;
+        self.dpi.retry_at = None;
+        self.vpn.retry_at = None;
+        self.tg.retry_at = None;
+        self.dpi_key = None;
+        self.vpn_key = None;
+        self.tg_key = None;
+        let message = self
+            .install_state
+            .lock()
+            .as_ref()
+            .map(|v| v.message.clone())
+            .unwrap_or_default();
+        self.log(LogLevel::Info, "install", message);
+    }
+
+    // ─────────────────────────────────────── бенчмарк стратегий
+
+    async fn start_benchmark(&mut self, manual: bool) {
+        if self.bench.lock().view.running {
+            self.log(LogLevel::Warn, "zapret", "подбор уже идёт");
+            return;
+        }
+        if self.cfg.vpn.enabled_on_start {
+            if manual {
+                self.log(
+                    LogLevel::Warn,
+                    "zapret",
+                    "сначала выключите VPN — подбор идёт по прямому каналу",
+                );
+            }
+            return;
+        }
+        if !self.admin {
+            self.log(
+                LogLevel::Error,
+                "zapret",
+                "для подбора стратегий нужны права администратора",
+            );
+            return;
+        }
+        let Some(install) = zapret::resolve(
+            self.cfg.components.zapret_path.as_deref(),
+            &self.paths.zapret_dir(),
+        ) else {
+            self.log(LogLevel::Error, "zapret", "winws.exe не найден");
+            return;
+        };
+        if install.strategies.is_empty() {
+            self.log(LogLevel::Error, "zapret", "в сборке нет стратегий (.bat)");
+            return;
+        }
+        let hostlist = match self.write_dpi_hostlist() {
+            Ok(p) => p,
+            Err(err) => {
+                self.log(LogLevel::Error, "zapret", format!("hostlist: {err}"));
+                return;
+            }
+        };
+
+        self.stop_dpi().await;
+        self.cooldown_until = Some(Instant::now() + Duration::from_secs(120));
+
+        let mut strategies = install.strategies.clone();
+        // Сначала «general» — самые вероятные кандидаты.
+        strategies.sort_by_key(|s| {
+            let n = s.name.to_ascii_lowercase();
+            if n == "general" {
+                0
+            } else if n.starts_with("general") {
+                1
+            } else if n.contains("discord") || n.contains("youtube") {
+                2
+            } else {
+                3
+            }
+        });
+        strategies.truncate(24);
+        let total = strategies.len();
+
+        {
+            let mut shared = self.bench.lock();
+            shared.view = BenchView {
+                running: true,
+                current: None,
+                done: 0,
+                total,
+                best: None,
+                message: format!("проверяю {total} стратегий"),
+            };
+            shared.error = None;
+        }
+
+        let shared = self.bench.clone();
+        let winws = install.winws.clone();
+        let root = install.root.clone();
+        self.log(
+            LogLevel::Info,
+            "zapret",
+            format!("подбор стратегии: {total} вариантов, это займёт пару минут"),
+        );
+        tokio::spawn(async move {
+            run_benchmark(shared, winws, root, strategies, hostlist).await;
+        });
+    }
+
+    fn apply_bench_results(&mut self) {
+        let (generation, best, error, running) = {
+            let b = self.bench.lock();
+            (b.generation, b.view.best.clone(), b.error.clone(), b.view.running)
+        };
+        if running || generation == self.bench_gen_seen {
+            return;
+        }
+        self.bench_gen_seen = generation;
+        let now = crate::util::now_rfc3339();
+        {
+            let net = self.learned.network_mut(&self.network);
+            net.benchmarked_at = Some(now);
+            if let Some(id) = &best {
+                net.best_strategy = Some(id.clone());
+            }
+        }
+        match best.clone() {
+            Some(id) => {
+                self.cfg.dpi.best_by_network.insert(self.network.clone(), id.clone());
+                self.cfg.dpi.strategy = Some(id.clone());
+                self.log(
+                    LogLevel::Info,
+                    "zapret",
+                    format!("лучшая стратегия: {id}"),
+                );
+                self.auto_action = Some((format!("Zapret: выбрана стратегия {id}"), Instant::now()));
+            }
+            None => {
+                let reason = error.unwrap_or_else(|| "ни одна стратегия не дала результата".into());
+                self.log(LogLevel::Warn, "zapret", format!("подбор не удался: {reason}"));
+            }
+        }
+        self.learned_dirty = true;
+        self.save_config();
+        self.dpi_key = None;
+        self.dpi.retry_at = None;
+        self.last_probe = None;
+        self.cooldown_until = Some(Instant::now() + Duration::from_secs(8));
+    }
+
+    // ─────────────────────────────────────── служебное
+
+    fn drain_lines(&mut self) {
+        while let Ok(line) = self.line_rx.try_recv() {
+            let level = if line.stderr {
+                LogLevel::Warn
+            } else {
+                LogLevel::Info
+            };
+            self.push_log(level, &line.source, line.text);
+        }
+    }
+
+    fn last_child_error(&self, source: &str) -> String {
+        let mut parts: Vec<String> = Vec::new();
+        for line in self.logs.iter().rev() {
+            if line.source == source && line.level != LogLevel::Info {
+                parts.push(line.text.clone());
+                if parts.len() >= 2 {
+                    break;
+                }
+            }
+        }
+        if parts.is_empty() {
+            "процесс завершился сразу после запуска — смотрите журнал".into()
+        } else {
+            parts.reverse();
+            crate::util::clamp_text(&parts.join(" · "), 240)
+        }
+    }
+
+    fn log(&mut self, level: LogLevel, source: &str, text: impl Into<String>) {
+        let text = text.into();
+        match level {
+            LogLevel::Info => tracing::info!(target: "engine", "{source}: {text}"),
+            LogLevel::Warn => tracing::warn!(target: "engine", "{source}: {text}"),
+            LogLevel::Error => tracing::error!(target: "engine", "{source}: {text}"),
+        }
+        self.push_log(level, source, text);
+    }
+
+    fn push_log(&mut self, level: LogLevel, source: &str, text: impl Into<String>) {
+        let text = crate::util::redact_log_line(&crate::util::clamp_text(&text.into(), 500));
+        if text.trim().is_empty() {
+            return;
+        }
+        self.logs.push_back(LogLine {
+            at: now_hms(),
+            source: source.to_string(),
+            text,
+            level,
+        });
+        while self.logs.len() > LOG_LIMIT {
+            self.logs.pop_front();
+        }
+    }
+
+    fn publish(&mut self) {
+        if let Some((_, at)) = &self.auto_action {
+            if at.elapsed() > Duration::from_secs(25) {
+                self.auto_action = None;
+            }
+        }
+        let active_id = self.effective_server().map(|e| e.id.clone());
+        let sub_names: HashMap<String, String> = self
+            .cfg
+            .subscriptions
+            .iter()
+            .map(|s| (s.id.clone(), s.name.clone()))
+            .collect();
+        let servers = self
+            .cfg
+            .servers
+            .iter()
+            .filter(|s| self.servers.iter().any(|e| e.id == s.id))
+            .map(|s| ServerView {
+                id: s.id.clone(),
+                name: s.name.clone(),
+                protocol: s.protocol.clone(),
+                host: s.host.clone(),
+                port: s.port,
+                ping_ms: self.pings.get(&s.id).copied().flatten(),
+                active: active_id.as_deref() == Some(s.id.as_str()),
+                subscription: s
+                    .subscription_id
+                    .as_ref()
+                    .and_then(|id| sub_names.get(id).cloned()),
+            })
+            .collect();
+        let subscriptions = self
+            .cfg
+            .subscriptions
+            .iter()
+            .map(|s| SubView {
+                id: s.id.clone(),
+                name: s.name.clone(),
+                url: s.url.clone(),
+                enabled: s.enabled,
+                upload: s.upload,
+                download: s.download,
+                total: s.total,
+                expire_unix: s.expire_unix,
+                updated_at: s.updated_at.clone(),
+                last_error: s.last_error.clone(),
+                servers: self
+                    .cfg
+                    .servers
+                    .iter()
+                    .filter(|e| e.subscription_id.as_deref() == Some(s.id.as_str()))
+                    .count(),
+            })
+            .collect();
+        let bench = self.bench.lock().view.clone();
+        let install = self.install_state.lock().clone();
+
+        let snapshot = Snapshot {
+            auto: self.cfg.auto.enabled,
+            want_vpn: self.cfg.vpn.enabled_on_start,
+            want_dpi: self.cfg.dpi.enabled_on_start,
+            want_tg: self.cfg.tg.enabled_on_start,
+            vpn: self.vpn.info.clone(),
+            dpi: self.dpi.info.clone(),
+            tg: self.tg.info.clone(),
+            health: self.health.overall(),
+            services: self.health.snapshot(),
+            servers,
+            subscriptions,
+            active_server: active_id,
+            network: network::friendly_name(&self.network),
+            strategy: self.dpi_strategy.clone().or_else(|| self.cfg.dpi.strategy.clone()),
+            split_domains: self.cfg.vpn.split_domains.clone(),
+            game_active: self.game.active,
+            game_text: self.game.describe(),
+            logs: self.logs.iter().cloned().collect(),
+            install,
+            bench,
+            auto_action: self.auto_action.as_ref().map(|(t, _)| t.clone()),
+            online: self.online,
+            admin: self.admin,
+            last_probe_secs: self.last_probe.map(|t| t.elapsed().as_secs()),
+            probing: self.probing,
+            proxy_ok: self.proxy_ok,
+        };
+        *self.snap.lock() = Arc::new(snapshot);
+        self.ctx.request_repaint();
+    }
+
+    async fn shutdown(&mut self) {
+        tracing::info!("движок завершает работу");
+        self.stop_tg().await;
+        self.stop_dpi().await;
+        self.stop_vpn().await;
+        self.learned.save(&self.paths);
+        self.save_config();
+        self.logs.clear();
+        self.shutting_down = true;
+    }
+}
+
+// ─────────────────────────────────────────────── вспомогательные функции
+
+fn now_hms() -> String {
+    chrono::Local::now().format("%H:%M:%S").to_string()
+}
+
+struct FetchedSubscription {
+    servers: Vec<crate::core::config::ServerEntry>,
+    info: subscription::SubscriptionUserInfo,
+}
+
+async fn fetch_subscription(
+    client: &reqwest::Client,
+    sub: &crate::core::config::Subscription,
+) -> Result<FetchedSubscription, String> {
+    let resp = client
+        .get(&sub.url)
+        .header("Accept", "*/*")
+        .send()
+        .await
+        .map_err(|e| format!("сеть: {e}"))?
+        .error_for_status()
+        .map_err(|e| format!("HTTP: {e}"))?;
+
+    let info = resp
+        .headers()
+        .get("subscription-userinfo")
+        .and_then(|v| v.to_str().ok())
+        .map(subscription::parse_userinfo)
+        .unwrap_or_default();
+
+    let body = resp.text().await.map_err(|e| format!("чтение: {e}"))?;
+    let outcome = subscription::parse_subscription(&body);
+    if outcome.servers.is_empty() {
+        let err = outcome
+            .errors
+            .first()
+            .cloned()
+            .unwrap_or_else(|| "серверов не найдено".into());
+        return Err(err);
+    }
+
+    let mut servers = Vec::new();
+    let mut seen = std::collections::HashSet::new();
+    for parsed in outcome.servers.into_iter().take(500) {
+        let raw = format!("{}-{}", parsed.protocol.as_str(), crate::util::sha256_hex(
+            format!("{}:{}:{}", parsed.host, parsed.port, parsed.name).as_bytes(),
+        ));
+        if !seen.insert(raw.clone()) {
+            continue;
+        }
+        servers.push(crate::core::config::ServerEntry {
+            id: crate::util::sha256_hex(raw.as_bytes())[..16].to_string(),
+            name: parsed.name,
+            protocol: parsed.protocol.as_str().to_string(),
+            host: parsed.host,
+            port: parsed.port,
+            raw_link: parsed.raw_link,
+            subscription_id: Some(sub.id.clone()),
+            added_at: crate::util::now_rfc3339(),
+        });
+    }
+    Ok(FetchedSubscription { servers, info })
+}
+
+async fn run_benchmark(
+    shared: Arc<Mutex<BenchShared>>,
+    winws: PathBuf,
+    root: PathBuf,
+    strategies: Vec<zapret::Strategy>,
+    hostlist: PathBuf,
+) {
+    let job = JobObject::new("Blokirovka.Bench").ok();
+    let prober = Prober::new(21081, 21082);
+    let services = targets::benchmark();
+    let mut best: Option<(String, i64)> = None;
+    let mut last_error: Option<String> = None;
+
+    for (i, strategy) in strategies.iter().enumerate() {
+        if !shared.lock().view.running {
+            break;
+        }
+        {
+            let mut s = shared.lock();
+            s.view.current = Some(strategy.name.clone());
+            s.view.message = format!(
+                "{} · {}/{}",
+                strategy.name,
+                i + 1,
+                strategies.len()
+            );
+        }
+
+        let args = zapret::build_effective_args(strategy, &hostlist);
+        let mut cmd = tokio::process::Command::new(&winws);
+        cmd.args(&args)
+            .current_dir(&root)
+            .stdin(std::process::Stdio::null())
+            .stdout(std::process::Stdio::null())
+            .stderr(std::process::Stdio::null())
+            .creation_flags(CREATE_NO_WINDOW);
+        match cmd.spawn() {
+            Ok(mut child) => {
+                if let (Some(job), Some(handle)) = (job.as_ref(), child.raw_handle()) {
+                    let _ = job.assign_raw(handle);
+                }
+                tokio::time::sleep(Duration::from_millis(1800)).await;
+                let results = prober.probe_many(&services, ProbePath::System).await;
+                let ok = results.iter().filter(|r| r.ok).count();
+                let latency = if ok > 0 {
+                    results
+                        .iter()
+                        .filter(|r| r.ok)
+                        .map(|r| r.latency_ms)
+                        .sum::<u64>()
+                        / ok as u64
+                } else {
+                    9999
+                };
+                let _ = child.start_kill();
+                let _ = tokio::time::timeout(Duration::from_secs(3), child.wait()).await;
+                tokio::time::sleep(Duration::from_millis(250)).await;
+
+                if ok >= 2 {
+                    let score = ok as i64 * 10_000 - latency as i64;
+                    if best.as_ref().map(|(_, b)| score > *b).unwrap_or(true) {
+                        best = Some((strategy.id.clone(), score));
+                    }
+                }
+                let mut s = shared.lock();
+                s.view.done = i + 1;
+                if let Some((id, _)) = &best {
+                    s.view.best = Some(id.clone());
+                }
+            }
+            Err(err) => {
+                last_error = Some(format!("не удалось запустить winws: {err}"));
+                break;
+            }
+        }
+    }
+
+    let mut s = shared.lock();
+    s.view.running = false;
+    s.view.current = None;
+    s.view.best = best.map(|(id, _)| id);
+    s.error = last_error;
+    s.view.message = match &s.view.best {
+        Some(id) => format!("лучшая: {id}"),
+        None => "рабочая стратегия не найдена".into(),
+    };
+    s.view.done = s.view.total;
+    s.generation = s.generation.wrapping_add(1);
+}

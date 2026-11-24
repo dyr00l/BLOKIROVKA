@@ -1,0 +1,14 @@
+/target
+/target-check
+/dist
+# Локальные артефакты прогонов
+*.log
+check-report.txt
+gui-err.txt
+gui-out.txt
+recent-log.txt
+# Скриншоты для ручной проверки интерфейса
+shot*.png
+zoom*.png
+titlebar*.png
+click-test.png

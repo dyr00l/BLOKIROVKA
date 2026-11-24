@@ -1,0 +1,349 @@
+//! Каталог сервисов и целей проверки.
+//!
+//! Домены используются Auto для генерации hostlist (Zapret) и route-правил (VPN).
+//! Цели — реальные endpoint'ы, по которым видно, работает ли сервис через текущий путь.
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Group {
+    Core,
+    Media,
+    Social,
+    Ai,
+    Telegram,
+    Games,
+}
+
+impl Group {
+    pub fn title(self) -> &'static str {
+        match self {
+            Group::Core => "Базовое",
+            Group::Media => "Медиа",
+            Group::Social => "Соцсети",
+            Group::Ai => "AI",
+            Group::Telegram => "Telegram",
+            Group::Games => "Игры",
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy)]
+pub enum Expect {
+    Status(u16),
+    AnyBelow(u16),
+}
+
+#[derive(Debug, Clone, Copy)]
+pub enum TargetKind {
+    Http {
+        url: &'static str,
+        expect: Expect,
+        /// Проверять, что тело ответа не похоже на заглушку провайдера.
+        reject_block_page: bool,
+    },
+    Tcp {
+        host: &'static str,
+        port: u16,
+    },
+}
+
+#[derive(Debug, Clone, Copy)]
+pub struct Target {
+    pub label: &'static str,
+    pub kind: TargetKind,
+}
+
+#[derive(Debug, Clone)]
+pub struct Service {
+    pub id: &'static str,
+    pub title: &'static str,
+    pub group: Group,
+    pub critical: bool,
+    pub domains: &'static [&'static str],
+    pub targets: Vec<Target>,
+}
+
+pub fn http(label: &'static str, url: &'static str, expect: Expect, reject_block_page: bool) -> Target {
+    Target {
+        label,
+        kind: TargetKind::Http {
+            url,
+            expect,
+            reject_block_page,
+        },
+    }
+}
+
+pub fn tcp(label: &'static str, host: &'static str, port: u16) -> Target {
+    Target {
+        label,
+        kind: TargetKind::Tcp { host, port },
+    }
+}
+
+pub fn services() -> Vec<Service> {
+    vec![
+        Service {
+            id: "cloudflare",
+            title: "Cloudflare",
+            group: Group::Core,
+            critical: false,
+            domains: &["cloudflare.com", "1.1.1.1"],
+            targets: vec![http(
+                "trace",
+                "https://1.1.1.1/cdn-cgi/trace",
+                Expect::Status(200),
+                false,
+            )],
+        },
+        Service {
+            id: "google",
+            title: "Google",
+            group: Group::Core,
+            critical: false,
+            domains: &["google.com", "gstatic.com", "googleapis.com", "googleusercontent.com"],
+            targets: vec![http(
+                "generate_204",
+                "https://www.google.com/generate_204",
+                Expect::Status(204),
+                true,
+            )],
+        },
+        Service {
+            id: "youtube",
+            title: "YouTube",
+            group: Group::Media,
+            critical: true,
+            domains: &[
+                "youtube.com",
+                "youtu.be",
+                "googlevideo.com",
+                "ytimg.com",
+                "ggpht.com",
+                "youtube-nocookie.com",
+                "youtubei.googleapis.com",
+            ],
+            targets: vec![
+                http(
+                    "generate_204",
+                    "https://www.youtube.com/generate_204",
+                    Expect::Status(204),
+                    true,
+                ),
+                http(
+                    "video cdn",
+                    "https://redirector.googlevideo.com/generate_204",
+                    Expect::Status(204),
+                    true,
+                ),
+            ],
+        },
+        Service {
+            id: "discord",
+            title: "Discord",
+            group: Group::Social,
+            critical: true,
+            domains: &[
+                "discord.com",
+                "discordapp.com",
+                "discord.gg",
+                "discordapp.net",
+                "discord.media",
+                "discordstatus.com",
+            ],
+            targets: vec![
+                http(
+                    "api gateway",
+                    "https://discord.com/api/v9/gateway",
+                    Expect::Status(200),
+                    true,
+                ),
+                http(
+                    "gateway ws",
+                    "https://gateway.discord.gg/?v=10&encoding=json",
+                    Expect::AnyBelow(500),
+                    true,
+                ),
+            ],
+        },
+        Service {
+            id: "telegram",
+            title: "Telegram",
+            group: Group::Telegram,
+            critical: true,
+            domains: &[
+                "telegram.org",
+                "t.me",
+                "telegram.me",
+                "telegram.dog",
+                "telesco.pe",
+                "tdesktop.com",
+                "web.telegram.org",
+            ],
+            targets: vec![
+                http("web", "https://web.telegram.org/", Expect::AnyBelow(500), true),
+                tcp("dc4", "149.154.167.51", 443),
+            ],
+        },
+        Service {
+            id: "chatgpt",
+            title: "ChatGPT",
+            group: Group::Ai,
+            critical: true,
+            domains: &[
+                "chatgpt.com",
+                "openai.com",
+                "oaistatic.com",
+                "oaiusercontent.com",
+                "auth0.openai.com",
+                "api.openai.com",
+            ],
+            targets: vec![
+                http(
+                    "chatgpt trace",
+                    "https://chatgpt.com/cdn-cgi/trace",
+                    Expect::Status(200),
+                    false,
+                ),
+                http(
+                    "api",
+                    "https://api.openai.com/v1/models",
+                    Expect::AnyBelow(500),
+                    true,
+                ),
+            ],
+        },
+        Service {
+            id: "gemini",
+            title: "Gemini",
+            group: Group::Ai,
+            critical: false,
+            domains: &[
+                "gemini.google.com",
+                "bard.google.com",
+                "aistudio.google.com",
+                "generativelanguage.googleapis.com",
+            ],
+            targets: vec![
+                http("gemini", "https://gemini.google.com/", Expect::AnyBelow(500), true),
+                http(
+                    "aistudio",
+                    "https://aistudio.google.com/",
+                    Expect::AnyBelow(500),
+                    true,
+                ),
+            ],
+        },
+        Service {
+            id: "grok",
+            title: "Grok / X",
+            group: Group::Ai,
+            critical: false,
+            domains: &["grok.com", "x.ai", "x.com", "twitter.com", "twimg.com", "t.co"],
+            targets: vec![
+                http("grok", "https://grok.com/", Expect::AnyBelow(500), true),
+                http("x", "https://x.com/", Expect::AnyBelow(500), true),
+            ],
+        },
+        Service {
+            id: "instagram",
+            title: "Instagram",
+            group: Group::Social,
+            critical: false,
+            domains: &["instagram.com", "cdninstagram.com", "ig.me", "fbcdn.net"],
+            targets: vec![
+                http("web", "https://www.instagram.com/", Expect::AnyBelow(500), true),
+                http(
+                    "api",
+                    "https://i.instagram.com/api/v1/",
+                    Expect::AnyBelow(500),
+                    true,
+                ),
+            ],
+        },
+        Service {
+            id: "whatsapp",
+            title: "WhatsApp",
+            group: Group::Social,
+            critical: false,
+            domains: &["whatsapp.com", "whatsapp.net", "wa.me"],
+            targets: vec![
+                http("web", "https://web.whatsapp.com/", Expect::AnyBelow(500), true),
+                tcp("api", "g.whatsapp.net", 443),
+            ],
+        },
+        Service {
+            id: "twitch",
+            title: "Twitch",
+            group: Group::Media,
+            critical: false,
+            domains: &["twitch.tv", "ttvnw.net", "jtvnw.net", "twitchcdn.net"],
+            targets: vec![http("web", "https://www.twitch.tv/", Expect::AnyBelow(500), true)],
+        },
+        Service {
+            id: "spotify",
+            title: "Spotify",
+            group: Group::Media,
+            critical: false,
+            domains: &["spotify.com", "scdn.co", "spotifycdn.com"],
+            targets: vec![http("web", "https://open.spotify.com/", Expect::AnyBelow(500), true)],
+        },
+        Service {
+            id: "steam",
+            title: "Steam",
+            group: Group::Games,
+            critical: false,
+            domains: &["steampowered.com", "steamcommunity.com", "steamstatic.com", "steamcontent.com"],
+            targets: vec![
+                http("store", "https://store.steampowered.com/", Expect::AnyBelow(500), true),
+                http("community", "https://steamcommunity.com/", Expect::AnyBelow(500), true),
+            ],
+        },
+        Service {
+            id: "github",
+            title: "GitHub",
+            group: Group::Core,
+            critical: false,
+            domains: &["github.com", "githubusercontent.com", "githubassets.com", "github.io"],
+            targets: vec![http("api", "https://api.github.com/", Expect::AnyBelow(500), true)],
+        },
+    ]
+}
+
+pub fn by_id(id: &str) -> Option<Service> {
+    services().into_iter().find(|s| s.id == id)
+}
+
+pub fn critical() -> Vec<Service> {
+    services().into_iter().filter(|s| s.critical).collect()
+}
+
+/// Цели, по которым сравниваем стратегии Zapret (должны покрывать разные типы DPI).
+pub fn benchmark() -> Vec<Service> {
+    let wanted = ["youtube", "discord", "chatgpt", "google", "cloudflare"];
+    services()
+        .into_iter()
+        .filter(|s| wanted.contains(&s.id))
+        .collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn catalog_is_consistent() {
+        let all = services();
+        assert!(all.len() >= 12);
+        for s in &all {
+            assert!(!s.domains.is_empty(), "{} без доменов", s.id);
+            assert!(!s.targets.is_empty(), "{} без целей", s.id);
+            assert!(
+                s.domains.iter().all(|d| d.contains('.') || d.parse::<std::net::IpAddr>().is_ok()),
+                "{} содержит некорректный домен",
+                s.id
+            );
+        }
+        assert_eq!(by_id("youtube").unwrap().title, "YouTube");
+        assert!(critical().iter().any(|s| s.id == "chatgpt"));
+    }
+}
