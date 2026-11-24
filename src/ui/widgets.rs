@@ -424,33 +424,36 @@ pub fn draw_icon(painter: &egui::Painter, rect: Rect, icon: Icon, color: Color32
     let pt = |x: f32, y: f32| Pos2::new(rect.left() + x * rect.width(), rect.top() + y * rect.height());
     match icon {
         Icon::Globe => {
-            painter.circle_stroke(c, r, stroke);
-            painter.line_segment([pt(0.02, 0.5), pt(0.98, 0.5)], stroke);
+            // Все иконки сайдбара рисуются в одном оптическом размере:
+            // глобус не должен быть крупнее дома или шестерёнки.
+            let rr = r * 0.84;
+            painter.circle_stroke(c, rr, stroke);
+            painter.line_segment([pt(0.08, 0.5), pt(0.92, 0.5)], stroke);
             let ellipse = |rx: f32| {
                 let mut points = Vec::new();
                 for i in 0..=32 {
                     let a = i as f32 / 32.0 * std::f32::consts::TAU;
-                    points.push(Pos2::new(c.x + rx * a.cos(), c.y + r * a.sin()));
+                    points.push(Pos2::new(c.x + rx * a.cos(), c.y + rr * a.sin()));
                 }
                 Shape::line(points, Stroke::new(1.2_f32, color))
             };
-            painter.add(ellipse(r * 0.48));
+            painter.add(ellipse(rr * 0.48));
         }
         Icon::Bolt => {
             let points = vec![
-                pt(0.60, 0.06),
-                pt(0.22, 0.56),
-                pt(0.46, 0.56),
-                pt(0.38, 0.94),
-                pt(0.78, 0.42),
-                pt(0.53, 0.42),
+                pt(0.58, 0.10),
+                pt(0.26, 0.55),
+                pt(0.47, 0.55),
+                pt(0.42, 0.90),
+                pt(0.74, 0.45),
+                pt(0.53, 0.45),
             ];
             painter.add(Shape::convex_polygon(points, color, Stroke::NONE));
         }
         Icon::Plane => {
-            let points = vec![pt(0.08, 0.62), pt(0.94, 0.16), pt(0.62, 0.90), pt(0.46, 0.58)];
+            let points = vec![pt(0.10, 0.62), pt(0.90, 0.18), pt(0.64, 0.88), pt(0.48, 0.58)];
             painter.add(Shape::convex_polygon(points, color, Stroke::NONE));
-            painter.line_segment([pt(0.46, 0.58), pt(0.94, 0.16)], Stroke::new(1.0_f32, color));
+            painter.line_segment([pt(0.48, 0.58), pt(0.90, 0.18)], Stroke::new(1.0_f32, color));
         }
         Icon::Shield => {
             let points = vec![
@@ -494,17 +497,17 @@ pub fn draw_icon(painter: &egui::Painter, rect: Rect, icon: Icon, color: Color32
         Icon::List => {
             for i in 0..3 {
                 let y = 0.22 + i as f32 * 0.28;
-                painter.circle_filled(pt(0.16, y), 1.6, color);
-                painter.line_segment([pt(0.30, y), pt(0.88, y)], stroke);
+                painter.circle_filled(pt(0.14, y), 1.5, color);
+                painter.line_segment([pt(0.26, y), pt(0.86, y)], stroke);
             }
         }
         Icon::Gear => {
-            painter.circle_stroke(c, r * 0.38, stroke);
+            painter.circle_stroke(c, r * 0.34, stroke);
             for i in 0..8 {
                 let a = i as f32 * std::f32::consts::TAU / 8.0;
-                let inner = Pos2::new(c.x + r * 0.62 * a.cos(), c.y + r * 0.62 * a.sin());
-                let outer = Pos2::new(c.x + r * 0.94 * a.cos(), c.y + r * 0.94 * a.sin());
-                painter.line_segment([inner, outer], Stroke::new(2.4_f32, color));
+                let inner = Pos2::new(c.x + r * 0.56 * a.cos(), c.y + r * 0.56 * a.sin());
+                let outer = Pos2::new(c.x + r * 0.84 * a.cos(), c.y + r * 0.84 * a.sin());
+                painter.line_segment([inner, outer], stroke);
             }
         }
         Icon::Spark => {
@@ -515,7 +518,7 @@ pub fn draw_icon(painter: &egui::Painter, rect: Rect, icon: Icon, color: Color32
         }
         Icon::Grid => {
             // Четыре квадрата: «плитка сервисов» читается лучше искры.
-            for (x, y) in [(0.10, 0.10), (0.56, 0.10), (0.10, 0.56), (0.56, 0.56)] {
+            for (x, y) in [(0.12, 0.12), (0.54, 0.12), (0.12, 0.54), (0.54, 0.54)] {
                 painter.rect_stroke(
                     Rect::from_min_size(pt(x, y), Vec2::new(rect.width() * 0.34, rect.height() * 0.34)),
                     CornerRadius::same(3),

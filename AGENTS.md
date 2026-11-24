@@ -5,8 +5,8 @@
 ## Что это
 
 `BLOKIROVKA` — нативное Windows-приложение (Rust + egui) в трее, которое заменяет связку
-VPN + Zapret + TgWsProxy. Оно **управляет внешними бинарниками** (sing-box, winws, TgWsProxy),
-а не реализует протоколы само.
+VPN + Zapret + TgWsProxy. Внешним бинарником остаётся только `sing-box` (VPN); обход DPI
+(sonicdpi + WinDivert) и Telegram-прокси встроены в процесс.
 
 ## Обязательно перед изменениями
 

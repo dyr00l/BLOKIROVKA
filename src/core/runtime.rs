@@ -4,7 +4,6 @@
 //! Все процессы живут в Job Object и гарантированно умирают вместе с приложением.
 
 use std::collections::{HashMap, VecDeque};
-use std::path::PathBuf;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::{Duration, Instant};
@@ -13,7 +12,7 @@ use futures_util::future::join_all;
 use parking_lot::Mutex;
 use tokio::sync::mpsc::{UnboundedReceiver, UnboundedSender, unbounded_channel};
 
-use crate::components::{download, process, singbox, subscription, tgws, zapret};
+use crate::components::{dpi_native, download, process, singbox, subscription, tgws, tgws_native};
 use crate::core::config::{AppConfig, Paths, VpnMode};
 use crate::core::gamemode::{self, GameStatus};
 use crate::core::health::{HealthLevel, HealthTracker, ServiceHealth};
@@ -435,18 +434,19 @@ pub struct Engine {
     dpi: Managed,
     vpn: Managed,
     tg: Managed,
+    /// Встроенный обход DPI: поток с WinDivert внутри нашего процесса.
+    dpi_native: Option<dpi_native::Handle>,
+    /// Встроенный MTProto-прокси: живёт в нашем tokio-рантайме, без .exe.
+    tg_native: Option<tgws_native::Handle>,
     dpi_key: Option<String>,
     dpi_strategy: Option<String>,
-    /// Когда winws последний раз реально поднялся: нужно, чтобы Auto не
+    /// Когда обход DPI последний раз реально поднялся: нужно, чтобы Auto не
     /// эскалировал в VPN по пробе, снятой до включения Zapret.
     dpi_started_at: Option<Instant>,
-    /// Сколько раз подряд winws упал сразу после старта: после нескольких
-    /// неудач перестаём долбить перезапуск каждые 15 секунд.
+    /// Сколько раз подряд движок не удержался: после нескольких неудач
+    /// перестаём долбить перезапуск каждые 15 секунд.
     dpi_fail_streak: u32,
-    /// Сколько раз winws завершился уже после успешного старта. После трёх
-    /// таких падений пробуем следующую стратегию, а не долбим ту же.
-    dpi_exit_streak: u32,
-    /// Сколько стратегий уже перебрали на этой сети.
+    /// Сколько профилей уже перебрали на этой сети.
     dpi_rotations: u32,
     vpn_key: Option<String>,
     tg_key: Option<String>,
@@ -472,7 +472,6 @@ pub struct Engine {
     install_gen: Arc<AtomicU64>,
     install_gen_seen: u64,
     /// Когда последний раз пытались автоматически скачать компонент.
-    tg_auto_install: Option<Instant>,
     singbox_auto_install: Option<Instant>,
     bench: Arc<Mutex<BenchShared>>,
     bench_gen_seen: u64,
@@ -482,9 +481,6 @@ pub struct Engine {
     /// критичные). Полный обход — раз в 2 минуты, чтобы не гонять 40 запросов
     /// каждые полминуты.
     last_full_probe: Option<Instant>,
-    /// TgWsProxy — GUI-приложение (Tk + pystray): его окно может появиться
-    /// позже старта, поэтому прячем его повторно, пока процесс жив.
-    last_tg_hide: Option<Instant>,
     last_ping: Option<Instant>,
     last_game_poll: Option<Instant>,
     last_save: Instant,
@@ -538,6 +534,8 @@ impl Engine {
             dpi: Managed::new("выключено"),
             vpn: Managed::new("выключено"),
             tg: Managed::new("выключено"),
+            dpi_native: None,
+            tg_native: None,
             paths,
             cfg,
             learned,
@@ -555,7 +553,6 @@ impl Engine {
             dpi_strategy: None,
             dpi_started_at: None,
             dpi_fail_streak: 0,
-            dpi_exit_streak: 0,
             dpi_rotations: 0,
             vpn_key: None,
             tg_key: None,
@@ -576,14 +573,12 @@ impl Engine {
             admin,
             install_state: Arc::new(Mutex::new(None)),
             install_gen: Arc::new(AtomicU64::new(0)),
-            tg_auto_install: None,
             singbox_auto_install: None,
             install_gen_seen: 0,
             bench: Arc::new(Mutex::new(BenchShared::default())),
             bench_gen_seen: 0,
             last_probe: None,
             last_full_probe: None,
-            last_tg_hide: None,
             last_ping: None,
             last_game_poll: None,
             last_save: Instant::now(),
@@ -610,7 +605,7 @@ impl Engine {
             engine.log(
                 LogLevel::Warn,
                 "blokirovka",
-                "нет прав администратора: TUN и winws могут не работать — перезапустите от имени администратора",
+                "нет прав администратора: TUN и обход DPI могут не работать — перезапустите от имени администратора",
             );
         }
         engine.maybe_install_autostart();
@@ -674,23 +669,43 @@ impl Engine {
             );
         }
 
-        if let Some((status, uptime)) = self.dpi.check_alive() {
-            self.note_dpi_exit(status, uptime);
+        // Обход DPI — поток внутри процесса: следим за его завершением.
+        if self
+            .dpi_native
+            .as_ref()
+            .map(|handle| handle.is_finished())
+            .unwrap_or(false)
+        {
+            let err = self
+                .dpi_native
+                .as_ref()
+                .and_then(|handle| handle.error())
+                .unwrap_or_else(|| "встроенный обход завершился".into());
+            self.dpi_native = None;
+            self.dpi_key = None;
+            self.dpi_started_at = None;
+            self.dpi.set(SubState::Error, err);
+            self.dpi.retry_at = Some(Instant::now() + Duration::from_secs(15));
         }
         self.vpn.check_alive();
-        self.tg.check_alive();
-        // Окно TgWsProxy принадлежит другому процессу и живёт своей жизнью:
-        // PyInstaller/Tk показывает его не сразу. Прячем регулярно, иначе
-        // пользователь видит «второе приложение» рядом с BLOKIROVKA.
-        if let Some(child) = self.tg.child.as_ref() {
-            let due = self
-                .last_tg_hide
-                .map(|t| t.elapsed() >= Duration::from_secs(2))
-                .unwrap_or(true);
-            if due {
-                winapi::hide_process_windows(child.pid);
-                self.last_tg_hide = Some(Instant::now());
-            }
+        // Встроенный прокси не процесс: следим за tokio-задачей. Если она
+        // завершилась (занятый порт, битый секрет), показываем причину и
+        // пробуем ещё раз с задержкой, а не молчим с зелёным статусом.
+        if self
+            .tg_native
+            .as_ref()
+            .map(|handle| handle.is_finished())
+            .unwrap_or(false)
+        {
+            let err = self
+                .tg_native
+                .as_ref()
+                .and_then(|handle| handle.error())
+                .unwrap_or_else(|| "встроенный прокси завершился".into());
+            self.tg_native = None;
+            self.tg_key = None;
+            self.tg.set(SubState::Error, err);
+            self.tg.retry_at = Some(Instant::now() + Duration::from_secs(15));
         }
 
         self.poll_game();
@@ -949,6 +964,7 @@ impl Engine {
             || incoming.dpi.game_filter != old.dpi.game_filter
         {
             self.dpi_key = None;
+            self.dpi.retry_at = None;
         }
         if incoming.tg.host != old.tg.host
             || incoming.tg.port != old.tg.port
@@ -1568,55 +1584,42 @@ impl Engine {
         // лучший путь — локальный TgWsProxy. Включаем его раньше VPN и раньше
         // Zapret, потому что он не требует прав администратора.
         if failing.iter().any(|s| s.id == "telegram") && !self.cfg.tg.enabled_on_start {
-            if tgws::resolve(
-                self.cfg.components.tgws_path.as_deref(),
-                &self.paths.tgws_dir(),
-            )
-            .is_some()
-            {
-                self.log(
-                    LogLevel::Info,
-                    "auto",
-                    "Telegram не открывается — включаю TgWsProxy",
-                );
-                self.auto_action = Some((
-                    "Auto: включаю TgWsProxy для Telegram".into(),
-                    Instant::now(),
-                ));
-                self.want_tg_set(true);
-                self.cooldown_until = Some(Instant::now() + Duration::from_secs(16));
-                self.last_probe = None;
-                return;
-            }
+            self.log(
+                LogLevel::Info,
+                "auto",
+                "Telegram не открывается — включаю встроенный TgWsProxy",
+            );
+            self.auto_action = Some((
+                "Auto: включаю встроенный прокси для Telegram".into(),
+                Instant::now(),
+            ));
+            self.want_tg_set(true);
+            self.cooldown_until = Some(Instant::now() + Duration::from_secs(16));
+            self.last_probe = None;
+            return;
         }
 
-        // 1. Пробуем Zapret. Без прав администратора winws не запустится.
+        // 1. Пробуем Zapret. Без прав администратора драйвер WinDivert не
+        // поднимется, поэтому проверяем только права.
         if !self.cfg.dpi.enabled_on_start && self.admin {
-            if zapret::resolve(
-                self.cfg.components.zapret_path.as_deref(),
-                &self.paths.zapret_dir(),
-            )
-            .is_some()
-            {
-                self.log(
-                    LogLevel::Info,
-                    "auto",
-                    format!("{names}: включаю Zapret"),
-                );
-                self.auto_action = Some((format!("Auto: включаю Zapret · {names}"), Instant::now()));
-                self.cfg.dpi.enabled_on_start = true;
-                self.save_config();
-                self.cooldown_until = Some(Instant::now() + Duration::from_secs(14));
-                self.last_probe = None;
-                return;
-            }
+            self.log(
+                LogLevel::Info,
+                "auto",
+                format!("{names}: включаю Zapret"),
+            );
+            self.auto_action = Some((format!("Auto: включаю Zapret · {names}"), Instant::now()));
+            self.cfg.dpi.enabled_on_start = true;
+            self.save_config();
+            self.cooldown_until = Some(Instant::now() + Duration::from_secs(14));
+            self.last_probe = None;
+            return;
         }
 
         // 2. Если Zapret уже включён, но не помогает — не запускаем полный
-        // перебор стратегий автоматически. Перебор останавливает winws на
-        // несколько минут, и это выглядит как «Zapret сам выключился».
-        // Вместо этого ensure_dpi сам меняет стратегию после падений winws,
-        // а полный подбор доступен кнопкой «Подобрать стратегию».
+        // перебор профилей автоматически. Полный подбор на несколько секунд
+        // снимает обход, и это выглядит как «Zapret сам выключился».
+        // Вместо этого ensure_dpi сам меняет профиль после падений движка,
+        // а полный подбор доступен кнопкой «Подобрать профиль».
 
         // 3. Эскалация в VPN. Но если Zapret уже поднят — сначала ждём пробу,
         // снятую после его запуска: иначе Auto уйдёт в VPN по устаревшей
@@ -1685,12 +1688,20 @@ impl Engine {
         }
         if !self.cfg.dpi.enabled_on_start {
             self.dpi_fail_streak = 0;
-            if self.dpi.child.is_some() || self.dpi.info.state != SubState::Off {
+            if self.dpi_native.is_some() || self.dpi.info.state != SubState::Off {
                 self.stop_dpi().await;
             }
             return;
         }
-        if self.dpi.info.state == SubState::Running {
+        // Ключ профиля и домены считаем до проверки: если пользователь сменил
+        // профиль или список, работающий движок нужно перезапустить.
+        let strategy = self.choose_strategy();
+        let domains = self.dpi_domains();
+        let key = format!("{}|{}", strategy.id, domains.join("\u{1}"));
+        if self.dpi.info.state == SubState::Running
+            && self.dpi_native.is_some()
+            && self.dpi_key.as_deref() == Some(key.as_str())
+        {
             return;
         }
         if self
@@ -1707,170 +1718,122 @@ impl Engine {
             return;
         }
 
-        let Some(install) = zapret::resolve(
-            self.cfg.components.zapret_path.as_deref(),
-            &self.paths.zapret_dir(),
-        ) else {
-            self.dpi.set(SubState::NotInstalled, "winws.exe не найден");
-            self.dpi.retry_at = Some(Instant::now() + Duration::from_secs(6));
-            return;
-        };
-        // Три падения подряд — почти всегда «стратегия не подходит этой сети».
-        // Меняем её сами, без многоминутного перебора, который останавливает
-        // Zapret целиком.
-        if self.dpi_exit_streak >= 3 && self.cfg.dpi.auto_strategy {
-            if self.dpi_rotations < install.strategies.len() as u32 {
-                self.rotate_strategy(&install);
-                self.dpi_exit_streak = 0;
-            } else {
-                self.dpi.set(
-                    SubState::Error,
-                    "winws не держится ни с одной стратегией — проверьте конфликт с другим VPN",
-                );
-                self.dpi.retry_at = Some(Instant::now() + Duration::from_secs(300));
-                self.dpi_exit_streak = 0;
-                return;
-            }
-        }
-        if install.strategies.is_empty() && self.cfg.dpi.custom_args.is_none() {
-            self.dpi.set(SubState::Error, "в сборке нет стратегий (.bat)");
-            self.dpi.retry_at = Some(Instant::now() + Duration::from_secs(20));
-            return;
-        }
-        let Some(strategy) = self.choose_strategy(&install) else {
-            self.dpi.set(SubState::Error, "нет доступной стратегии");
-            self.dpi.retry_at = Some(Instant::now() + Duration::from_secs(20));
-            return;
-        };
-
-        let hostlist = match self.write_dpi_hostlist() {
-            Ok(p) => p,
-            Err(err) => {
-                self.dpi.set(SubState::Error, format!("hostlist: {err}"));
-                self.dpi.retry_at = Some(Instant::now() + Duration::from_secs(10));
-                return;
-            }
-        };
-        let key = format!(
-            "{}|{}|{}",
-            strategy.id,
-            std::fs::read(&hostlist)
-                .map(|b| crate::util::sha256_hex(&b))
-                .unwrap_or_default(),
-            strategy.args.join(" ")
-        );
-        if self.dpi_key.as_deref() == Some(key.as_str()) && self.dpi.info.state == SubState::Running {
-            return;
-        }
-
-        if self.dpi.child.is_some() {
+        // Движок живёт в нашем процессе, поэтому «установки» больше нет:
+        // есть только выбор профиля и домены, по которым он работает.
+        if self.dpi_native.is_some() {
             self.stop_dpi().await;
         }
-        self.dpi.set(SubState::Starting, format!("стратегия {}", strategy.name));
-        let args = zapret::build_effective_args(&strategy, &hostlist);
-        let spec = process::SpawnSpec::new("winws", install.winws.clone(), install.root.clone())
-            .args(args);
-        match process::spawn(spec, self.job.as_ref(), &self.line_tx) {
-            Ok(child) => {
-                self.dpi.child = Some(child);
-                tokio::time::sleep(Duration::from_millis(1200)).await;
-                if let Some((status, uptime)) = self.dpi.check_alive() {
-                    self.note_dpi_exit(status, uptime);
-                }
-                if self.dpi.child.is_some() {
+
+        self.dpi.set(SubState::Starting, format!("профиль {}", strategy.name));
+        match dpi_native::start(strategy.id, &domains) {
+            Ok(handle) => {
+                self.dpi_native = Some(handle);
+                // Драйвер WinDivert поднимается за доли секунды; если поток
+                // успел умереть — сразу показываем причину, а не зелёный статус.
+                tokio::time::sleep(Duration::from_millis(900)).await;
+                let alive = self
+                    .dpi_native
+                    .as_ref()
+                    .map(|h| !h.is_finished())
+                    .unwrap_or(false);
+                if alive {
                     self.dpi_key = Some(key);
-                    self.dpi_strategy = Some(strategy.name.clone());
+                    self.dpi_strategy = Some(strategy.id.to_string());
                     self.dpi_started_at = Some(Instant::now());
                     self.dpi_fail_streak = 0;
-                    self.dpi.set(SubState::Running, format!("стратегия {}", strategy.name));
+                    self.dpi_rotations = 0;
+                    self.dpi.set(SubState::Running, format!("профиль {}", strategy.name));
                     self.log(
                         LogLevel::Info,
                         "zapret",
-                        format!("запущен winws · {}", strategy.name),
+                        format!("включён встроенный обход · {}", strategy.name),
                     );
                 } else {
-                    let err = self.last_child_error("winws");
+                    let err = self
+                        .dpi_native
+                        .as_ref()
+                        .and_then(|h| h.error())
+                        .unwrap_or_else(|| "движок не удержался".to_string());
+                    if let Some(handle) = self.dpi_native.take() {
+                        handle.stop();
+                    }
+                    self.dpi_key = None;
                     self.dpi.set(SubState::Error, err.clone());
                     let delay = self.dpi_backoff();
                     self.log(
                         LogLevel::Warn,
                         "zapret",
                         format!(
-                            "winws не удержался (попытка {}): {err} · следующая через {} с",
+                            "встроенный обход не удержался (попытка {}): {err} · следующая через {} с",
                             self.dpi_fail_streak,
                             delay.as_secs()
                         ),
                     );
                     self.dpi.retry_at = Some(Instant::now() + delay);
+                    if self.cfg.dpi.auto_strategy {
+                        self.rotate_strategy();
+                    }
                 }
             }
             Err(err) => {
-                self.dpi.set(SubState::Error, err.to_string());
+                self.dpi_key = None;
+                self.dpi.set(SubState::Error, err.clone());
                 let delay = self.dpi_backoff();
                 self.log(
                     LogLevel::Warn,
                     "zapret",
-                    format!("winws не запустился: {err} · следующая попытка через {} с", delay.as_secs()),
+                    format!(
+                        "встроенный обход не запустился: {err} · следующая попытка через {} с",
+                        delay.as_secs()
+                    ),
                 );
                 self.dpi.retry_at = Some(Instant::now() + delay);
+                if self.cfg.dpi.auto_strategy {
+                    self.rotate_strategy();
+                }
             }
         }
     }
 
-    fn note_dpi_exit(&mut self, status: std::process::ExitStatus, uptime: Duration) {
-        self.dpi_started_at = None;
-        if uptime >= Duration::from_secs(90) {
-            self.dpi_exit_streak = 1;
-            self.dpi_rotations = 0;
-        } else {
-            self.dpi_exit_streak = self.dpi_exit_streak.saturating_add(1);
-        }
-        self.log(
-            LogLevel::Warn,
-            "zapret",
-            format!(
-                "winws завершился ({status}) через {} с — перезапускаю",
-                uptime.as_secs()
-            ),
-        );
-    }
-
-    /// Следующая стратегия по кругу. Возвращает true, если стратегия сменилась.
-    fn rotate_strategy(&mut self, install: &zapret::Install) -> bool {
-        if install.strategies.len() < 2 {
-            return false;
-        }
+    /// Следующий профиль по кругу. Возвращает true, если профиль сменился.
+    fn rotate_strategy(&mut self) -> bool {
         let current = self
             .cfg
             .dpi
             .strategy
             .clone()
             .or_else(|| self.dpi_strategy.clone());
-        let next = match current
+        let pos = current
             .as_deref()
-            .and_then(|id| install.strategies.iter().position(|s| s.id == id))
-        {
-            Some(pos) => &install.strategies[(pos + 1) % install.strategies.len()],
-            None => &install.strategies[0],
+            .and_then(|id| dpi_native::PROFILES.iter().position(|p| p.id == id));
+        let next = match pos {
+            Some(i) if dpi_native::PROFILES.len() > 1 => {
+                &dpi_native::PROFILES[(i + 1) % dpi_native::PROFILES.len()]
+            }
+            _ => &dpi_native::PROFILES[0],
         };
-        if current.as_deref() == Some(next.id.as_str()) {
+        if current.as_deref() == Some(next.id) {
             return false;
         }
         self.dpi_rotations = self.dpi_rotations.saturating_add(1);
-        self.cfg.dpi.strategy = Some(next.id.clone());
+        self.cfg.dpi.strategy = Some(next.id.to_string());
         self.dpi_key = None;
-        self.dpi.retry_at = None;
-        self.learned_mut_best(&next.id);
+        self.dpi.retry_at = Some(Instant::now() + Duration::from_secs(4));
+        self.learned_mut_best(next.id);
         self.save_config();
         self.log(
             LogLevel::Warn,
             "zapret",
             format!(
-                "стратегия {} не держится — пробую {} ({}/{})",
-                current.unwrap_or_else(|| "general".into()),
+                "профиль «{}» не подошёл — пробую «{}» ({}/{})",
+                current
+                    .as_deref()
+                    .and_then(dpi_native::profile)
+                    .map(|p| p.name)
+                    .unwrap_or("текущий"),
                 next.name,
                 self.dpi_rotations,
-                install.strategies.len()
+                dpi_native::PROFILES.len()
             ),
         );
         true
@@ -1892,13 +1855,10 @@ impl Engine {
         }
     }
 
-    fn choose_strategy(&self, install: &zapret::Install) -> Option<zapret::Strategy> {
-        if let Some(custom) = zapret::custom_strategy(&self.cfg) {
-            return Some(custom);
-        }
+    fn choose_strategy(&self) -> dpi_native::ProfileInfo {
         if let Some(id) = self.cfg.dpi.strategy.as_deref() {
-            if let Some(s) = install.find_strategy(id) {
-                return Some(s.clone());
+            if let Some(profile) = dpi_native::profile(id) {
+                return profile;
             }
         }
         if let Some(id) = self
@@ -1906,22 +1866,11 @@ impl Engine {
             .network(&self.network)
             .and_then(|n| n.best_strategy.clone())
         {
-            if let Some(s) = install.find_strategy(&id) {
-                return Some(s.clone());
+            if let Some(profile) = dpi_native::profile(&id) {
+                return profile;
             }
         }
-        install
-            .strategies
-            .iter()
-            .find(|s| s.name.eq_ignore_ascii_case("general"))
-            .or_else(|| {
-                install
-                    .strategies
-                    .iter()
-                    .find(|s| s.name.to_ascii_lowercase().starts_with("general"))
-            })
-            .or_else(|| install.strategies.first())
-            .cloned()
+        dpi_native::profile(dpi_native::default_profile_id()).expect("профиль по умолчанию")
     }
 
     /// Домены проблемных сервисов: маршрут по умолчанию для раздельного режима.
@@ -1933,9 +1882,9 @@ impl Engine {
             .collect()
     }
 
-    fn write_dpi_hostlist(&self) -> anyhow::Result<PathBuf> {
-        let dir = self.paths.runtime.join("zapret");
-        std::fs::create_dir_all(&dir)?;
+    /// Домены, для которых работает обход: каталог сервисов, свои списки и
+    /// выученные маршруты VPN.
+    fn dpi_domains(&self) -> Vec<String> {
         let mut domains: Vec<String> = targets::services()
             .iter()
             .flat_map(|s| s.domains.iter().map(|d| d.to_string()))
@@ -1945,15 +1894,16 @@ impl Engine {
         if let Some(net) = self.learned.network(&self.network) {
             domains.extend(net.vpn_domains.iter().cloned());
         }
-        let path = dir.join("hosts.txt");
-        zapret::write_hostlist(&path, &domains)?;
-        Ok(path)
+        domains.sort();
+        domains.dedup();
+        domains
     }
 
     async fn stop_dpi(&mut self) {
         self.dpi.set(SubState::Stopping, "остановка");
-        if let Some(mut child) = self.dpi.child.take() {
-            child.stop().await;
+        if let Some(handle) = self.dpi_native.take() {
+            // Поток блокируется в recv(): будим пакетом и ждём не дольше 4 с.
+            let _ = tokio::task::spawn_blocking(move || handle.stop()).await;
         }
         self.dpi_key = None;
         self.dpi_strategy = None;
@@ -2149,7 +2099,7 @@ impl Engine {
 
     async fn ensure_tg(&mut self) {
         if !self.cfg.tg.enabled_on_start {
-            if self.tg.child.is_some() || self.tg.info.state != SubState::Off {
+            if self.tg_native.is_some() || self.tg.info.state != SubState::Off {
                 self.stop_tg().await;
             }
             return;
@@ -2165,107 +2115,89 @@ impl Engine {
         {
             return;
         }
-        let Some(install) = tgws::resolve(
-            self.cfg.components.tgws_path.as_deref(),
-            &self.paths.tgws_dir(),
-        ) else {
-            // TgWsProxy включён, но компонента нет — ставим сами, один раз.
-            if self.cfg.tg.enabled_on_start {
-                self.tg.set(SubState::NotInstalled, "TgWsProxy скачивается…");
-                self.ensure_component(download::Component::TgWs);
-                self.tg.retry_at = Some(Instant::now() + Duration::from_secs(30));
-            } else {
-                self.tg.set(SubState::NotInstalled, "TgWsProxy не найден");
-                self.tg.retry_at = Some(Instant::now() + Duration::from_secs(6));
-            }
-            return;
-        };
         let key = format!(
-            "{}|{}|{}|{:?}|{}|{}",
+            "{}|{}|{}|{:?}|{}|{}|{}|{}|{}|{}",
             self.cfg.tg.host,
             self.cfg.tg.port,
             self.cfg.tg.secret,
             self.cfg.tg.worker_domain,
             self.cfg.tg.use_cfproxy,
-            self.cfg.tg.use_h2
+            self.cfg.tg.use_h2,
+            self.cfg.tg.no_secure,
+            self.cfg.tg.force_test_dc,
+            self.cfg.tg.buffer_kb,
+            self.cfg.tg.pool_size
         );
-        if self.tg_key.as_deref() == Some(key.as_str()) {
+        if self.tg_key.as_deref() == Some(key.as_str()) && self.tg_native.is_some() {
             return;
         }
-        if let Err(err) = tgws::write_config(&self.cfg.tg, &install.exe) {
-            self.tg.set(SubState::Error, format!("config: {err}"));
-            self.tg.retry_at = Some(Instant::now() + Duration::from_secs(15));
-            return;
-        }
-        if self.tg.child.is_some() {
+        if self.tg_native.is_some() {
             self.stop_tg().await;
         }
-        self.tg.set(SubState::Starting, "запуск TgWsProxy");
-        let spec = process::SpawnSpec::new("tgws", install.exe.clone(), install.root.clone());
-        // TgWsProxy — GUI-приложение без headless-режима. Запускаем на скрытом
-        // рабочем столе: окно и иконка в трее не появляются, прокси работает.
-        let spawned = process::spawn_on_hidden_desktop(spec.clone(), self.job.as_ref())
-            .or_else(|err| {
-                tracing::warn!("скрытый рабочий стол недоступен ({err}), обычный запуск");
-                process::spawn(spec, self.job.as_ref(), &self.line_tx)
-            });
-        match spawned {
-            Ok(child) => {
-                let pid = child.pid;
-                self.tg.child = Some(child);
-                tokio::time::sleep(Duration::from_millis(900)).await;
-                winapi::hide_process_windows(pid);
-                // PyInstaller-бинарнику нужно несколько секунд на распаковку и
-                // старт питона. Ждём порт до 9 секунд, а не 2.5: иначе рабочий
-                // прокси успевает попасть в «ошибка» и перезапуск.
+        self.tg.set(SubState::Starting, "запуск встроенного прокси");
+        match tgws_native::start(&self.cfg.tg) {
+            Ok(handle) => {
+                self.tg_native = Some(handle);
+                // Ядро занимает порт почти сразу; опрос нужен лишь чтобы не
+                // объявить «работает» до bind и поймать занятый порт.
                 let mut listening = false;
-                for _ in 0..36 {
-                    tokio::time::sleep(Duration::from_millis(250)).await;
-                    self.tg.check_alive();
-                    if self.tg.child.is_none() {
-                        break;
-                    }
+                for _ in 0..40 {
+                    tokio::time::sleep(Duration::from_millis(100)).await;
                     if tgws::port_alive(&self.cfg.tg.host, self.cfg.tg.port).await {
                         listening = true;
                         break;
                     }
-                }
-                if self.tg.child.is_some() {
-                    if listening {
-                        self.tg_key = Some(key);
-                        self.tg.set(
-                            SubState::Running,
-                            format!("{}:{}", self.cfg.tg.host, self.cfg.tg.port),
-                        );
-                        self.log(
-                            LogLevel::Info,
-                            "tgws",
-                            format!("прокси Telegram слушает {}", self.cfg.tg.port),
-                        );
-                    } else {
-                        self.tg.set(
-                            SubState::Error,
-                            "не слушает порт — проверьте настройки TgWsProxy",
-                        );
-                        self.tg.retry_at = Some(Instant::now() + Duration::from_secs(25));
+                    if self
+                        .tg_native
+                        .as_ref()
+                        .map(|h| h.is_finished())
+                        .unwrap_or(true)
+                    {
+                        break;
                     }
+                }
+                if listening {
+                    self.tg_key = Some(key);
+                    self.tg.set(
+                        SubState::Running,
+                        format!("{}:{}", self.cfg.tg.host, self.cfg.tg.port),
+                    );
+                    self.log(
+                        LogLevel::Info,
+                        "tgws",
+                        format!(
+                            "встроенный прокси Telegram слушает {}",
+                            self.cfg.tg.port
+                        ),
+                    );
                 } else {
-                    let err = self.last_child_error("tgws");
+                    let err = self
+                        .tg_native
+                        .as_ref()
+                        .and_then(|h| h.error())
+                        .unwrap_or_else(|| {
+                            "не слушает порт — проверьте хост, порт и секрет".to_string()
+                        });
+                    if let Some(handle) = self.tg_native.take() {
+                        handle.stop().await;
+                    }
+                    self.tg_key = None;
                     self.tg.set(SubState::Error, err);
-                    self.tg.retry_at = Some(Instant::now() + Duration::from_secs(15));
+                    self.tg.retry_at = Some(Instant::now() + Duration::from_secs(20));
                 }
             }
             Err(err) => {
-                self.tg.set(SubState::Error, err.to_string());
-                self.tg.retry_at = Some(Instant::now() + Duration::from_secs(10));
+                self.tg_key = None;
+                self.tg.set(SubState::Error, err);
+                self.tg.retry_at = Some(Instant::now() + Duration::from_secs(15));
             }
         }
     }
 
     async fn stop_tg(&mut self) {
         self.tg.set(SubState::Stopping, "остановка");
-        if let Some(mut child) = self.tg.child.take() {
-            child.stop().await;
+        if let Some(handle) = self.tg_native.take() {
+            handle.stop().await;
         }
         self.tg_key = None;
         self.tg.set(SubState::Off, "выключено");
@@ -2287,9 +2219,7 @@ impl Engine {
         }
         let now = Instant::now();
         let slot = match component {
-            download::Component::TgWs => &mut self.tg_auto_install,
             download::Component::SingBox => &mut self.singbox_auto_install,
-            download::Component::Zapret => return,
         };
         if slot
             .map(|t| now.duration_since(t) < Duration::from_secs(600))
@@ -2425,48 +2355,17 @@ impl Engine {
             self.log(
                 LogLevel::Error,
                 "zapret",
-                "для подбора стратегий нужны права администратора",
+                "для подбора профилей нужны права администратора",
             );
             return;
         }
-        let Some(install) = zapret::resolve(
-            self.cfg.components.zapret_path.as_deref(),
-            &self.paths.zapret_dir(),
-        ) else {
-            self.log(LogLevel::Error, "zapret", "winws.exe не найден");
-            return;
-        };
-        if install.strategies.is_empty() {
-            self.log(LogLevel::Error, "zapret", "в сборке нет стратегий (.bat)");
-            return;
-        }
-        let hostlist = match self.write_dpi_hostlist() {
-            Ok(p) => p,
-            Err(err) => {
-                self.log(LogLevel::Error, "zapret", format!("hostlist: {err}"));
-                return;
-            }
-        };
+        let domains = self.dpi_domains();
 
         self.stop_dpi().await;
         self.cooldown_until = Some(Instant::now() + Duration::from_secs(120));
 
-        let mut strategies = install.strategies.clone();
-        // Сначала «general» — самые вероятные кандидаты.
-        strategies.sort_by_key(|s| {
-            let n = s.name.to_ascii_lowercase();
-            if n == "general" {
-                0
-            } else if n.starts_with("general") {
-                1
-            } else if n.contains("discord") || n.contains("youtube") {
-                2
-            } else {
-                3
-            }
-        });
-        strategies.truncate(24);
-        let total = strategies.len();
+        let profiles: Vec<dpi_native::ProfileInfo> = dpi_native::PROFILES.to_vec();
+        let total = profiles.len();
 
         {
             let mut shared = self.bench.lock();
@@ -2476,21 +2375,19 @@ impl Engine {
                 done: 0,
                 total,
                 best: None,
-                message: format!("проверяю {total} стратегий"),
+                message: format!("проверяю {total} профилей"),
             };
             shared.error = None;
         }
 
         let shared = self.bench.clone();
-        let winws = install.winws.clone();
-        let root = install.root.clone();
         self.log(
             LogLevel::Info,
             "zapret",
-            format!("подбор стратегии: {total} вариантов, это займёт пару минут"),
+            format!("подбор профиля обхода: {total} вариантов"),
         );
         tokio::spawn(async move {
-            run_benchmark(shared, winws, root, strategies, hostlist).await;
+            run_benchmark(shared, profiles, domains).await;
         });
     }
 
@@ -2513,17 +2410,20 @@ impl Engine {
         }
         match best.clone() {
             Some(id) => {
+                let name = dpi_native::profile(&id)
+                    .map(|p| p.name.to_string())
+                    .unwrap_or_else(|| id.clone());
                 self.cfg.dpi.best_by_network.insert(self.network.clone(), id.clone());
                 self.cfg.dpi.strategy = Some(id.clone());
                 self.log(
                     LogLevel::Info,
                     "zapret",
-                    format!("лучшая стратегия: {id}"),
+                    format!("лучший профиль: {name}"),
                 );
-                self.auto_action = Some((format!("Zapret: выбрана стратегия {id}"), Instant::now()));
+                self.auto_action = Some((format!("Zapret: выбран профиль {name}"), Instant::now()));
             }
             None => {
-                let reason = error.unwrap_or_else(|| "ни одна стратегия не дала результата".into());
+                let reason = error.unwrap_or_else(|| "ни один профиль не дал результата".into());
                 self.log(LogLevel::Warn, "zapret", format!("подбор не удался: {reason}"));
             }
         }
@@ -2764,46 +2664,32 @@ async fn fetch_subscription(
 
 async fn run_benchmark(
     shared: Arc<Mutex<BenchShared>>,
-    winws: PathBuf,
-    root: PathBuf,
-    strategies: Vec<zapret::Strategy>,
-    hostlist: PathBuf,
+    profiles: Vec<dpi_native::ProfileInfo>,
+    domains: Vec<String>,
 ) {
-    let job = JobObject::new("Blokirovka.Bench").ok();
     let prober = Prober::new(21081, 21082);
     let services = targets::benchmark();
     let mut best: Option<(String, i64)> = None;
     let mut last_error: Option<String> = None;
 
-    for (i, strategy) in strategies.iter().enumerate() {
+    for (i, profile) in profiles.iter().enumerate() {
         if !shared.lock().view.running {
             break;
         }
         {
             let mut s = shared.lock();
-            s.view.current = Some(strategy.name.clone());
+            s.view.current = Some(profile.name.to_string());
             s.view.message = format!(
                 "{} · {}/{}",
-                strategy.name,
+                profile.name,
                 i + 1,
-                strategies.len()
+                profiles.len()
             );
         }
 
-        let args = zapret::build_effective_args(strategy, &hostlist);
-        let mut cmd = tokio::process::Command::new(&winws);
-        cmd.args(&args)
-            .current_dir(&root)
-            .stdin(std::process::Stdio::null())
-            .stdout(std::process::Stdio::null())
-            .stderr(std::process::Stdio::null())
-            .creation_flags(CREATE_NO_WINDOW);
-        match cmd.spawn() {
-            Ok(mut child) => {
-                if let (Some(job), Some(handle)) = (job.as_ref(), child.raw_handle()) {
-                    let _ = job.assign_raw(handle);
-                }
-                tokio::time::sleep(Duration::from_millis(1800)).await;
+        match dpi_native::start(profile.id, &domains) {
+            Ok(handle) => {
+                tokio::time::sleep(Duration::from_millis(1500)).await;
                 let results = prober.probe_many(&services, ProbePath::System).await;
                 let ok = results.iter().filter(|r| r.ok).count();
                 let latency = if ok > 0 {
@@ -2816,14 +2702,13 @@ async fn run_benchmark(
                 } else {
                     9999
                 };
-                let _ = child.start_kill();
-                let _ = tokio::time::timeout(Duration::from_secs(3), child.wait()).await;
+                handle.stop();
                 tokio::time::sleep(Duration::from_millis(250)).await;
 
                 if ok >= 2 {
                     let score = ok as i64 * 10_000 - latency as i64;
                     if best.as_ref().map(|(_, b)| score > *b).unwrap_or(true) {
-                        best = Some((strategy.id.clone(), score));
+                        best = Some((profile.id.to_string(), score));
                     }
                 }
                 let mut s = shared.lock();
@@ -2833,7 +2718,7 @@ async fn run_benchmark(
                 }
             }
             Err(err) => {
-                last_error = Some(format!("не удалось запустить winws: {err}"));
+                last_error = Some(format!("не удалось включить обход: {err}"));
                 break;
             }
         }
@@ -2845,8 +2730,11 @@ async fn run_benchmark(
     s.view.best = best.map(|(id, _)| id);
     s.error = last_error;
     s.view.message = match &s.view.best {
-        Some(id) => format!("лучшая: {id}"),
-        None => "рабочая стратегия не найдена".into(),
+        Some(id) => {
+            let name = dpi_native::profile(id).map(|p| p.name).unwrap_or(id.as_str());
+            format!("лучшая: {name}")
+        }
+        None => "рабочий профиль не найден".into(),
     };
     s.view.done = s.view.total;
     s.generation = s.generation.wrapping_add(1);
