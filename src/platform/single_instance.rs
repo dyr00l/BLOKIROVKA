@@ -29,6 +29,21 @@ impl SingleInstance {
             Some(Self { handle })
         }
     }
+
+    /// Ждёт освобождения мьютекса: повышенный экземпляр может стартовать
+    /// раньше, чем завершится процесс, который его запустил.
+    pub fn acquire_wait(name: &str, timeout: std::time::Duration) -> Option<Self> {
+        let started = std::time::Instant::now();
+        loop {
+            if let Some(instance) = Self::acquire(name) {
+                return Some(instance);
+            }
+            if started.elapsed() >= timeout {
+                return None;
+            }
+            std::thread::sleep(std::time::Duration::from_millis(120));
+        }
+    }
 }
 
 impl Drop for SingleInstance {

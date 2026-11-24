@@ -167,13 +167,14 @@ pub fn clamp_text(s: &str, max: usize) -> String {
     }
 }
 
-/// Имя сервера для показа: убираем эмодзи-флаги (Windows рисует их как пару
-/// букв в рамках) и лишние пробелы. Само имя в конфиге не меняем.
+/// Имя сервера для показа: убираем эмодзи (Windows рисует флаги как пару букв
+/// в рамках, а огонь/молнию — блёклым монохромным глифом) и лишние пробелы.
+/// Само имя в конфиге не меняем.
 pub fn display_name(name: &str) -> String {
     let mut out = String::with_capacity(name.len());
     let mut prev_space = false;
     for ch in name.chars() {
-        if ('\u{1F1E6}'..='\u{1F1FF}').contains(&ch) || ch == '\u{FE0F}' {
+        if is_emoji(ch) {
             continue;
         }
         if ch.is_whitespace() {
@@ -192,6 +193,19 @@ pub fn display_name(name: &str) -> String {
     } else {
         trimmed.to_string()
     }
+}
+
+fn is_emoji(ch: char) -> bool {
+    matches!(
+        ch as u32,
+        0x1F000..=0x1FAFF // пиктограммы, флаги, смайлы, skin tones
+            | 0x2600..=0x27BF // разные символы и dingbats
+            | 0x2B00..=0x2BFF
+            | 0xFE00..=0xFE0F // variation selectors
+            | 0x200D // zero-width joiner
+            | 0x20E3 // keycap
+            | 0xE0020..=0xE007F // tag characters
+    )
 }
 
 #[cfg(test)]
@@ -214,9 +228,10 @@ mod tests {
 
     #[test]
     fn display_name_strips_flags() {
-        assert_eq!(display_name("🇫🇷 Франция 🔥"), "Франция 🔥");
+        assert_eq!(display_name("🇫🇷 Франция 🔥"), "Франция");
         assert_eq!(display_name("  🇩🇪  Германия  "), "Германия");
         assert_eq!(display_name("🇺🇸"), "🇺🇸");
+        assert_eq!(display_name("Финляндия ⚡"), "Финляндия");
     }
 
     #[test]

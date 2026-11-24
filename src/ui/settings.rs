@@ -13,6 +13,7 @@ pub struct SettingsDraft {
     pub autostart: bool,
     pub start_minimized: bool,
     pub close_to_tray: bool,
+    pub always_admin: bool,
 
     pub mode: VpnMode,
     pub local_port: String,
@@ -57,6 +58,7 @@ impl SettingsDraft {
             autostart: cfg.ui.autostart,
             start_minimized: cfg.ui.start_minimized,
             close_to_tray: cfg.ui.close_to_tray,
+            always_admin: cfg.ui.always_admin,
             mode: cfg.vpn.mode,
             local_port: cfg.vpn.local_port.to_string(),
             direct_port: cfg.vpn.socks_direct_port.to_string(),
@@ -107,6 +109,7 @@ impl SettingsDraft {
         cfg.ui.autostart = self.autostart;
         cfg.ui.start_minimized = self.start_minimized;
         cfg.ui.close_to_tray = self.close_to_tray;
+        cfg.ui.always_admin = self.always_admin;
 
         cfg.vpn.mode = self.mode;
         cfg.vpn.local_port = local_port;
@@ -262,6 +265,27 @@ pub fn show(ui: &mut egui::Ui, ctx: &mut UiCtx) {
                             .size(12.5)
                             .color(theme::AUTO),
                     );
+                    ui.add_space(4.0);
+                    check(
+                        ui,
+                        &mut draft.always_admin,
+                        "Запускать с правами администратора без запроса UAC",
+                    );
+                    if draft.always_admin {
+                        if s.elevated {
+                            small(
+                                ui,
+                                "Готово: запуск из меню «Пуск» сразу откроет приложение с правами.",
+                            );
+                        } else {
+                            small(ui, "Применится после сохранения настроек.");
+                        }
+                    } else {
+                        small(
+                            ui,
+                            "При запуске без прав Zapret и TUN будут недоступны.",
+                        );
+                    }
                 } else {
                     ui.label(
                         egui::RichText::new(
@@ -291,7 +315,7 @@ pub fn show(ui: &mut egui::Ui, ctx: &mut UiCtx) {
                     }
                     small(
                         ui,
-                        "После перезапуска с правами автозапуск станет задачей Планировщика (HIGHEST).",
+                        "Дайте права один раз — приложение запомнит их и больше не спросит UAC.",
                     );
                 }
             });

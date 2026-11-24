@@ -205,6 +205,12 @@ pub struct CardData<'a> {
     pub state_color: Color32,
 }
 
+/// Сколько символов подписи влезает в карточку при её ширине (11.5 px,
+/// средняя кириллическая ширина ~6 px).
+fn detail_limit(width: f32) -> usize {
+    (((width - 34.0) / 6.1).floor() as usize).clamp(8, 40)
+}
+
 /// Крупная карточка подсистемы: плоско, без свечения; включённая — рамка акцента.
 pub fn action_card(ui: &mut Ui, width: f32, data: &CardData<'_>) -> Response {
     let height = 132.0;
@@ -292,7 +298,7 @@ pub fn action_card(ui: &mut Ui, width: f32, data: &CardData<'_>) -> Response {
     painter.text(
         Pos2::new(rect.left() + 16.0, rect.top() + 108.0),
         Align2::LEFT_TOP,
-        crate::util::clamp_text(data.detail, 34),
+        crate::util::clamp_text(data.detail, detail_limit(width)),
         FontId::proportional(11.5),
         theme::TEXT_FAINT,
     );
