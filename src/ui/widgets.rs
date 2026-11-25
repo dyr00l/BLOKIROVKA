@@ -265,15 +265,28 @@ pub fn dim(ui: &mut Ui, text: impl Into<String>) {
 
 /// Нейтральная пилюля-чип: цвет только у текста и точки состояния.
 pub fn pill(ui: &mut Ui, text: impl Into<String>, color: Color32) -> Response {
-    egui::Frame::new()
-        .fill(Color32::from_rgba_unmultiplied(255, 255, 255, 10))
-        .stroke(Stroke::new(1.0_f32, theme::stroke()))
-        .corner_radius(CornerRadius::same(theme::RADIUS_PILL))
-        .inner_margin(egui::Margin::symmetric(9, 3))
-        .show(ui, |ui| {
-            ui.label(egui::RichText::new(text.into()).size(11.5).color(color));
-        })
-        .response
+    // Рисуем вручную: Frame внутри horizontal_wrapped не переносится и
+    // растягивает карточку за край, поэтому размер считаем по галлее.
+    let text = text.into();
+    let galley = ui.painter().layout_no_wrap(
+        text,
+        egui::FontId::proportional(11.5),
+        color,
+    );
+    let size = egui::vec2(galley.size().x + 18.0, galley.size().y + 7.0);
+    let (rect, response) = ui.allocate_exact_size(size, egui::Sense::hover());
+    if ui.is_rect_visible(rect) {
+        let painter = ui.painter();
+        painter.rect(
+            rect,
+            CornerRadius::same(theme::RADIUS_PILL),
+            Color32::from_rgba_unmultiplied(255, 255, 255, 10),
+            Stroke::new(1.0_f32, theme::stroke()),
+            StrokeKind::Inside,
+        );
+        painter.galley(rect.center() - galley.size() / 2.0, galley, color);
+    }
+    response
 }
 
 /// Кликабельная пилюля: тот же вид, но с настоящей зоной клика.
