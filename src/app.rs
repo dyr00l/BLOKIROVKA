@@ -379,9 +379,10 @@ impl App {
 
     /// Баннер конфликта с WARP: VPN включён, но приостановлен, пока чужой
     /// туннель забирает маршруты. WARP сами не выключаем — только предлагаем.
+    /// В режиме локального прокси WARP не конфликтует и баннера нет.
     fn warp_banner(&self, ui: &mut egui::Ui) {
         let snap = self.handle.snapshot();
-        if !snap.warp_connected || !snap.want_vpn {
+        if !snap.warp_connected || snap.warp_proxy.is_some() || !snap.want_vpn {
             return;
         }
         let warn = crate::theme::warn();

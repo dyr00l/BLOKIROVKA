@@ -12,7 +12,10 @@ rust-version = "1.85"
 opt-level = "s"
 lto = true
 codegen-units = 1
-panic = "abort"
+# Паника разворачивается, а не убивает процесс: разбор пакета в движке
+# обхода ловит её через catch_unwind и просто пропускает пакет.
+# С `panic = "abort"` один обрезанный ClientHello закрывал всё приложение.
+panic = "unwind"
 strip = true
 debug = false
 
@@ -50,6 +53,6 @@ tracing-subscriber = { version = "0.3.23", features = ["env-filter"] }
 tray-icon = "0.26.1"
 url = "2.5.9"
 uuid = { version = "1.29.3", features = ["v4"] }
-windows-sys = { version = "0.61.2", features = ["Win32_Foundation", "Win32_System_JobObjects", "Win32_System_Threading", "Win32_UI_WindowsAndMessaging", "Win32_System_ProcessStatus", "Win32_Security", "Win32_Storage_FileSystem", "Win32_System_LibraryLoader", "Win32_System_Console", "Win32_Graphics_Gdi", "Win32_System_StationsAndDesktops", "Win32_System_Diagnostics_ToolHelp", "Win32_System_SystemInformation", "Win32_System_Performance"] }
+windows-sys = { version = "0.61.2", features = ["Win32_Foundation", "Win32_System_JobObjects", "Win32_System_Threading", "Win32_UI_WindowsAndMessaging", "Win32_System_ProcessStatus", "Win32_Security", "Win32_Storage_FileSystem", "Win32_System_LibraryLoader", "Win32_System_Console", "Win32_Graphics_Gdi", "Win32_System_StationsAndDesktops", "Win32_System_Diagnostics_ToolHelp", "Win32_System_SystemInformation", "Win32_System_Performance", "Win32_System_Registry", "Win32_Networking_WinInet"] }
 winreg = "0.56.0"
 zip = "9.8.2"

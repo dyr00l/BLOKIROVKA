@@ -63,8 +63,14 @@ pub(crate) fn dispatch(
     direction: Direction,
 ) -> sonicdpi_engine::Action {
     use sonicdpi_engine::Packet;
-    match Packet::parse(bytes, direction) {
-        Some(mut pkt) => engine.handle(&mut pkt),
-        None => sonicdpi_engine::Action::Pass,
+    let Some(mut pkt) = Packet::parse(bytes, direction) else {
+        return sonicdpi_engine::Action::Pass;
+    };
+    // Один кривой пакет не должен ронять весь обход: раньше разбор SNI
+    // паниковал на обрезанном ClientHello, а с `panic = "abort"` это убивало
+    // приложение целиком. Теперь — просто Pass.
+    match std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| engine.handle(&mut pkt))) {
+        Ok(action) => action,
+        Err(_) => sonicdpi_engine::Action::Pass,
     }
 }

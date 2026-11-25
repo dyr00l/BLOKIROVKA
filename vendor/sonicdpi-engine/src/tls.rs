@@ -54,7 +54,8 @@ pub fn extract_sni(payload: &[u8]) -> Option<String> {
     // extensions
     let ext_total = u16::from_be_bytes([*payload.get(p)?, *payload.get(p + 1)?]) as usize;
     p += 2;
-    let ext_end = p + ext_total;
+    // ext_total приходит из пакета и может врать: ограничиваем длиной записи.
+    let ext_end = p.saturating_add(ext_total).min(payload.len());
 
     while p + 4 <= ext_end && p + 4 <= payload.len() {
         let ext_type = u16::from_be_bytes([payload[p], payload[p + 1]]);
@@ -63,10 +64,10 @@ pub fn extract_sni(payload: &[u8]) -> Option<String> {
         if ext_type == 0x0000 {
             // server_name
             // skip 2-byte server_name_list length
-            let list_end = p + ext_len;
+            let list_end = p.saturating_add(ext_len).min(payload.len());
             p += 2;
             // name_type(1) + name_len(2) + name(name_len)
-            if p + 3 <= list_end {
+            if p + 3 <= list_end && p + 3 <= payload.len() {
                 let _name_type = payload[p];
                 let name_len = u16::from_be_bytes([payload[p + 1], payload[p + 2]]) as usize;
                 p += 3;
@@ -77,7 +78,7 @@ pub fn extract_sni(payload: &[u8]) -> Option<String> {
             }
             return None;
         }
-        p += ext_len;
+        p = p.saturating_add(ext_len);
     }
     None
 }
@@ -96,5 +97,23 @@ mod tests {
     fn rejects_non_handshake() {
         let buf = [0x17, 0x03, 0x03, 0x00, 0x00, 0x01];
         assert!(!is_client_hello(&buf));
+    }
+
+    /// Регресс: обрезанный ClientHello с длиной extension больше, чем есть
+    /// в пакете, раньше паниковал на индексации — в release это закрывало
+    /// всё приложение (panic = abort). Теперь просто None.
+    #[test]
+    fn truncated_sni_extension_does_not_panic() {
+        let mut buf = vec![0x16, 0x03, 0x01, 0x00, 0x00, 0x01];
+        buf.extend_from_slice(&[0x00, 0x00, 0x20]); // handshake length
+        buf.extend_from_slice(&[0x03, 0x03]); // legacy_version
+        buf.extend_from_slice(&[0u8; 32]); // random
+        buf.push(0x00); // session_id length
+        buf.extend_from_slice(&[0x00, 0x02, 0x00, 0x2f]); // cipher suites
+        buf.extend_from_slice(&[0x01, 0x00]); // compression methods
+        buf.extend_from_slice(&[0x00, 0x06]); // extensions length
+        buf.extend_from_slice(&[0x00, 0x00, 0x00, 0x04]); // SNI, длина 4
+        buf.extend_from_slice(&[0x00, 0x00]); // список оборвался
+        assert_eq!(extract_sni(&buf), None);
     }
 }

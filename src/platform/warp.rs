@@ -1,8 +1,14 @@
 //! Cloudflare WARP: определение состояния и безопасное подключение/отключение.
 //!
-//! WARP умеет забирать DNS и маршруты, и при сбое «интернета нет» именно он
-//! чаще всего виноват. Статус спрашиваем у `warp-cli` и кэшируем на 20 секунд,
-//! чтобы не запускать процесс на каждый кадр интерфейса.
+//! WARP умеет работать двумя способами:
+//!  - туннель (packet tunnel) — забирает маршруты и WFP-фильтры, с нашим TUN
+//!    он конфликтует;
+//!  - локальный HTTP-прокси (`WarpProxy on port 40000`) — просто слушает порт
+//!    и никому не мешает.
+//!
+//! Поэтому одного «connected» мало: режим тоже важен. Статус и режим
+//! спрашиваем у `warp-cli` и кэшируем на 20 секунд, чтобы не запускать
+//! процесс на каждый кадр интерфейса.
 
 use std::path::PathBuf;
 use std::process::Command;
@@ -23,6 +29,9 @@ pub enum WarpState {
 struct Cached {
     at: Instant,
     state: WarpState,
+    /// Порт локального прокси, если WARP работает в режиме WarpProxy.
+    proxy: Option<u16>,
+    proxy_checked: bool,
 }
 
 static CACHE: OnceLock<Mutex<Cached>> = OnceLock::new();
@@ -32,6 +41,8 @@ fn cache() -> &'static Mutex<Cached> {
         Mutex::new(Cached {
             at: Instant::now() - Duration::from_secs(60),
             state: WarpState::NotInstalled,
+            proxy: None,
+            proxy_checked: false,
         })
     })
 }
@@ -61,33 +72,62 @@ pub fn installed() -> bool {
     cli().is_some()
 }
 
+fn refresh(guard: &mut Cached) {
+    if guard.at.elapsed() < Duration::from_secs(20) {
+        return;
+    }
+    let Some(cli) = cli() else {
+        guard.state = WarpState::NotInstalled;
+        guard.proxy = None;
+        guard.proxy_checked = true;
+        guard.at = Instant::now();
+        return;
+    };
+    guard.state = query_status(&cli);
+    // Режим спрашиваем только у установленного клиента: в остальных случаях
+    // это лишний запуск процесса.
+    if guard.state != WarpState::NotInstalled {
+        guard.proxy = query_proxy(&cli);
+    } else {
+        guard.proxy = None;
+    }
+    guard.proxy_checked = true;
+    guard.at = Instant::now();
+}
+
 pub fn status() -> WarpState {
     let mut guard = cache().lock().unwrap_or_else(|e| e.into_inner());
-    if guard.at.elapsed() < Duration::from_secs(20) {
-        return guard.state;
-    }
-    guard.state = query();
-    guard.at = Instant::now();
+    refresh(&mut guard);
     guard.state
 }
 
-fn query() -> WarpState {
-    let Some(cli) = cli() else {
-        return WarpState::NotInstalled;
-    };
+/// Порт локального прокси WARP, если он запущен именно в этом режиме.
+/// `None` — либо WARP выключен, либо это полноценный туннель (с нашим TUN
+/// он конфликтует).
+pub fn proxy_mode() -> Option<u16> {
+    let mut guard = cache().lock().unwrap_or_else(|e| e.into_inner());
+    refresh(&mut guard);
+    guard.proxy
+}
+
+fn run_cli(cli: &PathBuf, args: &[&str]) -> Option<String> {
     let output = Command::new(cli)
-        .args(["--accept-tos", "status"])
+        .args(args)
         .creation_flags(CREATE_NO_WINDOW)
-        .output();
-    let Ok(output) = output else {
-        return WarpState::NotInstalled;
-    };
-    let text = format!(
+        .output()
+        .ok()?;
+    Some(format!(
         "{}\n{}",
         String::from_utf8_lossy(&output.stdout),
         String::from_utf8_lossy(&output.stderr)
-    )
-    .to_lowercase();
+    ))
+}
+
+fn query_status(cli: &PathBuf) -> WarpState {
+    let Some(text) = run_cli(cli, &["--accept-tos", "status"]) else {
+        return WarpState::NotInstalled;
+    };
+    let text = text.to_lowercase();
     if text.contains("connected") && !text.contains("disconnected") {
         WarpState::Connected
     } else if text.contains("disconnected") {
@@ -95,6 +135,27 @@ fn query() -> WarpState {
     } else {
         WarpState::NotInstalled
     }
+}
+
+/// Разбирает строку вида `(user set) Mode: WarpProxy on port 40000`.
+fn query_proxy(cli: &PathBuf) -> Option<u16> {
+    let text = run_cli(cli, &["--accept-tos", "settings"])?;
+    for line in text.lines() {
+        let lower = line.to_lowercase();
+        let Some(pos) = lower.find("warpproxy on port") else {
+            continue;
+        };
+        let tail = &line[pos + "warpproxy on port".len()..];
+        let port: String = tail
+            .trim_start_matches(|c: char| c == ':' || c.is_whitespace())
+            .chars()
+            .take_while(|c| c.is_ascii_digit())
+            .collect();
+        if let Ok(port) = port.parse::<u16>() {
+            return Some(port);
+        }
+    }
+    None
 }
 
 fn run(arg: &str) -> Result<(), String> {
@@ -121,4 +182,24 @@ pub fn disconnect() -> Result<(), String> {
 
 pub fn connect() -> Result<(), String> {
     run("connect")
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn parses_proxy_mode_line() {
+        // Проверяем сам разбор строки без запуска warp-cli.
+        let line = "(user set)\tMode: WarpProxy on port 40000";
+        let lower = line.to_lowercase();
+        let pos = lower.find("warpproxy on port").expect("маркер режима");
+        let tail = &line[pos + "warpproxy on port".len()..];
+        let port: String = tail
+            .trim_start_matches(|c: char| c == ':' || c.is_whitespace())
+            .chars()
+            .take_while(|c| c.is_ascii_digit())
+            .collect();
+        assert_eq!(port.parse::<u16>().ok(), Some(40000));
+    }
 }

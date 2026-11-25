@@ -192,6 +192,9 @@ pub struct Snapshot {
     pub online: bool,
     pub cause: Option<NetCause>,
     pub warp_connected: bool,
+    /// Порт локального прокси WARP: в этом режиме он не забирает маршруты
+    /// и не мешает нашему VPN.
+    pub warp_proxy: Option<u16>,
     pub admin: bool,
     /// Настроен ли постоянный запуск с правами администратора (без UAC).
     pub elevated: bool,
@@ -364,6 +367,7 @@ fn initial_snapshot(cfg: &AppConfig) -> Snapshot {
         online: false,
         cause: None,
         warp_connected: false,
+        warp_proxy: None,
         admin: winapi::is_admin(),
         elevated: false,
         last_probe_secs: None,
@@ -491,6 +495,8 @@ pub struct Engine {
     dpi_rotations: u32,
     vpn_key: Option<String>,
     tg_key: Option<String>,
+    /// Системный прокси включён нами и его нужно снять при остановке VPN.
+    sysproxy_on: bool,
 
     /// Обход ИИ: результат резолва и записи hosts приходит отдельной задачей.
     ai_tx: UnboundedSender<AiResult>,
@@ -526,6 +532,7 @@ pub struct Engine {
     online: bool,
     cause: Option<NetCause>,
     warp_connected: bool,
+    warp_proxy: Option<u16>,
     last_warp_check: Option<Instant>,
     admin: bool,
 
@@ -563,6 +570,10 @@ impl Engine {
         let (line_tx, line_rx) = unbounded_channel();
         let (ai_tx, ai_rx) = unbounded_channel();
         let admin = winapi::is_admin();
+        // После падения приложения системный прокси мог остаться включённым
+        // на мёртвый локальный порт (тогда «интернет не работает» во всём
+        // браузере). Возвращаем прежние настройки до любых проб.
+        crate::platform::sysproxy::clear();
         let detected = network::current_id();
         // Если VPN уже поднят, ОС считает «своей» сетью TUN — берём последнюю
         // настоящую сеть, иначе обучение стратегий поедет.
@@ -620,6 +631,7 @@ impl Engine {
             dpi_rotations: 0,
             vpn_key: None,
             tg_key: None,
+            sysproxy_on: false,
             ai_tx,
             ai_rx,
             ai_busy: false,
@@ -647,6 +659,7 @@ impl Engine {
             online: false,
             cause: None,
             warp_connected: false,
+            warp_proxy: None,
             last_warp_check: None,
             admin,
             install_state: Arc::new(Mutex::new(None)),
@@ -762,6 +775,11 @@ impl Engine {
                 crate::platform::warp::status(),
                 crate::platform::warp::WarpState::Connected
             );
+            self.warp_proxy = if self.warp_connected {
+                crate::platform::warp::proxy_mode()
+            } else {
+                None
+            };
         }
 
         // Обход DPI — поток внутри процесса: следим за его завершением.
@@ -783,6 +801,13 @@ impl Engine {
             self.dpi.retry_at = Some(Instant::now() + Duration::from_secs(15));
         }
         self.vpn.check_alive();
+        // VPN перестал работать, а системный прокси остался — браузер ходил бы
+        // в мёртвый порт и «интернет пропадал». Снимаем сразу.
+        if self.sysproxy_on && self.vpn.info.state != SubState::Running {
+            crate::platform::sysproxy::clear();
+            self.sysproxy_on = false;
+            self.log(LogLevel::Warn, "vpn", "VPN остановился — системный прокси снят");
+        }
         // Rust-ядро — не процесс: следим за tokio-задачей, иначе статус
         // останется зелёным, а SOCKS5 уже никто не слушает.
         if self
@@ -1729,7 +1754,7 @@ impl Engine {
         if self.network == "link-local" || self.network == "unknown" {
             return NetCause::Cable;
         }
-        if self.warp_connected {
+        if self.warp_connected && self.warp_proxy.is_none() {
             return NetCause::Warp;
         }
         if self.vpn.info.state.is_running() && self.proxy_ok == Some(false) {
@@ -1753,10 +1778,11 @@ impl Engine {
     // ─────────────────────────────────────── Auto
 
     async fn auto_decide(&mut self) {
-        // Пока подключён WARP, Auto спит: он уже даёт туннель, а его фильтры
-        // ломают и VPN, и обход DPI. Вмешиваться в чужой туннель нельзя.
+        // Пока WARP работает туннелем, Auto спит: он уже даёт туннель, а его
+        // фильтры ломают и VPN, и обход DPI. Вмешиваться в чужой туннель
+        // нельзя. WARP-прокси — другое дело: он маршруты не забирает.
         if !self.cfg.auto.enabled
-            || self.warp_connected
+            || (self.warp_connected && self.warp_proxy.is_none())
             || self.game.active
             || self.bench.lock().view.running
         {
@@ -2230,11 +2256,13 @@ impl Engine {
             }
             return;
         }
-        // WARP и наш TUN одновременно жить не могут: WARP ставит фильтры WFP и
-        // блокирует исходящие сокеты sing-box (WSAEACCES), поэтому «VPN
-        // работает» было бы ложью. WARP сами не выключаем — приостанавливаем
-        // VPN и предлагаем это сделать человеку.
-        if self.warp_connected {
+        // WARP в режиме туннеля и наш TUN одновременно жить не могут: WARP
+        // ставит фильтры WFP и блокирует исходящие сокеты sing-box
+        // (WSAEACCES), поэтому «VPN работает» было бы ложью. WARP сами не
+        // выключаем — приостанавливаем VPN и предлагаем это сделать человеку.
+        // А вот WARP-прокси (WarpProxy on port N) просто слушает порт и нашим
+        // маршрутам не мешает — из-за него VPN ставить на паузу нельзя.
+        if self.warp_connected && self.warp_proxy.is_none() {
             if self.vpn.child.is_some() || self.vpn_native.is_some() {
                 self.stop_vpn().await;
                 self.log(
@@ -2359,6 +2387,19 @@ impl Engine {
                         "vpn",
                         format!("Rust-ядро: {protocol} · {server_name} · SOCKS5 :{port}"),
                     );
+                    // Без прав администратора TUN нет: без системного прокси
+                    // браузер не узнает про локальный порт и VPN будет «немым».
+                    match crate::platform::sysproxy::apply(port) {
+                        Ok(()) => {
+                            self.sysproxy_on = true;
+                            self.log(
+                                LogLevel::Info,
+                                "vpn",
+                                format!("системный прокси включён: 127.0.0.1:{port}"),
+                            )
+                        }
+                        Err(err) => self.log(LogLevel::Warn, "vpn", format!("прокси: {err}")),
+                    }
                     self.direct_ok_streak = 0;
                     return;
                 }
@@ -2447,6 +2488,24 @@ impl Engine {
                         "vpn",
                         format!("sing-box запущен · {server_name} · {mode}"),
                     );
+                    if !params.tunnel {
+                        match crate::platform::sysproxy::apply(params.local_port) {
+                            Ok(()) => {
+                                self.sysproxy_on = true;
+                                self.log(
+                                    LogLevel::Info,
+                                    "vpn",
+                                    format!(
+                                        "системный прокси включён: 127.0.0.1:{}",
+                                        params.local_port
+                                    ),
+                                )
+                            }
+                            Err(err) => {
+                                self.log(LogLevel::Warn, "vpn", format!("прокси: {err}"))
+                            }
+                        }
+                    }
                     self.direct_ok_streak = 0;
                 } else {
                     let err = self.last_child_error("sing-box");
@@ -2474,6 +2533,10 @@ impl Engine {
         self.vpn_key = None;
         self.vpn_engine = None;
         self.vpn.set(SubState::Off, "выключено");
+        // Без TUN браузер ходит через системный прокси — снимаем его, иначе
+        // после остановки VPN интернет останется «мёртвым».
+        crate::platform::sysproxy::clear();
+        self.sysproxy_on = false;
         self.proxy_ok = None;
         self.last_proxy.clear();
         self.last_direct.clear();
@@ -2962,6 +3025,7 @@ impl Engine {
             online: self.online,
             cause: self.cause,
             warp_connected: self.warp_connected,
+            warp_proxy: self.warp_proxy,
             admin: self.admin,
             elevated: crate::platform::elevate::is_ready(&self.paths.runtime),
             last_probe_secs: self.last_probe.map(|t| t.elapsed().as_secs()),

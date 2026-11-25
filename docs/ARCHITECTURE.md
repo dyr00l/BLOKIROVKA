@@ -42,6 +42,11 @@
 - `src/core/metrics.rs` — снимок нагрузки: CPU (`GetSystemTimes`), RAM (`GlobalMemoryStatusEx`),
   GPU (PDH `\GPU Engine(*)\Utilization Percentage`), топ процессов по памяти (Toolhelp +
   `K32GetProcessMemoryInfo`). Опрос раз в 2 с в tokio-потоке движка.
+- `src/platform/sysproxy.rs` — системный прокси WinINET: включается, когда VPN работает
+  локальным прокси (без TUN), и снимается при остановке; резервные значения — в
+  `HKCU\Software\BLOKIROVKA\proxy`, чтобы падение приложения не оставляло браузер без сети.
+- `src/platform/warp.rs` — состояние и режим Cloudflare WARP: туннель (`WarpProxy` не найден)
+  конфликтует с нашим TUN, локальный прокси на порту — нет.
 - `src/core/health.rs` — сглаживание, пороги, гистерезис, рейтинг стратегий.
 - `src/core/gamemode.rs` — foreground/fullscreen/process-name детект (Win32).
 - `src/components/mod.rs` — реестр компонентов: наличие, версия, установка/обновление.
