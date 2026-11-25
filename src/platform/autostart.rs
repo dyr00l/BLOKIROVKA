@@ -15,7 +15,8 @@ pub fn is_enabled() -> bool {
 }
 
 fn exe_path() -> anyhow::Result<std::path::PathBuf> {
-    Ok(std::env::current_exe()?)
+    // Путь общий с задачей повышения прав: из `%TEMP%` автозапуск не ставим.
+    crate::platform::elevate::install_exe()
 }
 
 pub fn ensure(admin: bool) {

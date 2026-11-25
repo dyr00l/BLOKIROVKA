@@ -51,6 +51,52 @@ pub fn restart() -> anyhow::Result<()> {
     Ok(())
 }
 
+/// Путь к exe, который прописывается в задачи Планировщика и автозапуск.
+///
+/// Из `%TEMP%` задачи ставить нельзя: Windows чистит временные файлы, и
+/// автозапуск начинает указывать на удалённую или устаревшую сборку. Именно
+/// так и вышло: задача `Blokirovka\Launch` держала копию из Temp, ярлык в
+/// «Пуске» — новую сборку, и поиск Windows запускал старый билд. Если exe
+/// запущен из временной папки, берём постоянную `%LOCALAPPDATA%\Programs\BLOKIROVKA`
+/// и при необходимости кладём туда копию.
+pub fn install_exe() -> anyhow::Result<PathBuf> {
+    let current = std::env::current_exe().context("не удалось определить путь приложения")?;
+    if !is_temp_path(&current) {
+        return Ok(current);
+    }
+    let local = std::env::var_os("LOCALAPPDATA").context("нет переменной LOCALAPPDATA")?;
+    let dir = PathBuf::from(local).join("Programs").join("BLOKIROVKA");
+    std::fs::create_dir_all(&dir).context("не удалось создать папку установки")?;
+    let name = current.file_name().context("у пути нет имени файла")?;
+    let target = dir.join(name);
+    // Копию обновляем только если она старше запущенной, иначе старая
+    // сборка из Temp затрёт новую установленную.
+    let newer = match (std::fs::metadata(&current), std::fs::metadata(&target)) {
+        (Ok(src), Ok(dst)) => src.modified().ok() > dst.modified().ok(),
+        _ => true,
+    };
+    if newer {
+        let _ = std::fs::copy(&current, &target);
+    }
+    if target.exists() {
+        tracing::info!(
+            "запуск из временной папки: задачи настраиваю на {}",
+            target.display()
+        );
+        Ok(target)
+    } else {
+        Ok(current)
+    }
+}
+
+fn is_temp_path(path: &Path) -> bool {
+    path.components().any(|part| {
+        part.as_os_str()
+            .to_str()
+            .is_some_and(|text| text.eq_ignore_ascii_case("temp"))
+    })
+}
+
 /// Задача постоянного запуска уже настроена?
 pub fn is_ready(runtime_dir: &Path) -> bool {
     runtime_dir.join(READY_MARKER).exists()
@@ -72,7 +118,7 @@ fn set_ready(runtime_dir: &Path, ready: bool) {
 
 /// Создать (или обновить) задачу запуска с правами. Требует прав администратора.
 pub fn install_launch_task(runtime_dir: &Path) -> anyhow::Result<()> {
-    let exe = std::env::current_exe().context("не удалось определить путь приложения")?;
+    let exe = install_exe()?;
     let sid = current_sid().context("не удалось определить SID пользователя")?;
     let xml = task_xml(&exe, &sid);
     let path = std::env::temp_dir().join(format!("blokirovka-launch-{}.xml", std::process::id()));
