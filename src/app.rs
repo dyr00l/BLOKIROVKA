@@ -20,6 +20,10 @@ pub struct App {
     nav_width: f32,
     nav_saved_at: Option<Instant>,
     hide_frames: u8,
+    /// Окно уже было на экране (или мы сами его скрыли): только тогда можно
+    /// пропускать кадры. Нужно, чтобы не остаться с пустым окном, если
+    /// заголовок ещё не найден.
+    seen_visible: bool,
     history: Vec<Screen>,
     history_pos: usize,
     size_dirty: Option<Instant>,
@@ -39,7 +43,7 @@ impl App {
         let nav_width = cfg.ui.nav_width.clamp(64.0, 320.0);
         let handle = crate::core::runtime::spawn(cc.egui_ctx.clone(), paths.clone(), cfg.clone());
         let snapshot = handle.snapshot();
-        spawn_tray(handle.clone(), tray_state(&snapshot));
+        spawn_tray(handle.clone(), tray_state(&snapshot), cc.egui_ctx.clone());
         let (screen, tab) = match start_page {
             Some((screen, tab)) => (screen, tab),
             None => (Screen::Home, None),
@@ -66,6 +70,7 @@ impl App {
             nav_width,
             nav_saved_at: None,
             hide_frames: if start_hidden { 2 } else { 0 },
+            seen_visible: !start_hidden,
             history: vec![screen],
             history_pos: 0,
             size_dirty: None,
@@ -122,7 +127,7 @@ impl App {
             ui.spacing_mut().item_spacing.x = 0.0;
             if window_button(ui, Caption::Close, self.maximized) {
                 if self.cfg.ui.close_to_tray {
-                    ctx.send_viewport_cmd(egui::ViewportCommand::Visible(false));
+                    hide_to_tray(ctx);
                 } else {
                     self.allow_close = true;
                     self.handle.send(Command::Shutdown);
@@ -499,17 +504,36 @@ impl eframe::App for App {
             // поэтому скрываем его ещё раз и сразу просим следующий кадр.
             self.hide_frames -= 1;
             ctx.send_viewport_cmd(egui::ViewportCommand::Visible(false));
+            if self.hide_frames == 0 {
+                schedule_trim();
+                // Окно скрыто нами: дальше кадры не нужны.
+                self.seen_visible = true;
+            }
             ctx.request_repaint();
         }
 
         if ctx.input(|i| i.viewport().close_requested()) && !self.allow_close {
             if self.cfg.ui.close_to_tray {
                 ctx.send_viewport_cmd(egui::ViewportCommand::CancelClose);
-                ctx.send_viewport_cmd(egui::ViewportCommand::Visible(false));
+                hide_to_tray(ctx);
             } else {
                 self.allow_close = true;
                 self.handle.send(Command::Shutdown);
             }
+        }
+
+        // Окно в трее: интерфейс не рисуем. Иначе winit продолжает присылать
+        // кадры, и после скрытия окно крутит одно ядро на 100% — проверено.
+        let visible = crate::platform::winapi::window_visible_by_title("BLOKIROVKA");
+        if visible {
+            self.seen_visible = true;
+        } else if self.seen_visible && self.hide_frames == 0 {
+            // В трее кадры не нужны. Важно: не ставим здесь
+            // `request_repaint_after` — eframe под ближайший дедлайн включает
+            // `ControlFlow::Poll`, а скрытому окну Windows не присылает
+            // RedrawRequested, и цикл событий крутится вхолостую на 100% ядра
+            // (проверено). Разбудит трей или движок своим request_repaint.
+            return;
         }
 
         egui::TopBottomPanel::top("titlebar")
@@ -702,14 +726,41 @@ fn handle_resize(ctx: &egui::Context, maximized: bool) {
     }
 }
 
-fn spawn_tray(handle: Handle, initial: TrayState) {    let state_handle = handle.clone();
+fn hide_to_tray(ctx: &egui::Context) {
+    ctx.send_viewport_cmd(egui::ViewportCommand::Visible(false));
+    schedule_trim();
+}
+
+/// Через мгновение после скрытия отдаёт рабочие страницы процесса системе.
+///
+/// У egui+OpenGL почти вся память — куча драйвера видеокарты (на NVIDIA это
+/// ~70 МБ даже у пустого окна). В фоне эти страницы не нужны: `EmptyWorkingSet`
+/// отправляет их в файл подкачки, в диспетчере задач остаётся несколько
+/// мегабайт. Перед вызовом проверяем, что окно всё ещё скрыто: если
+/// пользователь успел открыть его снова, страницы только что понадобились бы
+/// обратно и первый кадр подвис бы на подкачке.
+fn schedule_trim() {
+    std::thread::spawn(|| {
+        std::thread::sleep(Duration::from_millis(800));
+        if !crate::platform::winapi::window_visible_by_title("BLOKIROVKA") {
+            crate::platform::winapi::trim_memory();
+        }
+    });
+}
+
+fn spawn_tray(handle: Handle, initial: TrayState, ui_ctx: egui::Context) {
+    let state_handle = handle.clone();
     let action_handle = handle;
+    let wake_ctx = ui_ctx.clone();
     crate::platform::tray::spawn(
         initial,
         move || tray_state(&state_handle.snapshot()),
         move |action| match action {
             TrayAction::Show => {
                 crate::platform::winapi::show_window_by_title("BLOKIROVKA");
+                // В трее кадры не рисуются: будим цикл событий, иначе окно
+                // покажется со старым содержимым до следующей пробы.
+                wake_ctx.request_repaint();
             }
             TrayAction::ToggleAuto => {
                 let snap = action_handle.snapshot();
@@ -729,6 +780,7 @@ fn spawn_tray(handle: Handle, initial: TrayState) {    let state_handle = handle
             }
             TrayAction::Diagnostics => {
                 crate::platform::winapi::show_window_by_title("BLOKIROVKA");
+                wake_ctx.request_repaint();
                 action_handle.send(Command::ProbeNow);
             }
             TrayAction::Quit => {

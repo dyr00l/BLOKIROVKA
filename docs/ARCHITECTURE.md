@@ -47,6 +47,11 @@
   `HKCU\Software\BLOKIROVKA\proxy`, чтобы падение приложения не оставляло браузер без сети.
 - `src/platform/warp.rs` — состояние и режим Cloudflare WARP: туннель (`WarpProxy` не найден)
   конфликтует с нашим TUN, локальный прокси на порту — нет.
+- `src/platform/winapi.rs` — `trim_memory()` (`EmptyWorkingSet`) для скрытого окна и
+  проверка видимости своего окна по заголовку.
+- `vendor/eframe` — eframe 0.32.3 с одним патчем (`src/native/run.rs`): скрытому окну
+  не запрашивается перерисовка, иначе цикл событий уходит в `Poll` без сна (100% ядра).
+  Подключён через `[patch.crates-io]`.
 - `src/core/health.rs` — сглаживание, пороги, гистерезис, рейтинг стратегий.
 - `src/core/gamemode.rs` — foreground/fullscreen/process-name детект (Win32).
 - `src/components/mod.rs` — реестр компонентов: наличие, версия, установка/обновление.
