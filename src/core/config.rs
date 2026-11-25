@@ -160,6 +160,8 @@ pub struct UiConfig {
     pub window_width: f32,
     pub window_height: f32,
     pub window_maximized: bool,
+    /// Левая панель свёрнута до иконок.
+    pub nav_collapsed: bool,
 }
 
 impl Default for UiConfig {
@@ -175,6 +177,7 @@ impl Default for UiConfig {
             window_width: 1100.0,
             window_height: 780.0,
             window_maximized: false,
+            nav_collapsed: false,
         }
     }
 }

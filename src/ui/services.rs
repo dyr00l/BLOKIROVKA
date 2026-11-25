@@ -59,6 +59,12 @@ pub fn show(ui: &mut egui::Ui, ctx: &mut UiCtx) {
         },
     );
 
+    body(ui, ctx);
+}
+
+/// Таблица сервисов без заголовка — используется во вкладке «Диагностика».
+pub fn body(ui: &mut egui::Ui, ctx: &mut UiCtx) {
+    let s = ctx.snap;
     ui.add_space(8.0);
     ui.horizontal(|ui| {
         status_dot(ui, health_color(s.health));

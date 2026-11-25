@@ -1,6 +1,7 @@
 //! Экраны и виджеты интерфейса.
 
 pub mod home;
+pub mod icons;
 pub mod logs;
 pub mod services;
 pub mod settings;
@@ -51,12 +52,11 @@ impl Screen {
         }
     }
 
-    pub const ALL: [Screen; 5] = [
+    pub const ALL: [Screen; 4] = [
         Screen::Home,
         Screen::Vpn,
         Screen::Zapret,
         Screen::Tgws,
-        Screen::Services,
     ];
 }
 
@@ -67,6 +67,8 @@ pub struct Inputs {
     pub vpn_tab: usize,
     pub zapret_domain: String,
     pub settings: Option<settings::SettingsDraft>,
+    /// Вкладка настроек: 0 — параметры, 1 — журнал, 2 — диагностика.
+    pub settings_tab: usize,
     pub errors_only: bool,
     pub autoscroll: bool,
     pub confirm_delete_sub: Option<String>,

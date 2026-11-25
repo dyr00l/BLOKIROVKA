@@ -40,8 +40,13 @@ pub fn show(ui: &mut egui::Ui, ctx: &mut UiCtx) {
             }
         },
     );
+    body(ui, ctx);
+}
 
-    ui.add_space(10.0);
+/// Список журнала без заголовка — для вкладки в настройках.
+pub fn body(ui: &mut egui::Ui, ctx: &mut UiCtx) {
+    let s = ctx.snap;
+    ui.add_space(6.0);
     ui.horizontal(|ui| {
         ui.spacing_mut().item_spacing.x = 16.0;
         check(ui, &mut ctx.inputs.errors_only, "только проблемы");

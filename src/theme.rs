@@ -275,6 +275,14 @@ pub fn install(ctx: &egui::Context) {
     install_style(ctx);
 }
 
+/// Иконки Material Symbols Rounded (Apache 2.0).
+///
+/// В `assets/fonts/icons.ttf` лежит подмножество шрифта только с нужными
+/// глифами — 19 КБ вместо 15 МБ полного набора. Кодовые точки — в `ui::icons`.
+pub fn icon_font(size: f32) -> FontId {
+    FontId::new(size, FontFamily::Name(std::sync::Arc::from("icons")))
+}
+
 fn install_fonts(ctx: &egui::Context) {
     let mut fonts = egui::FontDefinitions::default();
 
@@ -311,6 +319,19 @@ fn install_fonts(ctx: &egui::Context) {
             .insert(0, "semibold".to_owned());
         break;
     }
+
+    // Иконки: отдельное семейство, чтобы буквы и глифы не смешивались.
+    fonts.font_data.insert(
+        "icons".to_owned(),
+        std::sync::Arc::new(FontData::from_static(include_bytes!(
+            "../assets/fonts/icons.ttf"
+        ))),
+    );
+    fonts
+        .families
+        .entry(FontFamily::Name(std::sync::Arc::from("icons")))
+        .or_default()
+        .insert(0, "icons".to_owned());
 
     ctx.set_fonts(fonts);
 }
@@ -404,8 +425,9 @@ pub const GAP_M: f32 = 12.0;
 pub const GAP_L: f32 = 16.0;
 pub const GAP_XL: f32 = 24.0;
 
-pub const TITLEBAR_H: f32 = 52.0;
-pub const NAV_W: f32 = 212.0;
+pub const TITLEBAR_H: f32 = 44.0;
+pub const NAV_W: f32 = 220.0;
+pub const NAV_W_COLLAPSED: f32 = 64.0;
 pub const CARD_PAD_X: i8 = 16;
 pub const CARD_PAD_Y: i8 = 14;
 

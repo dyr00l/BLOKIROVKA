@@ -216,6 +216,34 @@ $p = Get-Process blokirovka; $r = New-Object W+R
   VPN при WARP переводится в `SubState::Paused` с баннером «Выключить WARP»; сам WARP
   приложение не отключает. Auto в это время спит, чтобы не воевать с чужим туннелем.
 
+## Снимки интерфейса без кликов по повышенному окну
+
+- Приложение запускается с правами администратора, а обычный PowerShell — нет. UIPI
+  блокирует и `mouse_event`, и `PostMessage` в такое окно, поэтому «кликнуть по скриншоту»
+  из непривилегированного скрипта нельзя: клики уходят в окно под курсором.
+- Чтобы снять экран без прав, собирается отдельный экземпляр: скопировать
+  `target\release\blokirovka.exe` **вместе с `WinDivert.dll` и `WinDivert64.sys`** в
+  временную папку, положить рядом пустой `portable.flag` (данные уйдут в `data\`) и
+  запустить `blokirovka.exe --multi` — флаг `--multi` пропускает делегирование в задачу
+  Планировщика, процесс остаётся непривилегированным.
+- Без `WinDivert.dll` рядом с exe загрузчик показывает модальное «code execution cannot
+  proceed because WinDivert.dll was not found» — это не баг сборки.
+- Захват делать с `SetProcessDPIAware()` и `CopyFromScreen` по `GetWindowRect`; окно
+  поднимать через `SetWindowPos(HWND_TOPMOST)` (без фокуса), иначе снимок ловит чужие окна.
+- `cargo build --release` падает с «Отказано в доступе», если приложение запущено: exe
+  занят. Windows разрешает **переименовать** работающий файл, поэтому
+  `Rename-Item target\release\blokirovka.exe blokirovka.old.exe` освобождает имя;
+  после закрытия приложения `blokirovka.old.exe` нужно удалить.
+
+## Иконочный шрифт
+
+- `assets/fonts/icons.ttf` — подмножество Material Symbols Rounded (Apache 2.0),
+  собирается `python tools/make_icons.py <статический MaterialSymbolsRounded.ttf>`
+  (нужен `fonttools`). Кодовые точки берутся из `src/ui/icons.rs`.
+- epaint ищет символ-замену `◻` (U+25FB), а в Material Symbols его нет. Без пустого глифа
+  каждый старт пишет в журнал пять `WARN Failed to find replacement characters`. Скрипт
+  добавляет пустой `uni25FB` — не убирать этот шаг при пересборке.
+
 ## Следующие шаги (по приоритету)
 
 1. Ручной чек-лист выше: трей → админ → VPN → Zapret.

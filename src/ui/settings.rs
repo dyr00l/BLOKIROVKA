@@ -206,6 +206,36 @@ fn empty_to_none(value: &str) -> Option<String> {
 }
 
 pub fn show(ui: &mut egui::Ui, ctx: &mut UiCtx) {
+    // Журнал и диагностика — вкладки внутри настроек, а не отдельные разделы.
+    if ctx.inputs.settings_tab != 0 {
+        let tab = ctx.inputs.settings_tab;
+        page_header(
+            ui,
+            "Настройки",
+            if tab == 1 { "журнал событий" } else { "диагностика сервисов" },
+            |ui| {
+                if action_button(ui, "К параметрам", theme::text_dim(), false) {
+                    ctx.inputs.settings_tab = 0;
+                }
+            },
+        );
+        ui.add_space(8.0);
+        let mut current = tab;
+        tabs(
+            ui,
+            &mut current,
+            &["Настройки", "Журнал", "Диагностика"],
+        );
+        ctx.inputs.settings_tab = current;
+        ui.add_space(8.0);
+        if current == 1 {
+            crate::ui::logs::body(ui, ctx);
+        } else if current == 2 {
+            crate::ui::services::body(ui, ctx);
+        }
+        return;
+    }
+
     let s = ctx.snap;
     let handle = ctx.handle.clone();
     let paths = ctx.paths.clone();
@@ -246,6 +276,11 @@ pub fn show(ui: &mut egui::Ui, ctx: &mut UiCtx) {
             });
         ui.add_space(8.0);
     }
+
+    let mut tab = inputs.settings_tab;
+    tabs(ui, &mut tab, &["Настройки", "Журнал", "Диагностика"]);
+    inputs.settings_tab = tab;
+    ui.add_space(10.0);
 
     egui::ScrollArea::vertical()
         .id_salt("settings_scroll")

@@ -48,7 +48,7 @@ impl Tray {
         let dpi = CheckMenuItem::with_id("dpi", "Zapret (обход DPI)", true, state.dpi, None);
         let tg = CheckMenuItem::with_id("tg", "TgWsProxy", true, state.tg, None);
         let diag = MenuItem::with_id("diag", "Диагностика", true, None);
-        let quit = MenuItem::with_id("quit", "Выйти", true, None);
+        let quit = MenuItem::with_id("quit", "Закрыть BLOKIROVKA", true, None);
         let sep1 = PredefinedMenuItem::separator();
         let sep2 = PredefinedMenuItem::separator();
 
@@ -66,7 +66,7 @@ impl Tray {
 
         let icon = TrayIconBuilder::new()
             .with_id("main")
-            .with_icon(crate::platform::icon::tray_icon(32, status_color(state.health)))
+            .with_icon(crate::platform::icon::tray_icon(32, status_color(&state)))
             .with_tooltip(tooltip(&state))
             .with_menu(Box::new(menu))
             .with_menu_on_left_click(false)
@@ -90,7 +90,7 @@ impl Tray {
             self.light = light;
             let _ = self
                 .icon
-                .set_icon(Some(crate::platform::icon::tray_icon(32, status_color(state.health))));
+                .set_icon(Some(crate::platform::icon::tray_icon(32, status_color(&state))));
         }
         if state == self.state {
             return;
@@ -107,11 +107,9 @@ impl Tray {
         if state.tg != self.state.tg {
             self.tg.set_checked(state.tg);
         }
-        if state.health != self.state.health {
-            let _ = self
-                .icon
-                .set_icon(Some(crate::platform::icon::tray_icon(32, status_color(state.health))));
-        }
+        let _ = self
+            .icon
+            .set_icon(Some(crate::platform::icon::tray_icon(32, status_color(&state))));
         let tip = tooltip(&state);
         if tip != self.last_tooltip {
             let _ = self.icon.set_tooltip(Some(&tip));
@@ -187,12 +185,18 @@ where
     }
 }
 
-fn status_color(health: u8) -> Option<[u8; 3]> {
-    match health {
-        0 => Some([71, 224, 160]),
-        1 => Some([245, 181, 68]),
-        _ => Some([255, 107, 107]),
+fn status_color(s: &TrayState) -> Option<[u8; 3]> {
+    // Сначала — реальная ошибка, потом режим: Auto, ручной, выключено.
+    if s.health >= 2 {
+        return Some([255, 107, 107]);
     }
+    if s.auto {
+        return Some([0x4C, 0x9A, 0xE0]);
+    }
+    if s.vpn || s.dpi || s.tg {
+        return Some([71, 224, 160]);
+    }
+    Some([0x8E, 0x8E, 0x97])
 }
 
 fn tooltip(s: &TrayState) -> String {
