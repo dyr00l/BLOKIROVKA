@@ -1,4 +1,4 @@
-//! Zapret: встроенный обход DPI — профиль, свои домены и автоподбор.
+//! Zapret: встроенный обход DPI — профили, свои домены и служебные параметры.
 //!
 //! Отдельного `winws.exe` больше нет: движок работает внутри приложения,
 //! поэтому здесь только профили и списки доменов.
@@ -34,7 +34,7 @@ pub fn show(ui: &mut egui::Ui, ctx: &mut UiCtx) {
 
     ui.add_space(10.0);
     if s.dpi.state == SubState::Error {
-        banner(ui, &s.dpi.detail, theme::danger(), ctx);
+        banner(ui, &s.dpi.detail, theme::danger());
     }
     if let Some(id) = &s.strategy {
         let name = dpi_native::profile(id)
@@ -47,11 +47,34 @@ pub fn show(ui: &mut egui::Ui, ctx: &mut UiCtx) {
                 small(ui, "работает");
             }
         });
-        ui.add_space(6.0);
+        ui.add_space(8.0);
     }
+
+    let mut tab = ctx.inputs.zapret_tab;
+    tabs(ui, &mut tab, &["Профили", "Домены", "Настройка"]);
+    ctx.inputs.zapret_tab = tab;
+    ui.add_space(10.0);
 
     let mut dirty = false;
     let mut bench = false;
+    match tab {
+        0 => profiles(ui, ctx, &mut dirty, &mut bench),
+        1 => domains(ui, ctx, &mut dirty),
+        _ => settings(ui, ctx),
+    }
+
+    if bench {
+        ctx.send(Command::Benchmark);
+    }
+    if dirty {
+        ctx.save();
+        ctx.toast("Zapret: настройки сохранены");
+    }
+}
+
+/// Профили: автоподбор, ручной выбор и бенчмарк.
+fn profiles(ui: &mut egui::Ui, ctx: &mut UiCtx, dirty: &mut bool, bench: &mut bool) {
+    let s = ctx.snap;
     let cfg = &mut *ctx.cfg;
 
     card(ui, |ui| {
@@ -60,7 +83,7 @@ pub fn show(ui: &mut egui::Ui, ctx: &mut UiCtx) {
             "Профиль",
             Some("Auto меняет профиль сам, если сеть его не принимает"),
         );
-        dirty |= switch(ui, &mut cfg.dpi.auto_strategy, "Подбирать профиль автоматически")
+        *dirty |= switch(ui, &mut cfg.dpi.auto_strategy, "Подбирать профиль автоматически")
             .changed();
         ui.add_space(6.0);
 
@@ -85,9 +108,12 @@ pub fn show(ui: &mut egui::Ui, ctx: &mut UiCtx) {
                     .width(260.0)
                     .show_ui(ui, |ui| {
                         for profile in dpi_native::PROFILES {
-                            if ui.selectable_label(current == profile.id, profile.name).clicked() {
+                            if ui
+                                .selectable_label(current == profile.id, profile.name)
+                                .clicked()
+                            {
                                 cfg.dpi.strategy = Some(profile.id.to_string());
-                                dirty = true;
+                                *dirty = true;
                             }
                         }
                     });
@@ -96,8 +122,15 @@ pub fn show(ui: &mut egui::Ui, ctx: &mut UiCtx) {
                 small(ui, profile.hint);
             }
         });
+    });
+    ui.add_space(10.0);
 
-        ui.add_space(8.0);
+    card(ui, |ui| {
+        section(
+            ui,
+            "Подбор профиля",
+            Some("короткий бенчмарк перебирает профили на текущей сети"),
+        );
         ui.horizontal(|ui| {
             if s.bench.running {
                 let progress = if s.bench.total > 0 {
@@ -107,7 +140,7 @@ pub fn show(ui: &mut egui::Ui, ctx: &mut UiCtx) {
                 };
                 small(ui, progress);
             } else if action_button(ui, "Подобрать профиль", theme::accent(), false) {
-                bench = true;
+                *bench = true;
             }
             if !s.bench.running {
                 if let Some(best) = &s.bench.best {
@@ -118,8 +151,16 @@ pub fn show(ui: &mut egui::Ui, ctx: &mut UiCtx) {
                 }
             }
         });
+        small(
+            ui,
+            "Пока идёт подбор, обход снимается на несколько секунд — это нормально.",
+        );
     });
-    ui.add_space(10.0);
+}
+
+/// Домены: свои исключения плюс понятный список того, что обходится само.
+fn domains(ui: &mut egui::Ui, ctx: &mut UiCtx, dirty: &mut bool) {
+    let cfg = &mut *ctx.cfg;
 
     card(ui, |ui| {
         section(ui, "Свои домены для обхода", Some("добавляются к авто-списку"));
@@ -147,7 +188,7 @@ pub fn show(ui: &mut egui::Ui, ctx: &mut UiCtx) {
                 if domain.contains('.') && !cfg.dpi.hostlist_extra.contains(&domain) {
                     cfg.dpi.hostlist_extra.push(domain);
                     ctx.inputs.zapret_domain.clear();
-                    dirty = true;
+                    *dirty = true;
                 }
             }
         });
@@ -179,21 +220,74 @@ pub fn show(ui: &mut egui::Ui, ctx: &mut UiCtx) {
             });
             if let Some(domain) = remove {
                 cfg.dpi.hostlist_extra.retain(|d| d != &domain);
-                dirty = true;
+                *dirty = true;
             }
         }
     });
+    ui.add_space(10.0);
 
-    if bench {
-        ctx.send(Command::Benchmark);
-    }
-    if dirty {
-        ctx.save();
-        ctx.toast("Zapret: настройки сохранены");
-    }
+    let services = crate::core::targets::services();
+    let domains_total: usize = services.iter().map(|s| s.domains.len()).sum();
+    card(ui, |ui| {
+        section(
+            ui,
+            "Автоматически",
+            Some("эти сервисы обходятся без настройки"),
+        );
+        ui.horizontal_wrapped(|ui| {
+            for service in &services {
+                pill(ui, service.title, theme::text_dim());
+            }
+        });
+        ui.add_space(6.0);
+        small(
+            ui,
+            format!(
+                "{} сервисов, {} доменов — профиль применяет обход к ним сразу.",
+                services.len(),
+                domains_total
+            ),
+        );
+    });
 }
 
-fn banner(ui: &mut egui::Ui, text: &str, color: egui::Color32, _ctx: &mut UiCtx) {
+/// Настройка: что за движок работает и как его проверить.
+fn settings(ui: &mut egui::Ui, ctx: &mut UiCtx) {
+    let s = ctx.snap;
+
+    card(ui, |ui| {
+        section(ui, "Движок", Some("работает внутри приложения"));
+        kv(ui, "Драйвер", "WinDivert (встроен)", theme::text());
+        kv(ui, "Профилей", "3", theme::text());
+        kv(ui, "Сеть", &s.network, theme::text());
+        kv(ui, "Состояние", s.dpi.state.label(), subsystem_color(&s.dpi));
+        if !s.dpi.detail.is_empty() && s.dpi.detail != s.dpi.state.label() {
+            ui.add_space(4.0);
+            small(ui, &s.dpi.detail);
+        }
+    });
+    ui.add_space(10.0);
+
+    card(ui, |ui| {
+        section(ui, "Проверка", Some("пробы сервисов идут в фоне, интерфейс не блокируется"));
+        ui.horizontal(|ui| {
+            if action_button(ui, "Проверить сейчас", theme::accent(), false) {
+                ctx.send(Command::ProbeNow);
+            }
+            if s.probing {
+                small(ui, "идёт проверка…");
+            } else if let Some(secs) = s.last_probe_secs {
+                small(ui, format!("последняя проверка: {secs} с назад"));
+            }
+        });
+        small(
+            ui,
+            "Если сервис не открывается, Auto сначала пробует другой профиль, потом VPN.",
+        );
+    });
+}
+
+fn banner(ui: &mut egui::Ui, text: &str, color: egui::Color32) {
     egui::Frame::new()
         .fill(theme::tint(color, 24))
         .stroke(egui::Stroke::new(1.0_f32, theme::tint(color, 85)))

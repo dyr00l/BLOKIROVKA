@@ -9,6 +9,7 @@ gui-out.txt
 recent-log.txt
 # Скриншоты для ручной проверки интерфейса
 shot*.png
+.tmp-*.png
 zoom*.png
 titlebar*.png
 click-test.png

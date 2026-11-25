@@ -58,6 +58,20 @@ impl Screen {
         Screen::Zapret,
         Screen::Tgws,
     ];
+
+    /// Разбор `--page` для отладочного запуска: сразу открыть нужный экран.
+    pub fn from_id(id: &str) -> Option<Self> {
+        match id.trim().to_ascii_lowercase().as_str() {
+            "home" | "обзор" => Some(Self::Home),
+            "vpn" => Some(Self::Vpn),
+            "zapret" | "dpi" => Some(Self::Zapret),
+            "tg" | "tgws" | "tgwsproxy" => Some(Self::Tgws),
+            "services" | "сервисы" => Some(Self::Services),
+            "settings" | "настройки" => Some(Self::Settings),
+            "logs" | "журнал" => Some(Self::Logs),
+            _ => None,
+        }
+    }
 }
 
 #[derive(Default)]
@@ -65,6 +79,10 @@ pub struct Inputs {
     pub server_link: String,
     pub sub_url: String,
     pub vpn_tab: usize,
+    /// Вкладка Zapret: 0 — профили, 1 — домены, 2 — настройка.
+    pub zapret_tab: usize,
+    /// Вкладка TgWsProxy: 0 — профили, 1 — домены, 2 — настройка.
+    pub tg_tab: usize,
     pub zapret_domain: String,
     pub settings: Option<settings::SettingsDraft>,
     /// Вкладка настроек: 0 — параметры, 1 — журнал, 2 — диагностика.

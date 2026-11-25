@@ -30,6 +30,7 @@ impl App {
         paths: Paths,
         cfg: AppConfig,
         start_hidden: bool,
+        start_page: Option<(Screen, Option<usize>)>,
     ) -> Self {
         crate::theme::install(&cc.egui_ctx);
         let maximized = cfg.ui.window_maximized;
@@ -37,18 +38,32 @@ impl App {
         let handle = crate::core::runtime::spawn(cc.egui_ctx.clone(), paths.clone(), cfg.clone());
         let snapshot = handle.snapshot();
         spawn_tray(handle.clone(), tray_state(&snapshot));
+        let (screen, tab) = match start_page {
+            Some((screen, tab)) => (screen, tab),
+            None => (Screen::Home, None),
+        };
+        let mut inputs = Inputs::new();
+        if let Some(tab) = tab {
+            match screen {
+                Screen::Vpn => inputs.vpn_tab = tab,
+                Screen::Zapret => inputs.zapret_tab = tab,
+                Screen::Tgws => inputs.tg_tab = tab,
+                Screen::Settings => inputs.settings_tab = tab,
+                _ => {}
+            }
+        }
         Self {
             handle,
             cfg,
             paths,
             allow_close: false,
-            screen: Screen::Home,
-            inputs: Inputs::new(),
+            screen,
+            inputs,
             toast: None,
             maximized,
             nav_collapsed,
             hide_frames: if start_hidden { 2 } else { 0 },
-            history: vec![Screen::Home],
+            history: vec![screen],
             history_pos: 0,
             size_dirty: None,
             last_size: None,

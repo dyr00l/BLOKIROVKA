@@ -51,6 +51,7 @@ fn main() -> eframe::Result {
         println!("  --silent      запуск свёрнутым в трей");
         println!("  --check       диагностика окружения без интерфейса");
         println!("  --multi       запуск рядом с другим экземпляром (отладка)");
+        println!("  --page <id>   сразу открыть экран: home, vpn, zapret, tgws, settings, logs[:вкладка]");
         println!("  --verbose     подробный журнал");
         return Ok(());
     }
@@ -136,6 +137,18 @@ fn main() -> eframe::Result {
     }
 
     let start_hidden = silent || cfg.ui.start_minimized;
+    // Отладочный флаг: сразу открыть нужный экран (--page zapret, --page tgws:2).
+    let start_page = args
+        .iter()
+        .position(|a| a == "--page")
+        .and_then(|i| args.get(i + 1))
+        .and_then(|value| {
+            let (id, tab) = match value.split_once(':') {
+                Some((id, tab)) => (id, tab.parse::<usize>().ok()),
+                None => (value.as_str(), None),
+            };
+            ui::Screen::from_id(id).map(|screen| (screen, tab))
+        });
     let width = cfg.ui.window_width.clamp(940.0, 3840.0);
     let height = cfg.ui.window_height.clamp(660.0, 2160.0);
     let options = eframe::NativeOptions {
@@ -157,7 +170,15 @@ fn main() -> eframe::Result {
     let result = eframe::run_native(
         "BLOKIROVKA",
         options,
-        Box::new(move |cc| Ok(Box::new(app::App::new(cc, paths, cfg, start_hidden)))),
+        Box::new(move |cc| {
+            Ok(Box::new(app::App::new(
+                cc,
+                paths,
+                cfg,
+                start_hidden,
+                start_page,
+            )))
+        }),
     );
 
     // Даём движку мгновение дописать состояние и остановить процессы.
