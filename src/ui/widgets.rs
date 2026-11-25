@@ -200,7 +200,7 @@ pub fn state_color(state: SubState) -> Color32 {
     }
 }
 
-/// Базовая карточка Fluent: слой `CARD`, рамка 1 px, радиус 8.
+/// Базовая карточка Fluent: слой `CARD`, рамка 1 px, радиус 12.
 pub fn card_frame() -> egui::Frame {
     egui::Frame::new()
         .fill(theme::card())
@@ -285,7 +285,7 @@ pub fn pill(ui: &mut Ui, text: impl Into<String>, color: Color32) -> Response {
         painter.rect(
             rect,
             CornerRadius::same(theme::RADIUS_PILL),
-            Color32::from_rgba_unmultiplied(255, 255, 255, 10),
+            theme::overlay(10),
             Stroke::new(1.0_f32, theme::stroke()),
             StrokeKind::Inside,
         );
@@ -302,7 +302,7 @@ pub fn pill(ui: &mut Ui, text: impl Into<String>, color: Color32) -> Response {
 pub fn pill_button(ui: &mut Ui, text: impl Into<String>, color: Color32) -> Response {
     ui.add(
         egui::Button::new(egui::RichText::new(text.into()).size(11.5).color(color))
-            .fill(Color32::from_rgba_unmultiplied(255, 255, 255, 10))
+            .fill(theme::overlay(10))
             .stroke(Stroke::new(1.0_f32, theme::stroke()))
             .corner_radius(CornerRadius::same(theme::RADIUS_PILL))
             .min_size(Vec2::new(0.0, 22.0)),
@@ -693,7 +693,7 @@ pub fn action_card(ui: &mut Ui, width: f32, data: &CardData<'_>) -> Response {
         if data.active {
             data.accent.gamma_multiply(0.18)
         } else {
-            Color32::from_rgba_unmultiplied(255, 255, 255, 10)
+            theme::overlay(10)
         },
     );
     draw_icon(
@@ -1223,7 +1223,7 @@ pub fn icon_badge(ui: &mut Ui, icon: Icon, color: Color32, size: f32) {
     ui.painter().rect_filled(
         rect,
         CornerRadius::same(8),
-        Color32::from_rgba_unmultiplied(255, 255, 255, 10),
+        theme::overlay(10),
     );
     draw_icon(&ui.painter().clone(), rect.shrink(size * 0.26), icon, color);
 }
