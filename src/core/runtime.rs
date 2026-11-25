@@ -18,7 +18,7 @@ use crate::core::gamemode::{self, GameStatus};
 use crate::core::health::{HealthLevel, HealthTracker, ServiceHealth};
 use crate::core::probe::{ProbePath, ProbeResult, Prober};
 use crate::core::state::LearnedState;
-use crate::core::{network, targets};
+use crate::core::{ai, network, targets};
 use crate::platform::job::JobObject;
 use crate::platform::winapi;
 
@@ -198,6 +198,11 @@ pub struct Snapshot {
     pub last_probe_secs: Option<u64>,
     pub probing: bool,
     pub proxy_ok: Option<bool>,
+    /// Обход ИИ: сколько доменов закреплено в hosts и что пошло не так.
+    pub ai_pinned: usize,
+    pub ai_busy: bool,
+    pub ai_error: Option<String>,
+    pub ai_updated: Option<String>,
 }
 
 #[derive(Debug, Clone)]
@@ -218,6 +223,10 @@ pub enum Command {
     RemoveServer(String),
     ClearSplitDomains,
     RemoveSplitDomain(String),
+    /// Включить/выключить закрепление IP ИИ-сервисов в hosts.
+    SetAiHosts(bool),
+    /// Перерезолвить ИИ-домены и обновить блок в hosts.
+    RefreshAiHosts,
     Install(download::Component),
     /// Исправить один сервис: включить Zapret/TgWsProxy и добавить домены.
     FixService(String),
@@ -355,6 +364,10 @@ fn initial_snapshot(cfg: &AppConfig) -> Snapshot {
         last_probe_secs: None,
         probing: false,
         proxy_ok: None,
+        ai_pinned: ai::pinned_count(),
+        ai_busy: false,
+        ai_error: None,
+        ai_updated: None,
     }
 }
 
@@ -369,6 +382,13 @@ struct Managed {
     info: Subsystem,
     child: Option<process::ChildProc>,
     retry_at: Option<Instant>,
+}
+
+/// Итог работы с hosts: резолв и запись идут в отдельной задаче.
+enum AiResult {
+    Pinned(usize),
+    Cleared,
+    Error(String),
 }
 
 impl Managed {
@@ -460,6 +480,16 @@ pub struct Engine {
     vpn_key: Option<String>,
     tg_key: Option<String>,
 
+    /// Обход ИИ: результат резолва и записи hosts приходит отдельной задачей.
+    ai_tx: UnboundedSender<AiResult>,
+    ai_rx: UnboundedReceiver<AiResult>,
+    ai_busy: bool,
+    ai_checked: bool,
+    ai_desired: Option<bool>,
+    ai_pinned: usize,
+    ai_error: Option<String>,
+    ai_updated: Option<String>,
+
     servers: Vec<ParsedEntry>,
     pings: HashMap<String, Option<u64>>,
     last_system: Vec<ProbeResult>,
@@ -509,6 +539,7 @@ impl Engine {
         ctx: egui::Context,
     ) -> Self {
         let (line_tx, line_rx) = unbounded_channel();
+        let (ai_tx, ai_rx) = unbounded_channel();
         let admin = winapi::is_admin();
         let detected = network::current_id();
         // Если VPN уже поднят, ОС считает «своей» сетью TUN — берём последнюю
@@ -567,6 +598,14 @@ impl Engine {
             dpi_rotations: 0,
             vpn_key: None,
             tg_key: None,
+            ai_tx,
+            ai_rx,
+            ai_busy: false,
+            ai_checked: false,
+            ai_desired: None,
+            ai_pinned: ai::pinned_count(),
+            ai_error: None,
+            ai_updated: None,
             servers: Vec::new(),
             pings: HashMap::new(),
             last_system: Vec::new(),
@@ -665,6 +704,14 @@ impl Engine {
         self.apply_install_results();
         self.apply_bench_results();
         self.drain_probes();
+        self.poll_ai();
+        if !self.ai_checked {
+            self.ai_checked = true;
+            if self.cfg.dpi.ai_hosts {
+                self.ai_desired = Some(true);
+                self.drive_ai();
+            }
+        }
 
         // WARP проверяем отдельно, не дожидаясь проб: от него зависит,
         // имеет ли смысл запускать VPN — два туннеля конфликтуют.
@@ -835,6 +882,29 @@ impl Engine {
                 self.vpn_key = None;
                 self.save_config();
             }
+            Command::SetAiHosts(enabled) => {
+                self.cfg.dpi.ai_hosts = enabled;
+                self.save_config();
+                if enabled && !self.admin {
+                    self.ai_error = Some("нужны права администратора".into());
+                    self.log(
+                        LogLevel::Warn,
+                        "ai",
+                        "закрепление IP в hosts требует прав администратора",
+                    );
+                } else {
+                    self.ai_desired = Some(enabled);
+                    self.drive_ai();
+                }
+            }
+            Command::RefreshAiHosts => {
+                if !self.admin {
+                    self.ai_error = Some("нужны права администратора".into());
+                } else {
+                    self.ai_desired = Some(true);
+                    self.drive_ai();
+                }
+            }
             Command::Install(component) => self.spawn_install(component),
             Command::FixService(id) => {
                 if let Some(service) = targets::by_id(&id) {
@@ -984,6 +1054,7 @@ impl Engine {
         if incoming.dpi.strategy != old.dpi.strategy
             || incoming.dpi.custom_args != old.dpi.custom_args
             || incoming.dpi.hostlist_extra != old.dpi.hostlist_extra
+            || incoming.dpi.ai_bypass != old.dpi.ai_bypass
             || incoming.dpi.ipset_mode != old.dpi.ipset_mode
             || incoming.dpi.game_filter != old.dpi.game_filter
         {
@@ -1007,6 +1078,14 @@ impl Engine {
         self.cfg = incoming;
         if elevation_changed {
             self.sync_elevation();
+        }
+        if self.cfg.dpi.ai_hosts != old.dpi.ai_hosts {
+            if self.cfg.dpi.ai_hosts && !self.admin {
+                self.ai_error = Some("нужны права администратора".into());
+            } else {
+                self.ai_desired = Some(self.cfg.dpi.ai_hosts);
+                self.drive_ai();
+            }
         }
         self.save_config();
         self.log(LogLevel::Info, "settings", "настройки сохранены");
@@ -1908,9 +1987,72 @@ impl Engine {
 
     /// Домены, для которых работает обход: каталог сервисов, свои списки и
     /// выученные маршруты VPN.
+    /// Запускает одну операцию с hosts; если предыдущая ещё идёт, желаемое
+    /// состояние запоминается и применится сразу после её завершения.
+    fn drive_ai(&mut self) {
+        if self.ai_busy {
+            return;
+        }
+        let Some(enabled) = self.ai_desired.take() else {
+            return;
+        };
+        if !self.admin {
+            self.ai_error = Some("нужны права администратора".into());
+            return;
+        }
+        self.ai_busy = true;
+        self.ai_error = None;
+        let tx = self.ai_tx.clone();
+        tokio::spawn(async move {
+            let result = if enabled {
+                match crate::core::ai::refresh().await {
+                    Ok(n) => AiResult::Pinned(n),
+                    Err(err) => AiResult::Error(err),
+                }
+            } else {
+                match crate::core::ai::clear().await {
+                    Ok(_) => AiResult::Cleared,
+                    Err(err) => AiResult::Error(err),
+                }
+            };
+            let _ = tx.send(result);
+        });
+    }
+
+    fn poll_ai(&mut self) {
+        while let Ok(result) = self.ai_rx.try_recv() {
+            self.ai_busy = false;
+            match result {
+                AiResult::Pinned(n) => {
+                    self.ai_pinned = n;
+                    self.ai_error = None;
+                    self.ai_updated = Some(crate::util::now_rfc3339());
+                    self.log(
+                        LogLevel::Info,
+                        "ai",
+                        format!("hosts: закреплено {} ИИ-доменов", n),
+                    );
+                }
+                AiResult::Cleared => {
+                    self.ai_pinned = 0;
+                    self.ai_error = None;
+                    self.ai_updated = Some(crate::util::now_rfc3339());
+                    self.log(LogLevel::Info, "ai", "hosts: блок ИИ-сервисов удалён");
+                }
+                AiResult::Error(err) => {
+                    self.ai_error = Some(err.clone());
+                    self.log(LogLevel::Warn, "ai", format!("hosts: {err}"));
+                }
+            }
+        }
+        self.drive_ai();
+    }
+
     fn dpi_domains(&self) -> Vec<String> {
+        let ai_on = self.cfg.dpi.ai_bypass;
         let mut domains: Vec<String> = targets::services()
             .iter()
+            .filter(|s| ai_on || s.group != targets::Group::Ai)
             .flat_map(|s| s.domains.iter().map(|d| d.to_string()))
             .filter(|d| d.parse::<std::net::IpAddr>().is_err())
             .collect();
@@ -2675,6 +2817,10 @@ impl Engine {
             last_probe_secs: self.last_probe.map(|t| t.elapsed().as_secs()),
             probing: self.probing,
             proxy_ok: self.proxy_ok,
+            ai_pinned: self.ai_pinned,
+            ai_busy: self.ai_busy,
+            ai_error: self.ai_error.clone(),
+            ai_updated: self.ai_updated.clone(),
         };
         *self.snap.lock() = Arc::new(snapshot);
         self.ctx.request_repaint();

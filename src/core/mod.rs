@@ -1,5 +1,6 @@
 //! Ядро: конфиг, цели, пробы, здоровье, обучение, движок.
 
+pub mod ai;
 pub mod config;
 pub mod gamemode;
 pub mod health;

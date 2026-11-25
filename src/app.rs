@@ -97,12 +97,7 @@ impl App {
             egui::pos2(full.left() + 15.0, full.center().y - 9.0),
             egui::vec2(18.0, 18.0),
         );
-        crate::ui::widgets::draw_icon(
-            painter,
-            logo_rect,
-            crate::ui::widgets::Icon::Shield,
-            crate::theme::accent(),
-        );
+        crate::platform::icon::draw_logo(painter, logo_rect);
         painter.text(
             egui::pos2(full.left() + 40.0, full.center().y),
             egui::Align2::LEFT_CENTER,

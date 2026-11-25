@@ -409,6 +409,51 @@ pub fn services() -> Vec<Service> {
             ],
         },
         Service {
+            id: "copilot",
+            title: "Copilot",
+            group: Group::Ai,
+            critical: false,
+            domains: &[
+                "copilot.microsoft.com",
+                "copilot.cloud.microsoft",
+                "bing.com",
+                "bing.net",
+            ],
+            targets: vec![
+                http(
+                    "copilot",
+                    "https://copilot.microsoft.com/",
+                    Expect::AnyBelow(500),
+                    true,
+                ),
+                http("bing", "https://www.bing.com/", Expect::AnyBelow(500), true),
+            ],
+        },
+        Service {
+            id: "perplexity",
+            title: "Perplexity",
+            group: Group::Ai,
+            critical: false,
+            domains: &["perplexity.ai", "perplexity.com"],
+            targets: vec![http(
+                "web",
+                "https://www.perplexity.ai/",
+                Expect::AnyBelow(500),
+                true,
+            )],
+        },
+        Service {
+            id: "deepseek",
+            title: "DeepSeek",
+            group: Group::Ai,
+            critical: false,
+            domains: &["deepseek.com", "deepseek.ai"],
+            targets: vec![
+                http("chat", "https://chat.deepseek.com/", Expect::AnyBelow(500), true),
+                http("api", "https://api.deepseek.com/", Expect::AnyBelow(500), true),
+            ],
+        },
+        Service {
             id: "steam",
             title: "Steam",
             group: Group::Games,

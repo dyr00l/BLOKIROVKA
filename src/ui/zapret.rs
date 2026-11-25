@@ -159,7 +159,119 @@ fn profiles(ui: &mut egui::Ui, ctx: &mut UiCtx, dirty: &mut bool, bench: &mut bo
 }
 
 /// Домены: свои исключения плюс понятный список того, что обходится само.
+/// Обход ИИ-сервисов: DPI-домены и закрепление IP в hosts, как в RUnlock.
+fn ai_card(ui: &mut egui::Ui, ctx: &mut UiCtx, dirty: &mut bool) {
+    let s = ctx.snap;
+    let admin = s.admin;
+    let busy = s.ai_busy;
+    let pinned = s.ai_pinned;
+    let error = s.ai_error.clone();
+    let updated = s
+        .ai_updated
+        .as_deref()
+        .and_then(|t| t.get(11..16))
+        .map(|t| t.to_string());
+    let services: Vec<(&'static str, crate::core::health::HealthLevel)> =
+        crate::core::targets::services()
+            .into_iter()
+            .filter(|svc| svc.group == crate::core::targets::Group::Ai)
+            .map(|svc| {
+                let level = s
+                    .services
+                    .iter()
+                    .find(|h| h.id == svc.id)
+                    .map(|h| h.level)
+                    .unwrap_or(crate::core::health::HealthLevel::Unknown);
+                (svc.title, level)
+            })
+            .collect();
+
+    let mut set_hosts: Option<bool> = None;
+    let mut refresh = false;
+    let mut admin_needed = false;
+    {
+        let cfg = &mut *ctx.cfg;
+        card(ui, |ui| {
+            section(
+                ui,
+                "Обход ИИ-сервисов",
+                Some("ChatGPT, Gemini, Grok, Claude, Copilot — как в RUnlock, но на ПК"),
+            );
+            if switch(ui, &mut cfg.dpi.ai_bypass, "Обходить через Zapret (DPI)").changed() {
+                *dirty = true;
+            }
+            small(
+                ui,
+                "Домены ИИ входят в hostlist Zapret. Если провайдер подменяет DNS, \
+                 включите закрепление IP: адреса берутся через DoH, а не у провайдера.",
+            );
+            ui.add_space(6.0);
+            let mut hosts = cfg.dpi.ai_hosts;
+            if switch(ui, &mut hosts, "Закрепить IP в системном hosts").changed() {
+                if hosts && !admin {
+                    admin_needed = true;
+                } else {
+                    cfg.dpi.ai_hosts = hosts;
+                    set_hosts = Some(hosts);
+                }
+            }
+            small(
+                ui,
+                "Исходный hosts один раз сохраняется в hosts.blokirovka.bak. \
+                 Наш блок помечен комментариями и удаляется выключением.",
+            );
+
+            ui.add_space(4.0);
+            ui.horizontal(|ui| {
+                if busy {
+                    small(ui, "обновляю IP через DoH…");
+                } else if let Some(err) = &error {
+                    ui.label(
+                        egui::RichText::new(format!("hosts: {err}"))
+                            .size(11.5)
+                            .color(theme::danger()),
+                    );
+                } else if pinned > 0 {
+                    let when = updated
+                        .as_deref()
+                        .map(|t| format!(" · обновлено {t}"))
+                        .unwrap_or_default();
+                    small(ui, format!("закреплено {} доменов{when}", pinned));
+                } else {
+                    small(ui, "IP не закреплены — используется обычный DNS");
+                }
+                if cfg.dpi.ai_hosts && admin {
+                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                        if action_button(ui, "Обновить IP", theme::accent(), false) {
+                            refresh = true;
+                        }
+                    });
+                }
+            });
+
+            ui.add_space(6.0);
+            ui.horizontal_wrapped(|ui| {
+                for (title, level) in &services {
+                    pill(ui, *title, health_color(*level));
+                }
+            });
+        });
+    }
+    if let Some(enabled) = set_hosts {
+        ctx.send(Command::SetAiHosts(enabled));
+    }
+    if refresh {
+        ctx.send(Command::RefreshAiHosts);
+    }
+    if admin_needed {
+        ctx.toast("Нужны права администратора — перезапустите приложение с правами");
+    }
+}
+
 fn domains(ui: &mut egui::Ui, ctx: &mut UiCtx, dirty: &mut bool) {
+    ai_card(ui, ctx, dirty);
+    ui.add_space(10.0);
+
     let cfg = &mut *ctx.cfg;
 
     card(ui, |ui| {
