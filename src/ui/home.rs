@@ -18,7 +18,7 @@ pub fn show(ui: &mut egui::Ui, ctx: &mut UiCtx) {
     page_header(ui, "Обзор", &format!("Сеть · {}", s.network), |ui| {
         let auto_color = if s.auto { theme::ok() } else { theme::text_faint() };
         let text = if s.auto { "Auto включено" } else { "Auto выключено" };
-        if pill(ui, text, auto_color)
+        if pill_button(ui, text, auto_color)
             .on_hover_text("Автоматически выбирает Zapret или VPN для проблемных сервисов")
             .clicked()
         {
@@ -30,6 +30,17 @@ pub fn show(ui: &mut egui::Ui, ctx: &mut UiCtx) {
     });
 
     ui.add_space(10.0);
+
+    if s.auto && s.warp_connected {
+        ui.label(
+            egui::RichText::new(
+                "Auto включён, но WARP подключён: проверки начнутся после его выключения.",
+            )
+            .size(11.5)
+            .color(theme::warn()),
+        );
+        ui.add_space(8.0);
+    }
 
     if !s.admin {
         admin_banner(ui, ctx);

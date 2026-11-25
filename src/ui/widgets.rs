@@ -127,6 +127,22 @@ pub fn pill(ui: &mut Ui, text: impl Into<String>, color: Color32) -> Response {
         .response
 }
 
+/// Кликабельная пилюля: тот же вид, но с настоящей зоной клика.
+///
+/// `Frame::show` возвращает ответ с `Sense::hover`, поэтому `.clicked()`
+/// у обычной `pill` никогда не срабатывал — кнопка «Auto» на «Обзоре»
+/// выглядела рабочей, но не нажималась.
+pub fn pill_button(ui: &mut Ui, text: impl Into<String>, color: Color32) -> Response {
+    ui.add(
+        egui::Button::new(egui::RichText::new(text.into()).size(11.5).color(color))
+            .fill(Color32::from_rgba_unmultiplied(255, 255, 255, 10))
+            .stroke(Stroke::new(1.0_f32, theme::stroke()))
+            .corner_radius(CornerRadius::same(theme::RADIUS_PILL))
+            .min_size(Vec2::new(0.0, 22.0)),
+    )
+    .on_hover_cursor(egui::CursorIcon::PointingHand)
+}
+
 pub fn status_dot(ui: &mut Ui, color: Color32) {
     let (rect, _) = ui.allocate_exact_size(Vec2::splat(8.0), Sense::hover());
     ui.painter().circle_filled(rect.center(), 3.0, color);
