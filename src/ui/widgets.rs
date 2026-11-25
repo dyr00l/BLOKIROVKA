@@ -13,6 +13,8 @@ use crate::core::health::HealthLevel;
 use crate::core::runtime::{SubState, Subsystem};
 use crate::theme;
 
+/// Иконки приложения. Все глифы — из Material Symbols Rounded
+/// (см. `ui::icons`), поэтому стиль один на всех экранах.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Icon {
     Home,
@@ -25,6 +27,148 @@ pub enum Icon {
     List,
     Grid,
     Gear,
+    Wifi,
+    WifiOff,
+    Dns,
+    Speed,
+    Build,
+    Sync,
+    Key,
+    Power,
+    Add,
+    Delete,
+    Edit,
+    Check,
+    Close,
+    ChevronRight,
+    ChevronLeft,
+    ExpandMore,
+    Search,
+    Tune,
+    Rule,
+    Terminal,
+    Article,
+    History,
+    ArrowBack,
+    ArrowForward,
+    Download,
+    Upload,
+    Link,
+    Lan,
+    SwapVert,
+    Filter,
+    Play,
+    Stop,
+    Restart,
+    Help,
+    Verified,
+    Location,
+    Rocket,
+    Language,
+    Devices,
+    DataUsage,
+    Timer,
+    Security,
+    Bug,
+    Construction,
+    Healing,
+    SmartToy,
+    Folder,
+    Description,
+    Block,
+    Person,
+    Notifications,
+    Schedule,
+    CloudDownload,
+    CloudOff,
+    InstallDesktop,
+    AdminPanel,
+    ManageAccounts,
+    Dashboard,
+    Insights,
+    Monitoring,
+    Minimize,
+    Maximize,
+}
+
+impl Icon {
+    fn glyph(self) -> char {
+        use super::icons;
+        match self {
+            Icon::Home => icons::HOME,
+            Icon::Globe => icons::PUBLIC,
+            Icon::Bolt => icons::BOLT,
+            Icon::Plane => icons::SEND,
+            Icon::Shield => icons::SHIELD,
+            Icon::Server => icons::DNS,
+            Icon::Spark => icons::AUTO_AWESOME,
+            Icon::List => icons::LIST_ALT,
+            Icon::Grid => icons::GRID_VIEW,
+            Icon::Gear => icons::SETTINGS,
+            Icon::Wifi => icons::WIFI,
+            Icon::WifiOff => icons::WIFI_OFF,
+            Icon::Dns => icons::DNS,
+            Icon::Speed => icons::SPEED,
+            Icon::Build => icons::BUILD,
+            Icon::Sync => icons::SYNC,
+            Icon::Key => icons::KEY,
+            Icon::Power => icons::POWER_SETTINGS_NEW,
+            Icon::Add => icons::ADD,
+            Icon::Delete => icons::DELETE,
+            Icon::Edit => icons::EDIT,
+            Icon::Check => icons::CHECK_CIRCLE,
+            Icon::Close => icons::CLOSE,
+            Icon::ChevronRight => icons::CHEVRON_RIGHT,
+            Icon::ChevronLeft => icons::CHEVRON_LEFT,
+            Icon::ExpandMore => icons::EXPAND_MORE,
+            Icon::Search => icons::SEARCH,
+            Icon::Tune => icons::TUNE,
+            Icon::Rule => icons::RULE,
+            Icon::Terminal => icons::TERMINAL,
+            Icon::Article => icons::ARTICLE,
+            Icon::History => icons::HISTORY,
+            Icon::ArrowBack => icons::ARROW_BACK,
+            Icon::ArrowForward => icons::ARROW_FORWARD,
+            Icon::Download => icons::DOWNLOAD,
+            Icon::Upload => icons::UPLOAD,
+            Icon::Link => icons::LINK,
+            Icon::Lan => icons::LAN,
+            Icon::SwapVert => icons::SWAP_VERT,
+            Icon::Filter => icons::FILTER_ALT,
+            Icon::Play => icons::PLAY_ARROW,
+            Icon::Stop => icons::STOP_CIRCLE,
+            Icon::Restart => icons::RESTART_ALT,
+            Icon::Help => icons::HELP,
+            Icon::Verified => icons::VERIFIED,
+            Icon::Location => icons::LOCATION_ON,
+            Icon::Rocket => icons::ROCKET_LAUNCH,
+            Icon::Language => icons::LANGUAGE,
+            Icon::Devices => icons::DEVICES,
+            Icon::DataUsage => icons::DATA_USAGE,
+            Icon::Timer => icons::TIMER,
+            Icon::Security => icons::SECURITY,
+            Icon::Bug => icons::BUG_REPORT,
+            Icon::Construction => icons::CONSTRUCTION,
+            Icon::Healing => icons::HEALING,
+            Icon::SmartToy => icons::SMART_TOY,
+            Icon::Folder => icons::FOLDER,
+            Icon::Description => icons::DESCRIPTION,
+            Icon::Block => icons::BLOCK,
+            Icon::Person => icons::PERSON,
+            Icon::Notifications => icons::NOTIFICATIONS,
+            Icon::Schedule => icons::SCHEDULE,
+            Icon::CloudDownload => icons::CLOUD_DOWNLOAD,
+            Icon::CloudOff => icons::CLOUD_OFF,
+            Icon::InstallDesktop => icons::INSTALL_DESKTOP,
+            Icon::AdminPanel => icons::ADMIN_PANEL_SETTINGS,
+            Icon::ManageAccounts => icons::MANAGE_ACCOUNTS,
+            Icon::Dashboard => icons::DASHBOARD,
+            Icon::Insights => icons::INSIGHTS,
+            Icon::Monitoring => icons::MONITORING,
+            Icon::Minimize => icons::MINIMIZE,
+            Icon::Maximize => icons::MAXIMIZE,
+        }
+    }
 }
 
 pub fn mix(a: Color32, b: Color32, t: f32) -> Color32 {
@@ -41,7 +185,12 @@ pub fn health_color(level: HealthLevel) -> Color32 {
 }
 
 pub fn subsystem_color(sys: &Subsystem) -> Color32 {
-    match sys.state {
+    state_color(sys.state)
+}
+
+/// Цвет состояния подсистемы без её подробностей.
+pub fn state_color(state: SubState) -> Color32 {
+    match state {
         SubState::Running => theme::ok(),
         SubState::Starting | SubState::Stopping => theme::warn(),
         SubState::Paused => theme::warn(),
@@ -159,8 +308,19 @@ pub fn kv(ui: &mut Ui, key: &str, value: &str, color: Color32) {
 
 /// Пункт навигации: иконка + подпись, скругление 8, индикатор акцента.
 pub fn nav_item(ui: &mut Ui, selected: bool, icon: Icon, label: &str) -> bool {
+    nav_item_state(ui, selected, icon, label, false)
+}
+
+/// То же, но умеет сворачиваться до одной иконки: подпись уходит в подсказку.
+pub fn nav_item_state(
+    ui: &mut Ui,
+    selected: bool,
+    icon: Icon,
+    label: &str,
+    collapsed: bool,
+) -> bool {
     let width = ui.available_width();
-    let (rect, resp) = ui.allocate_exact_size(Vec2::new(width, 40.0), Sense::click());
+    let (rect, resp) = ui.allocate_exact_size(Vec2::new(width, 42.0), Sense::click());
     let painter = ui.painter();
     if selected {
         painter.rect_filled(
@@ -168,18 +328,22 @@ pub fn nav_item(ui: &mut Ui, selected: bool, icon: Icon, label: &str) -> bool {
             CornerRadius::same(8),
             theme::accent().gamma_multiply(0.14),
         );
-        let bar = Rect::from_min_size(
-            Pos2::new(rect.left() + 2.0, rect.center().y - 9.0),
-            Vec2::new(3.0, 18.0),
-        );
-        painter.rect_filled(bar, CornerRadius::same(2), theme::accent());
+        if !collapsed {
+            let bar = Rect::from_min_size(
+                Pos2::new(rect.left() + 2.0, rect.center().y - 9.0),
+                Vec2::new(3.0, 18.0),
+            );
+            painter.rect_filled(bar, CornerRadius::same(2), theme::accent());
+        }
     } else if resp.hovered() {
         painter.rect_filled(rect, CornerRadius::same(8), theme::card_hover());
     }
-    let icon_rect = Rect::from_center_size(
-        Pos2::new(rect.left() + 25.0, rect.center().y),
-        Vec2::splat(17.0),
-    );
+    let icon_x = if collapsed {
+        rect.center().x
+    } else {
+        rect.left() + 25.0
+    };
+    let icon_rect = Rect::from_center_size(Pos2::new(icon_x, rect.center().y), Vec2::splat(19.0));
     draw_icon(
         painter,
         icon_rect,
@@ -190,18 +354,44 @@ pub fn nav_item(ui: &mut Ui, selected: bool, icon: Icon, label: &str) -> bool {
             theme::text_faint()
         },
     );
-    painter.text(
-        Pos2::new(rect.left() + 44.0, rect.center().y),
-        Align2::LEFT_CENTER,
-        label,
-        egui::FontId::proportional(14.0),
-        if selected {
-            theme::text()
-        } else {
-            theme::text_dim()
-        },
+    if !collapsed {
+        painter.text(
+            Pos2::new(rect.left() + 46.0, rect.center().y),
+            Align2::LEFT_CENTER,
+            label,
+            egui::FontId::proportional(14.0),
+            if selected {
+                theme::text()
+            } else {
+                theme::text_dim()
+            },
+        );
+    }
+    let resp = resp
+        .on_hover_cursor(egui::CursorIcon::PointingHand)
+        .on_hover_text(if collapsed { label } else { "" });
+    resp.clicked()
+}
+
+/// Кнопка-иконка без фона: для сворачивания панели и заголовков.
+pub fn icon_button(ui: &mut Ui, icon: Icon, size: f32, tooltip: &str) -> bool {
+    let (rect, resp) = ui.allocate_exact_size(Vec2::splat(size), Sense::click());
+    if resp.hovered() {
+        ui.painter().rect_filled(
+            rect,
+            CornerRadius::same(6),
+            theme::card_hover(),
+        );
+    }
+    draw_icon(
+        ui.painter(),
+        rect.shrink(size * 0.24),
+        icon,
+        if resp.hovered() { theme::text() } else { theme::text_dim() },
     );
-    resp.on_hover_cursor(egui::CursorIcon::PointingHand).clicked()
+    resp.on_hover_cursor(egui::CursorIcon::PointingHand)
+        .on_hover_text(tooltip)
+        .clicked()
 }
 
 /// Группа вкладок внутри раздела: активная — на карточке, остальные прозрачные.
@@ -434,116 +624,14 @@ pub fn action_card(ui: &mut Ui, width: f32, data: &CardData<'_>) -> Response {
 }
 
 pub fn draw_icon(painter: &egui::Painter, rect: Rect, icon: Icon, color: Color32) {
-    let c = rect.center();
-    let r = rect.width().min(rect.height()) * 0.5;
-    let stroke = Stroke::new(1.7_f32, color);
-    let pt = |x: f32, y: f32| Pos2::new(rect.left() + x * rect.width(), rect.top() + y * rect.height());
-    match icon {
-        Icon::Globe => {
-            // Все иконки сайдбара рисуются в одном оптическом размере:
-            // глобус не должен быть крупнее дома или шестерёнки.
-            let rr = r * 0.84;
-            painter.circle_stroke(c, rr, stroke);
-            painter.line_segment([pt(0.08, 0.5), pt(0.92, 0.5)], stroke);
-            let ellipse = |rx: f32| {
-                let mut points = Vec::new();
-                for i in 0..=32 {
-                    let a = i as f32 / 32.0 * std::f32::consts::TAU;
-                    points.push(Pos2::new(c.x + rx * a.cos(), c.y + rr * a.sin()));
-                }
-                Shape::line(points, Stroke::new(1.2_f32, color))
-            };
-            painter.add(ellipse(rr * 0.48));
-        }
-        Icon::Bolt => {
-            let points = vec![
-                pt(0.58, 0.10),
-                pt(0.26, 0.55),
-                pt(0.47, 0.55),
-                pt(0.42, 0.90),
-                pt(0.74, 0.45),
-                pt(0.53, 0.45),
-            ];
-            painter.add(Shape::convex_polygon(points, color, Stroke::NONE));
-        }
-        Icon::Plane => {
-            let points = vec![pt(0.10, 0.62), pt(0.90, 0.18), pt(0.64, 0.88), pt(0.48, 0.58)];
-            painter.add(Shape::convex_polygon(points, color, Stroke::NONE));
-            painter.line_segment([pt(0.48, 0.58), pt(0.90, 0.18)], Stroke::new(1.0_f32, color));
-        }
-        Icon::Shield => {
-            let points = vec![
-                pt(0.5, 0.06),
-                pt(0.88, 0.20),
-                pt(0.85, 0.58),
-                pt(0.5, 0.94),
-                pt(0.15, 0.58),
-                pt(0.12, 0.20),
-            ];
-            painter.add(Shape::closed_line(points, stroke));
-        }
-        Icon::Server => {
-            for i in 0..3 {
-                let y = 0.18 + i as f32 * 0.24;
-                painter.rect_stroke(
-                    Rect::from_min_size(
-                        pt(0.12, y),
-                        Vec2::new(rect.width() * 0.76, rect.height() * 0.16),
-                    ),
-                    CornerRadius::same(3),
-                    stroke,
-                    StrokeKind::Inside,
-                );
-            }
-        }
-        Icon::Home => {
-            let points = vec![
-                pt(0.10, 0.48),
-                pt(0.50, 0.12),
-                pt(0.90, 0.48),
-            ];
-            painter.add(Shape::line(points, stroke));
-            painter.rect_stroke(
-                Rect::from_min_max(pt(0.20, 0.44), pt(0.80, 0.90)),
-                CornerRadius::same(2),
-                stroke,
-                StrokeKind::Inside,
-            );
-        }
-        Icon::List => {
-            for i in 0..3 {
-                let y = 0.22 + i as f32 * 0.28;
-                painter.circle_filled(pt(0.14, y), 1.5, color);
-                painter.line_segment([pt(0.26, y), pt(0.86, y)], stroke);
-            }
-        }
-        Icon::Gear => {
-            painter.circle_stroke(c, r * 0.34, stroke);
-            for i in 0..8 {
-                let a = i as f32 * std::f32::consts::TAU / 8.0;
-                let inner = Pos2::new(c.x + r * 0.56 * a.cos(), c.y + r * 0.56 * a.sin());
-                let outer = Pos2::new(c.x + r * 0.84 * a.cos(), c.y + r * 0.84 * a.sin());
-                painter.line_segment([inner, outer], stroke);
-            }
-        }
-        Icon::Spark => {
-            painter.line_segment([pt(0.5, 0.08), pt(0.5, 0.92)], stroke);
-            painter.line_segment([pt(0.08, 0.5), pt(0.92, 0.5)], stroke);
-            painter.line_segment([pt(0.22, 0.22), pt(0.78, 0.78)], Stroke::new(1.2_f32, color));
-            painter.line_segment([pt(0.78, 0.22), pt(0.22, 0.78)], Stroke::new(1.2_f32, color));
-        }
-        Icon::Grid => {
-            // Четыре квадрата: «плитка сервисов» читается лучше искры.
-            for (x, y) in [(0.12, 0.12), (0.54, 0.12), (0.12, 0.54), (0.54, 0.54)] {
-                painter.rect_stroke(
-                    Rect::from_min_size(pt(x, y), Vec2::new(rect.width() * 0.34, rect.height() * 0.34)),
-                    CornerRadius::same(3),
-                    stroke,
-                    StrokeKind::Inside,
-                );
-            }
-        }
-    }
+    let size = rect.width().min(rect.height()).max(1.0);
+    painter.text(
+        rect.center(),
+        Align2::CENTER_CENTER,
+        icon.glyph(),
+        theme::icon_font(size),
+        color,
+    );
 }
 
 /// Маленький настоящий флаг вместо эмодзи: в Segoe UI нет цветных флагов,
