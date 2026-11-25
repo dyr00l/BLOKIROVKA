@@ -5,6 +5,7 @@ pub mod job;
 pub mod logging;
 pub mod shortcut;
 pub mod single_instance;
+pub mod sysproxy;
 pub mod tray;
 pub mod warp;
 pub mod winapi;
