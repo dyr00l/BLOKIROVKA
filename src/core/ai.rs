@@ -228,7 +228,8 @@ async fn write_hosts(entries: &[(String, Vec<IpAddr>)]) -> Result<(), String> {
         .map_err(|err| format!("не записать hosts: {err}"))
 }
 
-fn flush_dns() {
+/// Сбрасывает кэш DNS. Публичная, потому что нужна и «Починить интернет».
+pub fn flush_dns() {
     #[cfg(windows)]
     {
         // windows-sys не даёт функцию сброса кэша DNS, поэтому объявляем сами.
@@ -239,6 +240,28 @@ fn flush_dns() {
         unsafe {
             DnsFlushResolverCache();
         }
+    }
+}
+
+/// Снимает системный прокси, который могли оставить другие программы.
+/// «Починить интернет» вызывает это до проверки: иначе мёртвый прокси
+/// выглядит как отсутствие сети.
+pub fn reset_proxy() {
+    use winreg::enums::{HKEY_CURRENT_USER, KEY_SET_VALUE};
+    if let Ok(key) = winreg::RegKey::predef(HKEY_CURRENT_USER).open_subkey_with_flags(
+        r"Software\Microsoft\Windows\CurrentVersion\Internet Settings",
+        KEY_SET_VALUE,
+    ) {
+        let _ = key.set_value("ProxyEnable", &0u32);
+    }
+    #[cfg(windows)]
+    {
+        use std::os::windows::process::CommandExt;
+        const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+        let _ = std::process::Command::new("netsh")
+            .args(["winhttp", "reset", "proxy"])
+            .creation_flags(CREATE_NO_WINDOW)
+            .output();
     }
 }
 

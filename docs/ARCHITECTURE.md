@@ -39,6 +39,9 @@
 - `src/core/probe.rs` — HTTP/TCP/TLS/DNS-пробы, параллельность, таймауты, отмена.
 - `src/core/targets.rs` — каталог сервисов и целей проверки.
 - `src/core/ai.rs` — обход ИИ-сервисов: DoH-резолв, блок в hosts, подсчёт закреплённых IP.
+- `src/core/metrics.rs` — снимок нагрузки: CPU (`GetSystemTimes`), RAM (`GlobalMemoryStatusEx`),
+  GPU (PDH `\GPU Engine(*)\Utilization Percentage`), топ процессов по памяти (Toolhelp +
+  `K32GetProcessMemoryInfo`). Опрос раз в 2 с в tokio-потоке движка.
 - `src/core/health.rs` — сглаживание, пороги, гистерезис, рейтинг стратегий.
 - `src/core/gamemode.rs` — foreground/fullscreen/process-name детект (Win32).
 - `src/components/mod.rs` — реестр компонентов: наличие, версия, установка/обновление.

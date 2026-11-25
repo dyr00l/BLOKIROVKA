@@ -16,7 +16,9 @@ pub struct App {
     inputs: Inputs,
     toast: Option<(String, Instant)>,
     maximized: bool,
-    nav_collapsed: bool,
+    /// Ширина левой панели: тянется за правый край, сохраняется в конфиг.
+    nav_width: f32,
+    nav_saved_at: Option<Instant>,
     hide_frames: u8,
     history: Vec<Screen>,
     history_pos: usize,
@@ -34,7 +36,7 @@ impl App {
     ) -> Self {
         crate::theme::install(&cc.egui_ctx);
         let maximized = cfg.ui.window_maximized;
-        let nav_collapsed = cfg.ui.nav_collapsed;
+        let nav_width = cfg.ui.nav_width.clamp(64.0, 320.0);
         let handle = crate::core::runtime::spawn(cc.egui_ctx.clone(), paths.clone(), cfg.clone());
         let snapshot = handle.snapshot();
         spawn_tray(handle.clone(), tray_state(&snapshot));
@@ -61,7 +63,8 @@ impl App {
             inputs,
             toast: None,
             maximized,
-            nav_collapsed,
+            nav_width,
+            nav_saved_at: None,
             hide_frames: if start_hidden { 2 } else { 0 },
             history: vec![screen],
             history_pos: 0,
@@ -106,27 +109,6 @@ impl App {
             crate::theme::text(),
         );
 
-        let status = if !snap.admin {
-            ("нужны права администратора", crate::theme::warn())
-        } else if snap.auto {
-            ("Auto · защита включена", crate::theme::ok())
-        } else {
-            ("ручной режим", crate::theme::text_faint())
-        };
-        let status_x = full.left() + 150.0;
-        painter.circle_filled(
-            egui::pos2(status_x, full.center().y),
-            3.0,
-            status.1.gamma_multiply(0.9),
-        );
-        painter.text(
-            egui::pos2(status_x + 10.0, full.center().y),
-            egui::Align2::LEFT_CENTER,
-            status.0,
-            egui::FontId::proportional(11.5),
-            status.1.gamma_multiply(0.9),
-        );
-
         // Линия-разделитель под заголовком окна (Fluent).
         painter.line_segment(
             [
@@ -155,33 +137,62 @@ impl App {
                 // Тире — обычное сворачивание в панель задач, не в трей.
                 ctx.send_viewport_cmd(egui::ViewportCommand::Minimized(true));
             }
+            ui.add_space(14.0);
+            self.titlebar_status(ui, &snap);
         });
     }
 
-    fn sidebar(&mut self, ui: &mut egui::Ui) {
-        let collapsed = self.nav_collapsed;
-        ui.add_space(2.0);
-        ui.horizontal(|ui| {
-            ui.add_space(if collapsed { 4.0 } else { 2.0 });
-            let (icon, tip) = if collapsed {
-                (crate::ui::widgets::Icon::ChevronRight, "Развернуть панель")
-            } else {
-                (crate::ui::widgets::Icon::ChevronLeft, "Свернуть до иконок")
-            };
-            if crate::ui::widgets::icon_button(ui, icon, 30.0, tip) {
-                self.nav_collapsed = !collapsed;
-                self.cfg.ui.nav_collapsed = self.nav_collapsed;
-                self.handle
-                    .send(Command::SaveConfig(Box::new(self.cfg.clone())));
-            }
-            if !collapsed {
-                ui.label(
-                    egui::RichText::new("РАЗДЕЛЫ")
-                        .size(10.5)
-                        .color(crate::theme::text_faint()),
+    /// Состояние и текущая операция в заголовке: нижней полосы больше нет,
+    /// поэтому всё, что раньше жило внизу, показывается здесь.
+    fn titlebar_status(&self, ui: &mut egui::Ui, snap: &Snapshot) {
+        let activity = Self::activity_text(snap);
+        if let Some((label, percent, error)) = activity {
+            ui.add_space(12.0);
+            ui.add(egui::Spinner::new().size(13.0).color(crate::theme::accent()));
+            ui.add_space(6.0);
+            ui.label(
+                egui::RichText::new(label)
+                    .size(11.5)
+                    .color(if error {
+                        crate::theme::danger()
+                    } else {
+                        crate::theme::text_dim()
+                    }),
+            );
+            if let Some(p) = percent {
+                ui.add(
+                    egui::ProgressBar::new(p)
+                        .fill(if error {
+                            crate::theme::danger()
+                        } else {
+                            crate::theme::accent()
+                        })
+                        .desired_width(90.0)
+                        .desired_height(3.0),
                 );
             }
-        });
+            return;
+        }
+
+        // Спокойное состояние: короткая подпись, без жирного текста.
+        let (text, color) = if !snap.admin {
+            ("нужны права", crate::theme::warn())
+        } else if snap.auto {
+            // Auto управляет всем — значит, всё работает, а не «управляется».
+            ("работает", crate::theme::accent())
+        } else if snap.want_vpn || snap.want_dpi || snap.want_tg {
+            ("ручной режим", crate::theme::text_dim())
+        } else {
+            ("выключено", crate::theme::text_faint())
+        };
+        ui.add_space(12.0);
+        ui.label(egui::RichText::new(text).size(11.5).color(color));
+    }
+
+    fn sidebar(&mut self, ui: &mut egui::Ui) {
+        // Панель сворачивается не кнопкой, а перетаскиванием края: ширина
+        // меньше 150 px — показываем только иконки.
+        let collapsed = self.nav_width < 150.0;
         ui.add_space(6.0);
 
         ui.spacing_mut().item_spacing.y = 2.0;
@@ -213,80 +224,35 @@ impl App {
         });
     }
 
-    /// Полоса активности внизу: показывается только когда что-то происходит,
-    /// чтобы не занимать место постоянной строкой состояния.
-    fn activity_strip(&self, ui: &mut egui::Ui) {
-        let snap = self.handle.snapshot();
-        let mut text: Option<(String, Option<f32>, bool)> = None;
+    /// Что происходит прямо сейчас — для строки в заголовке. `None` — тишина.
+    fn activity_text(snap: &Snapshot) -> Option<(String, Option<f32>, bool)> {
         if let Some(install) = &snap.install {
             if install.active {
-                text = Some((
+                return Some((
                     format!("{} · {}", install.component, install.message),
                     Some(install.percent),
                     install.error.is_some(),
                 ));
             }
         }
-        if text.is_none() {
-            let state = |sys: &crate::core::runtime::Subsystem, name: &str| match sys.state {
-                crate::core::runtime::SubState::Starting => Some(format!("Запускаю {name}…")),
-                crate::core::runtime::SubState::Stopping => Some(format!("Останавливаю {name}…")),
-                _ => None,
-            };
-            text = state(&snap.vpn, "VPN")
-                .or_else(|| state(&snap.dpi, "Zapret"))
-                .or_else(|| state(&snap.tg, "TgWsProxy"))
-                .map(|t| (t, None, false));
-        }
-        if text.is_none() && snap.probing {
-            text = Some(("Проверяю сервисы…".into(), None, false));
-        }
-        if text.is_none() && snap.bench.running {
-            text = Some(("Подбираю лучший сервер…".into(), None, false));
-        }
-        let Some((label, percent, error)) = text else {
-            // Нижняя полоса всегда занимает одно и то же место: иначе её
-            // появление сдвигает весь экран вверх-вниз.
-            let (idle, color) = if snap.auto {
-                ("Auto следит за сетью", crate::theme::ok())
-            } else if snap.want_vpn || snap.want_dpi || snap.want_tg {
-                ("Ручной режим", crate::theme::text_dim())
-            } else {
-                ("Защита выключена", crate::theme::text_faint())
-            };
-            ui.horizontal(|ui| {
-                ui.add_space(2.0);
-                crate::ui::widgets::draw_icon(
-                    ui.painter(),
-                    egui::Rect::from_min_size(ui.cursor().min, egui::vec2(13.0, 13.0)),
-                    crate::ui::widgets::Icon::Shield,
-                    color,
-                );
-                ui.add_space(18.0);
-                ui.label(egui::RichText::new(idle).size(11.5).color(color));
-            });
-            return;
+        let state = |sys: &crate::core::runtime::Subsystem, name: &str| match sys.state {
+            crate::core::runtime::SubState::Starting => Some(format!("запускаю {name}…")),
+            crate::core::runtime::SubState::Stopping => Some(format!("останавливаю {name}…")),
+            _ => None,
         };
-        let color = if error { crate::theme::danger() } else { crate::theme::text_dim() };
-        ui.horizontal(|ui| {
-            ui.add(egui::Spinner::new().size(14.0).color(crate::theme::accent()));
-            ui.add_space(6.0);
-            ui.label(egui::RichText::new(label).size(12.0).color(color));
-            if let Some(p) = percent {
-                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                    ui.add(
-                        egui::ProgressBar::new(p)
-                            .fill(if error {
-                                crate::theme::danger()
-                            } else {
-                                crate::theme::accent()
-                            })
-                            .desired_width(180.0)
-                            .desired_height(4.0),
-                    );
-                });
-            }
-        });
+        if let Some(text) = state(&snap.vpn, "VPN")
+            .or_else(|| state(&snap.dpi, "Zapret"))
+            .or_else(|| state(&snap.tg, "TgWsProxy"))
+        {
+            return Some((text, None, false));
+        }
+        if snap.probing {
+            return Some(("проверяю сервисы…".into(), None, false));
+        }
+        if snap.bench.running {
+            return Some(("подбираю сервер…".into(), None, false));
+        }
+        None
     }
 
     fn content(&mut self, ui: &mut egui::Ui) {
@@ -554,38 +520,32 @@ impl eframe::App for App {
             )
             .show(ctx, |ui| self.titlebar(ui, ctx));
 
-        egui::TopBottomPanel::bottom("activity")
-            .exact_height(26.0)
+        let nav_panel = egui::SidePanel::left("nav")
+            .default_width(self.nav_width)
+            .width_range(64.0..=320.0)
+            .resizable(true)
             .frame(
                 egui::Frame::new()
                     .fill(crate::theme::bg_raised())
-                    .inner_margin(egui::Margin::symmetric(16, 0)),
-            )
-            .show(ctx, |ui| {
-                ui.with_layout(egui::Layout::left_to_right(egui::Align::Center), |ui| {
-                    self.activity_strip(ui);
-                });
-            });
-
-        egui::SidePanel::left("nav")
-            .exact_width(if self.nav_collapsed {
-                crate::theme::NAV_W_COLLAPSED
-            } else {
-                crate::theme::NAV_W
-            })
-            .resizable(false)
-            .frame(
-                egui::Frame::new()
-                    .fill(crate::theme::bg_raised())
-                    .inner_margin(egui::Margin::symmetric(12, 12)),
+                    .inner_margin(egui::Margin::symmetric(10, 12)),
             )
             .show(ctx, |ui| self.sidebar(ui));
+        let nav_w = nav_panel.response.rect.width();
+        if (nav_w - self.nav_width).abs() > 0.5 {
+            self.nav_width = nav_w;
+            self.nav_saved_at = Some(Instant::now());
+        }
 
         egui::CentralPanel::default()
             .frame(
                 egui::Frame::new()
                     .fill(crate::theme::bg())
-                    .inner_margin(egui::Margin::symmetric(24, 14)),
+                    .inner_margin(egui::Margin {
+                        left: 24,
+                        right: 4,
+                        top: 12,
+                        bottom: 10,
+                    }),
             )
             .show(ctx, |ui| {
                 self.net_banner(ui);
@@ -633,6 +593,18 @@ impl App {
     /// Сохраняет размер и состояние окна после того, как пользователь
     /// закончил его тянуть (пауза 1,2 с), чтобы не писать конфиг на каждый пиксель.
     fn track_window(&mut self, ctx: &egui::Context) {
+        // Ширина панели сохраняется отдельно: тянем край мышью, пишем конфиг
+        // только после паузы, чтобы не трогать диск на каждый пиксель.
+        if let Some(at) = self.nav_saved_at {
+            if at.elapsed() >= Duration::from_millis(600) {
+                self.nav_saved_at = None;
+                self.cfg.ui.nav_width = self.nav_width;
+                self.cfg.ui.nav_collapsed = self.nav_width < 150.0;
+                self.handle
+                    .send(Command::SaveConfig(Box::new(self.cfg.clone())));
+            }
+        }
+
         let (size, maximized) = ctx.input(|i| {
             (
                 i.viewport().outer_rect.map(|r| r.size()),

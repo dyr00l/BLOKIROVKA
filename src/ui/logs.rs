@@ -60,8 +60,13 @@ pub fn body(ui: &mut egui::Ui, ctx: &mut UiCtx) {
         .corner_radius(egui::CornerRadius::same(theme::RADIUS_CARD))
         .inner_margin(egui::Margin::symmetric(12, 10))
         .show(ui, |ui| {
+            // Своя высота, а не «сколько дадут»: журнал живёт внутри общей
+            // прокрутки страницы, и без ограничения она бы растягивалась на
+            // весь список, а не прокручивалась.
+            let max_h = (ui.ctx().screen_rect().height() - 230.0).max(220.0);
             egui::ScrollArea::vertical()
                 .id_salt("logs_scroll")
+                .max_height(max_h)
                 .auto_shrink([false, false])
                 .stick_to_bottom(ctx.inputs.autoscroll)
                 .show(ui, |ui| {

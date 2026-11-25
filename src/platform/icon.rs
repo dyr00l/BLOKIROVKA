@@ -14,7 +14,14 @@ fn accent_rgb() -> [u8; 3] {
 /// RGBA-иконка приложения.
 pub fn app_icon(size: u32) -> egui::IconData {
     let accent = accent_rgb();
-    let rgba = render_logo(size, accent, status_shade(accent, 0.62), None);
+    let rgba = render_logo(
+        size,
+        accent,
+        status_shade(accent, 0.62),
+        [255, 255, 255],
+        0.18,
+        None,
+    );
     egui::IconData {
         rgba,
         width: size,
@@ -23,9 +30,17 @@ pub fn app_icon(size: u32) -> egui::IconData {
 }
 
 /// Иконка трея; `status` — цвет точки статуса (None — без точки).
+///
+/// Трей монохромный и следует теме панели задач: на тёмной панели светлый
+/// знак, на светлой — тёмный. Иначе фирменный синий квадрат сливается с
+/// фоном и иконку не найти.
 pub fn tray_icon(size: u32, status: Option<[u8; 3]>) -> tray_icon::Icon {
-    let accent = accent_rgb();
-    let rgba = render_logo(size, accent, status_shade(accent, 0.62), status);
+    let (top, glyph) = if crate::theme::is_light() {
+        ([0x1B, 0x1B, 0x1F], [0xF3, 0xF3, 0xF6])
+    } else {
+        ([0xF0, 0xF0, 0xF4], [0x19, 0x19, 0x1C])
+    };
+    let rgba = render_logo(size, top, top, glyph, 0.0, status);
     tray_icon::Icon::from_rgba(rgba, size, size).expect("valid tray icon")
 }
 
@@ -58,6 +73,8 @@ fn render_logo(
     size: u32,
     top: [u8; 3],
     bottom: [u8; 3],
+    glyph: [u8; 3],
+    rim_strength: f32,
     status: Option<[u8; 3]>,
 ) -> Vec<u8> {
     let n = size as f32;
@@ -89,23 +106,23 @@ fn render_logo(
             // Тонкий светлый кант по краю — читается на тёмном трее.
             let rim = smooth_alpha(-(outside + n * 0.035), 1.0)
                 * smooth_alpha(outside + n * 0.09, 1.0);
-            if rim > 0.0 {
+            if rim > 0.0 && rim_strength > 0.0 {
                 color = [
-                    lerp(color[0], 255.0, rim * 0.18),
-                    lerp(color[1], 255.0, rim * 0.18),
-                    lerp(color[2], 255.0, rim * 0.18),
+                    lerp(color[0], 255.0, rim * rim_strength),
+                    lerp(color[1], 255.0, rim * rim_strength),
+                    lerp(color[2], 255.0, rim * rim_strength),
                 ];
             }
 
             // Монограмма B.
-            let glyph = b_sdf(px / n, py / n) * n;
-            let glyph_alpha = smooth_alpha(-glyph, 1.0);
+            let glyph_dist = b_sdf(px / n, py / n) * n;
+            let glyph_alpha = smooth_alpha(-glyph_dist, 1.0);
             let mut alpha = bg_alpha;
             if glyph_alpha > 0.0 {
                 color = [
-                    lerp(color[0], 255.0, glyph_alpha),
-                    lerp(color[1], 255.0, glyph_alpha),
-                    lerp(color[2], 255.0, glyph_alpha),
+                    lerp(color[0], glyph[0] as f32, glyph_alpha),
+                    lerp(color[1], glyph[1] as f32, glyph_alpha),
+                    lerp(color[2], glyph[2] as f32, glyph_alpha),
                 ];
                 alpha = alpha.max(glyph_alpha * bg_alpha);
             }
@@ -187,7 +204,14 @@ mod tests {
     #[ignore = "диагностика: сохраняет RGBA логотипа для визуальной проверки"]
     fn dump_logo() {
         let size = 128;
-        let rgba = render_logo(size, accent_rgb(), status_shade(accent_rgb(), 0.62), None);
+        let rgba = render_logo(
+            size,
+            accent_rgb(),
+            status_shade(accent_rgb(), 0.62),
+            [255, 255, 255],
+            0.18,
+            None,
+        );
         std::fs::write(std::env::temp_dir().join("blok-logo.raw"), rgba).unwrap();
     }
 }
