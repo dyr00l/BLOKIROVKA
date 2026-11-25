@@ -14,14 +14,14 @@
   **не режутся** (baseline без обхода — 200 OK), поэтому эффективность обхода DPI здесь
   доказать нельзя: проверяется только то, что профили не ломают трафик. Для реальной
   проверки Auto нужна сеть с блокировками.
-- `cargo build` ≈ 8 с инкрементально, `cargo test` — 41 тест, проходят.
+- `cargo build` ≈ 8 с инкрементально, `cargo test` — 43 теста, проходят.
 
 ## Быстрые команды
 
 ```powershell
 cd D:\BLOKIROVKA
 cargo check                     # быстрая проверка типов
-cargo test                      # 41 тест
+cargo test                      # 43 теста
 cargo build                     # debug, с консолью (удобно видеть логи)
 cargo build --release           # целевой бинарник: target\release\blokirovka.exe
 .\target\debug\blokirovka.exe --check    # самодиагностика, пишет check-report.txt
@@ -104,7 +104,7 @@ $p = Get-Process blokirovka; $r = New-Object W+R
   «Выключить WARP»; выключение VPN возвращает «выключено» и не меняет `enabled_on_start`.
 - Журнал и «Исправить всё» проверены мышью в release-сборке: строки больше не разъезжаются,
   «Очистить» очищает список, у «Сервисов» новая плитка-иконка.
-- Каталог Auto содержит SoundCloud и Reddit; `--check` проходит, 41 тест зелёный.
+- Каталог Auto содержит SoundCloud и Reddit; `--check` проходит, 43 теста зелёные.
 - Ярлык в меню «Пуск» создаётся при первом запуске (проверено: `BLOKIROVKA.lnk` указывает на
   exe, `shortcut.txt` обновляется при смене пути).
 - Маркер `runtime/elevated.ready` заставляет обычный запуск просить задачу Планировщика;
@@ -136,6 +136,10 @@ $p = Get-Process blokirovka; $r = New-Object W+R
    «TgWsProxy»; порт `127.0.0.1:1443` слушает `blokirovka.exe`, Telegram работает.
 7. **WARP + VPN**: включить VPN при подключённом WARP — должна появиться плашка «VPN на
    паузе» и кнопка «Выключить WARP»; после нажатия VPN обязан подняться сам.
+8. **Обход ИИ и hosts**: на elevated-копии включить «Закрепить IP в системном hosts»,
+   убедиться, что в `C:\Windows\System32\drivers\etc\hosts` появился блок
+   `# BLOKIROVKA AI BEGIN … END`, сайты открываются, выключение удаляет только этот блок,
+   а `hosts.blokirovka.bak` остаётся нетронутым. Отдельно проверить отказ без прав.
 
 ## Грабли
 
@@ -188,6 +192,13 @@ $p = Get-Process blokirovka; $r = New-Object W+R
 - TLS для Rust-ядра: обычные сертификаты проверяются через
   `rustls-platform-verifier`, `insecure` — через собственный `NoVerify`.
   ALPN не выставляется: для сырого TCP согласование `h2` ломает туннель.
+- Обход ИИ (`core/ai.rs`): домены берутся из `targets::Group::Ai`, поэтому новый
+  сервис достаточно добавить в каталог. `dpi.ai_bypass` управляет их попаданием в
+  hostlist, `dpi.ai_hosts` — записью в системный hosts между маркерами
+  `# BLOKIROVKA AI BEGIN/END`. Перед первой записью создаётся
+  `hosts.blokirovka.bak`; без прав администратора запись запрещена в UI и движке.
+  `DnsFlushResolverCache` в `windows-sys` не забинден — вызываем через свой
+  `extern "system"` из `dnsapi`.
 - `sing-box` 1.14: убраны `set_system_proxy`, `dns` outbound, `independent_cache`, TUN `sniff`;
   DNS перехватывается правилом `hijack-dns`. При правках конфига — сразу `--check`.
 - Debug-сборка имеет консольное окно; release — `windows_subsystem = "windows"`.
@@ -273,11 +284,10 @@ $p = Get-Process blokirovka; $r = New-Object W+R
 
 ## Следующие шаги (по приоритету)
 
-1. Ручной чек-лист выше: трей → админ → VPN (включая Rust-ядро) → Zapret.
-2. Обход ИИ-сервисов (ChatGPT, Gemini, Grok) по образцу RUnlock: hosts/DoH + DPI.
-3. Маршрутизация по приложениям (`process_name`) в `singbox::build_config`.
-4. Подпись/установщик, затем автообновление.
-5. Держать `docs/ROADMAP.md` в актуальном состоянии при каждом изменении объёма работ.
+1. Ручной чек-лист выше: трей → админ → VPN (включая Rust-ядро) → Zapret → hosts ИИ.
+2. Маршрутизация по приложениям (`process_name`) в `singbox::build_config`.
+3. Подпись/установщик, затем автообновление.
+4. Держать `docs/ROADMAP.md` в актуальном состоянии при каждом изменении объёма работ.
 
 ## Стиль работы
 

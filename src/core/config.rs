@@ -248,6 +248,10 @@ pub struct DpiConfig {
     pub game_filter: GameFilter,
     pub ipset_mode: IpsetMode,
     pub hostlist_extra: Vec<String>,
+    /// Обход ИИ-сервисов через Zapret (домены группы AI в hostlist).
+    pub ai_bypass: bool,
+    /// Закреплять IP ИИ-сервисов в системном hosts (как RUnlock).
+    pub ai_hosts: bool,
     /// Лучшие стратегии по network_id: network -> strategy name.
     pub best_by_network: std::collections::BTreeMap<String, String>,
 }
@@ -262,6 +266,8 @@ impl Default for DpiConfig {
             game_filter: GameFilter::Off,
             ipset_mode: IpsetMode::Basic,
             hostlist_extra: Vec::new(),
+            ai_bypass: true,
+            ai_hosts: false,
             best_by_network: Default::default(),
         }
     }
