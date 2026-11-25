@@ -18,7 +18,7 @@ use windows_sys::Win32::System::Threading::{
     PROCESS_TERMINATE, QueryFullProcessImageNameW, TerminateProcess,
 };
 use windows_sys::Win32::UI::WindowsAndMessaging::{
-    DispatchMessageW, EnumWindows, FindWindowW, GetForegroundWindow, GetWindowRect,
+    DispatchMessageW, EnumWindows, FindWindowExW, FindWindowW, GetForegroundWindow, GetWindowRect,
     GetWindowTextW, GetWindowThreadProcessId, IsWindowVisible, IsZoomed, MSG, PM_REMOVE,
     PeekMessageW, SW_HIDE, SW_RESTORE, SW_SHOW, SetForegroundWindow, ShowWindow, TranslateMessage,
 };
@@ -169,6 +169,30 @@ pub fn show_window_by_title(title: &str) -> bool {
     }
 }
 
+/// Окно с таким заголовком сейчас на экране?
+///
+/// Ищем именно своё окно: рядом может жить второй экземпляр с тем же
+/// заголовком (например, `--multi` при отладке).
+pub fn window_visible_by_title(title: &str) -> bool {
+    unsafe {
+        let mut hwnd = FindWindowW(std::ptr::null(), wide(title).as_ptr());
+        while !hwnd.is_null() {
+            let mut pid = 0u32;
+            GetWindowThreadProcessId(hwnd, &mut pid);
+            if pid == std::process::id() {
+                return IsWindowVisible(hwnd) != 0;
+            }
+            hwnd = FindWindowExW(
+                std::ptr::null_mut(),
+                hwnd,
+                std::ptr::null(),
+                wide(title).as_ptr(),
+            );
+        }
+        false
+    }
+}
+
 /// Прячет все окна процесса, не завершая его.
 ///
 /// Резервный вариант для GUI-бинарников без headless-режима; сейчас не
@@ -271,5 +295,19 @@ pub fn attach_parent_console() {
             SetStdHandle(STD_OUTPUT_HANDLE, handle);
             SetStdHandle(STD_ERROR_HANDLE, handle);
         }
+    }
+}
+
+/// Отдаёт ОС рабочие страницы процесса, которые сейчас не нужны.
+///
+/// Вызывается, когда окно скрыто в трей: у egui+OpenGL почти вся память —
+/// это куча драйвера видеокарты, и держать её резидентной в фоне незачем.
+/// При следующем показе окна страницы вернутся с диска (первый кадр чуть
+/// медленнее, дальше всё как обычно).
+pub fn trim_memory() {
+    use windows_sys::Win32::System::ProcessStatus::EmptyWorkingSet;
+    use windows_sys::Win32::System::Threading::GetCurrentProcess;
+    unsafe {
+        let _ = EmptyWorkingSet(GetCurrentProcess());
     }
 }
