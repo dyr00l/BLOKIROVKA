@@ -150,7 +150,13 @@ fn overview(ui: &mut egui::Ui, ctx: &mut UiCtx) {
         ui.id().with("auto_toggle"),
         egui::Sense::click(),
     );
-    draw_auto_button(ui, auto_rect, auto, auto_resp.hovered());
+    draw_auto_button(
+        ui,
+        auto_rect,
+        auto,
+        auto_resp.hovered(),
+        auto_resp.is_pointer_button_down_on(),
+    );
     if auto_resp.clicked() {
         ctx.send(Command::SetAuto(!auto));
     }
@@ -168,7 +174,13 @@ fn overview(ui: &mut egui::Ui, ctx: &mut UiCtx) {
         ui.id().with("repair_internet"),
         egui::Sense::click(),
     );
-    draw_repair_button(ui, repair_rect, repair_resp.hovered(), s.online);
+    draw_repair_button(
+        ui,
+        repair_rect,
+        repair_resp.hovered(),
+        repair_resp.is_pointer_button_down_on(),
+        s.online,
+    );
     if repair_resp.clicked() {
         repair_internet(ctx);
     }
@@ -198,27 +210,35 @@ fn draw_card(ui: &mut egui::Ui, rect: egui::Rect, spec: &CardSpec, auto: bool) -
         theme::text_faint()
     };
     let loading = matches!(spec.state, SubState::Starting | SubState::Stopping);
-    let error = matches!(spec.state, SubState::Error | SubState::NotInstalled);
+    let error = matches!(spec.state, SubState::Error);
+    let missing = matches!(spec.state, SubState::NotInstalled);
+    let pressed = resp.is_pointer_button_down_on();
 
-    let border = if auto {
+    // Рамка сначала реагирует на курсор и нажатие и только потом кодирует
+    // состояние: целиком красная рамка — слишком громко для карточки.
+    let border = if hovered {
+        theme::stroke_strong()
+    } else if auto {
         theme::stroke()
     } else if error {
-        theme::danger()
+        theme::tint(theme::danger(), 130)
     } else if loading {
-        theme::warn()
+        theme::tint(theme::warn(), 140)
+    } else if missing {
+        theme::tint(theme::warn(), 100)
     } else if spec.active {
-        theme::accent()
-    } else if hovered {
-        theme::stroke_strong()
+        theme::tint(theme::accent(), 80)
     } else {
         theme::stroke()
     };
-    let bg = if auto {
-        theme::bg_raised()
+    let bg = if pressed {
+        theme::mix(theme::card(), theme::text(), 0.05)
     } else if hovered {
         theme::card_hover()
+    } else if auto {
+        theme::bg_raised()
     } else if spec.active {
-        theme::mix(theme::card(), theme::accent(), 0.06)
+        theme::mix(theme::card(), theme::accent(), 0.04)
     } else {
         theme::card()
     };
@@ -237,10 +257,10 @@ fn draw_card(ui: &mut egui::Ui, rect: egui::Rect, spec: &CardSpec, auto: bool) -
         ui.ctx().request_repaint_after(std::time::Duration::from_millis(33));
     }
 
-    // В Auto подсистемы работают, поэтому карточка выглядит активной, а не
-    // «отключённой»: синяя подложка и синяя иконка.
-    let icon_color = if auto || spec.active {
-        theme::accent()
+    // Подложка иконки — мягкий тон состояния, а глиф остаётся ярким: карточку
+    // видно по цвету, но она не превращается в светофор.
+    let icon_color = if spec.active {
+        color
     } else {
         theme::text_dim()
     };
@@ -251,8 +271,8 @@ fn draw_card(ui: &mut egui::Ui, rect: egui::Rect, spec: &CardSpec, auto: bool) -
     painter.rect_filled(
         icon_rect.expand(8.0),
         egui::CornerRadius::same(10),
-        if auto || spec.active {
-            theme::accent().gamma_multiply(0.13)
+        if spec.active {
+            theme::tint(color, 24)
         } else {
             theme::overlay(12)
         },
@@ -267,12 +287,9 @@ fn draw_card(ui: &mut egui::Ui, rect: egui::Rect, spec: &CardSpec, auto: bool) -
         theme::text(),
     );
 
-    // Состояние: точка и подпись по центру карточки.
-    let (label, label_color) = if auto {
-        // Auto управляет — значит, подсистема работает; пишем это, а не
-        // «управляет Auto» на каждой карточке.
-        ("работает", theme::accent())
-    } else if !spec.active {
+    // Состояние: точка и подпись по центру карточки. В Auto показываем
+    // настоящее состояние — «работает» на ошибке было бы неправдой.
+    let (label, label_color) = if !spec.active {
         ("выключен", theme::text_faint())
     } else {
         (spec.state.label(), color)
@@ -345,7 +362,7 @@ fn rounded_path(rect: egui::Rect, radius: f32, steps: usize) -> Vec<egui::Pos2> 
     out
 }
 
-fn draw_auto_button(ui: &mut egui::Ui, rect: egui::Rect, on: bool, hovered: bool) {
+fn draw_auto_button(ui: &mut egui::Ui, rect: egui::Rect, on: bool, hovered: bool, pressed: bool) {
     let painter = ui.painter().with_clip_rect(rect.expand(2.0));
     let radius = egui::CornerRadius::same(theme::RADIUS_PILL);
     let border = if on {
@@ -355,16 +372,21 @@ fn draw_auto_button(ui: &mut egui::Ui, rect: egui::Rect, on: bool, hovered: bool
     } else {
         theme::stroke()
     };
+    let bg = if on && pressed {
+        theme::mix(theme::accent(), egui::Color32::BLACK, 0.12)
+    } else if on {
+        theme::accent()
+    } else if pressed {
+        theme::mix(theme::card(), theme::text(), 0.06)
+    } else if hovered {
+        theme::card_hover()
+    } else {
+        theme::card()
+    };
     painter.rect(
         rect,
         radius,
-        if on {
-            theme::accent()
-        } else if hovered {
-            theme::card_hover()
-        } else {
-            theme::card()
-        },
+        bg,
         egui::Stroke::new(1.0_f32, border),
         egui::StrokeKind::Inside,
     );
@@ -390,13 +412,26 @@ fn draw_auto_button(ui: &mut egui::Ui, rect: egui::Rect, on: bool, hovered: bool
     }
 }
 
-fn draw_repair_button(ui: &mut egui::Ui, rect: egui::Rect, hovered: bool, online: bool) {
+fn draw_repair_button(
+    ui: &mut egui::Ui,
+    rect: egui::Rect,
+    hovered: bool,
+    pressed: bool,
+    online: bool,
+) {
     let painter = ui.painter().with_clip_rect(rect.expand(2.0));
     let color = if online { theme::text() } else { theme::warn() };
+    let bg = if pressed {
+        theme::mix(theme::card(), theme::text(), 0.06)
+    } else if hovered {
+        theme::card_hover()
+    } else {
+        theme::card()
+    };
     painter.rect(
         rect,
         egui::CornerRadius::same(theme::RADIUS_CONTROL),
-        if hovered { theme::card_hover() } else { theme::card() },
+        bg,
         egui::Stroke::new(
             1.0_f32,
             if hovered { theme::stroke_strong() } else { theme::stroke() },

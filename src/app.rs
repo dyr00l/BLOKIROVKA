@@ -822,7 +822,7 @@ fn window_button(ui: &mut egui::Ui, kind: Caption, maximized: bool) -> bool {
         let bg = if is_close {
             egui::Color32::from_rgb(0xC4, 0x2B, 0x1C)
         } else {
-            egui::Color32::from_rgba_unmultiplied(255, 255, 255, 18)
+            crate::theme::overlay(18)
         };
         ui.painter()
             .rect_filled(rect, egui::CornerRadius::same(4), bg);

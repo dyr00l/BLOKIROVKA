@@ -35,38 +35,40 @@ pub struct Palette {
 
 const DARK: Palette = Palette {
     light: false,
-    bg: Color32::from_rgb(0x19, 0x19, 0x1C),
-    bg_raised: Color32::from_rgb(0x1F, 0x1F, 0x23),
-    card: Color32::from_rgb(0x26, 0x26, 0x2B),
-    card_hover: Color32::from_rgb(0x2E, 0x2E, 0x34),
-    field: Color32::from_rgb(0x1B, 0x1B, 0x1F),
-    stroke: Color32::from_rgb(0x34, 0x34, 0x3A),
-    stroke_strong: Color32::from_rgb(0x49, 0x49, 0x52),
-    text: Color32::from_rgb(0xF5, 0xF5, 0xF7),
-    text_dim: Color32::from_rgb(0xC2, 0xC2, 0xC9),
-    text_faint: Color32::from_rgb(0x8E, 0x8E, 0x97),
-    ok: Color32::from_rgb(0x63, 0xC8, 0x55),
-    warn: Color32::from_rgb(0xEF, 0xBE, 0x57),
-    danger: Color32::from_rgb(0xFF, 0x93, 0x9E),
-    hover: Color32::from_rgb(0x35, 0x35, 0x3C),
+    bg: Color32::from_rgb(0x1A, 0x1A, 0x1E),
+    bg_raised: Color32::from_rgb(0x20, 0x20, 0x24),
+    card: Color32::from_rgb(0x27, 0x27, 0x2C),
+    card_hover: Color32::from_rgb(0x2F, 0x2F, 0x35),
+    field: Color32::from_rgb(0x1C, 0x1C, 0x20),
+    stroke: Color32::from_rgb(0x36, 0x36, 0x3D),
+    stroke_strong: Color32::from_rgb(0x4B, 0x4B, 0x54),
+    text: Color32::from_rgb(0xF6, 0xF6, 0xF8),
+    text_dim: Color32::from_rgb(0xC7, 0xC7, 0xCF),
+    // Было 0x8E8E97 — на карточке это 4,4:1, для подписей 11 px мало.
+    text_faint: Color32::from_rgb(0x9C, 0x9C, 0xA6),
+    ok: Color32::from_rgb(0x62, 0xCA, 0x5B),
+    warn: Color32::from_rgb(0xF0, 0xC0, 0x5C),
+    danger: Color32::from_rgb(0xFF, 0x8E, 0x9B),
+    hover: Color32::from_rgb(0x34, 0x34, 0x3B),
 };
 
 const LIGHT: Palette = Palette {
     light: true,
     bg: Color32::from_rgb(0xF3, 0xF3, 0xF6),
-    bg_raised: Color32::from_rgb(0xEA, 0xEA, 0xEE),
+    bg_raised: Color32::from_rgb(0xEC, 0xEC, 0xF1),
     card: Color32::from_rgb(0xFF, 0xFF, 0xFF),
-    card_hover: Color32::from_rgb(0xF7, 0xF7, 0xFA),
+    card_hover: Color32::from_rgb(0xF6, 0xF6, 0xFA),
     field: Color32::from_rgb(0xFF, 0xFF, 0xFF),
-    stroke: Color32::from_rgb(0xE1, 0xE1, 0xE6),
-    stroke_strong: Color32::from_rgb(0xC4, 0xC4, 0xCC),
-    text: Color32::from_rgb(0x1B, 0x1B, 0x1F),
+    stroke: Color32::from_rgb(0xE2, 0xE2, 0xE8),
+    stroke_strong: Color32::from_rgb(0xC9, 0xC9, 0xD2),
+    text: Color32::from_rgb(0x1C, 0x1C, 0x20),
     text_dim: Color32::from_rgb(0x55, 0x55, 0x5E),
-    text_faint: Color32::from_rgb(0x86, 0x86, 0x90),
-    ok: Color32::from_rgb(0x0E, 0x7B, 0x0E),
-    warn: Color32::from_rgb(0x9A, 0x5B, 0x00),
+    // Было 0x868690 — 3,6:1 на белом. Теперь 5:1.
+    text_faint: Color32::from_rgb(0x68, 0x68, 0x6F),
+    ok: Color32::from_rgb(0x0E, 0x7A, 0x0E),
+    warn: Color32::from_rgb(0x8F, 0x5A, 0x00),
     danger: Color32::from_rgb(0xC4, 0x2B, 0x1C),
-    hover: Color32::from_rgb(0xF0, 0xF0, 0xF4),
+    hover: Color32::from_rgb(0xEF, 0xEF, 0xF4),
 };
 
 static PALETTE: OnceLock<RwLock<Palette>> = OnceLock::new();
@@ -452,4 +454,58 @@ pub const CARD_PAD_Y: i8 = 14;
 
 pub fn gap_s() -> f32 {
     GAP_S
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn channel(value: u8) -> f32 {
+        let v = value as f32 / 255.0;
+        if v <= 0.04045 {
+            v / 12.92
+        } else {
+            ((v + 0.055) / 1.055).powf(2.4)
+        }
+    }
+
+    fn relative(c: Color32) -> f32 {
+        0.2126 * channel(c.r()) + 0.7152 * channel(c.g()) + 0.0722 * channel(c.b())
+    }
+
+    fn contrast(a: Color32, b: Color32) -> f32 {
+        let (x, y) = (relative(a), relative(b));
+        let (hi, lo) = if x > y { (x, y) } else { (y, x) };
+        (hi + 0.05) / (lo + 0.05)
+    }
+
+    /// Текст на поверхностях должен читаться в обеих темах: 4,5:1 — минимум
+    /// WCAG AA для мелких подписей. Тест ловит случайное «затемнение» токена.
+    #[test]
+    fn text_contrast_is_readable_in_both_themes() {
+        for palette in [DARK, LIGHT] {
+            for surface in [palette.bg, palette.bg_raised, palette.card] {
+                for text in [palette.text, palette.text_dim, palette.text_faint] {
+                    let ratio = contrast(text, surface);
+                    assert!(
+                        ratio >= 4.5,
+                        "{} на поверхности {:?}: {ratio:.2}:1",
+                        if palette.light { "светлая" } else { "тёмная" },
+                        surface
+                    );
+                }
+            }
+        }
+    }
+
+    /// Цвета состояния тоже используются как текст («ошибка», «работает»).
+    #[test]
+    fn state_colors_are_readable_on_cards() {
+        for palette in [DARK, LIGHT] {
+            for color in [palette.ok, palette.warn, palette.danger] {
+                let ratio = contrast(color, palette.card);
+                assert!(ratio >= 4.5, "{color:?} на карточке: {ratio:.2}:1");
+            }
+        }
+    }
 }
