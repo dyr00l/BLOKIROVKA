@@ -5,7 +5,6 @@ pub mod icons;
 pub mod logs;
 pub mod services;
 pub mod settings;
-pub mod subs;
 pub mod tgws;
 pub mod vpn;
 pub mod widgets;
@@ -79,6 +78,8 @@ pub struct Inputs {
     pub server_link: String,
     pub sub_url: String,
     pub vpn_tab: usize,
+    /// Какая подписка раскрыта: id или `None`.
+    pub vpn_expanded: Option<String>,
     /// Вкладка Zapret: 0 — профили, 1 — домены, 2 — настройка.
     pub zapret_tab: usize,
     /// Вкладка TgWsProxy: 0 — профили, 1 — домены, 2 — настройка.

@@ -8,3 +8,4 @@ pub mod singbox;
 pub mod subscription;
 pub mod tgws;
 pub mod tgws_native;
+pub mod vpn_native;

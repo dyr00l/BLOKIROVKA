@@ -1,12 +1,16 @@
-//! Экран VPN: режим, серверы, добавление ссылки, домены раздельного туннеля.
+//! Экран VPN: подписки главным списком, серверы и пинги — внутри карточки.
+//!
+//! Ручной режим остаётся: ссылку можно вставить без подписки, а серверы
+//! из неё появятся отдельной карточкой.
 
 use eframe::egui;
 
 use super::widgets::*;
 use super::UiCtx;
 use crate::core::config::VpnMode;
-use crate::core::runtime::{Command, SubState};
+use crate::core::runtime::{Command, ServerView, SubState};
 use crate::theme;
+use crate::util::{clamp_text, format_bytes, format_eta_secs, now_unix, plural};
 
 pub fn show(ui: &mut egui::Ui, ctx: &mut UiCtx) {
     let s = ctx.snap;
@@ -14,28 +18,34 @@ pub fn show(ui: &mut egui::Ui, ctx: &mut UiCtx) {
     page_header(
         ui,
         "VPN",
-        "VLESS · VMess · Trojan · Shadowsocks · Hysteria2 через sing-box",
+        "подписки, серверы и пинг — в одном месте",
         |ui| {
             let (label, color) = if s.want_vpn {
-                ("Выключить VPN", theme::danger())
+                ("Отключиться", theme::danger())
             } else {
-                ("Включить VPN", theme::accent())
+                ("Подключиться", theme::accent())
             };
-            if action_button(ui, label, color, false) {
+            if action_button(ui, label, color, !s.want_vpn) {
                 ctx.send(Command::SetVpn(!s.want_vpn));
             }
             ui.add_space(8.0);
-            ui.label(
-                egui::RichText::new(s.vpn.state.label())
-                    .size(12.0)
-                    .color(subsystem_color(&s.vpn)),
-            );
+            pill(ui, s.vpn.state.label(), subsystem_color(&s.vpn));
             status_dot(ui, subsystem_color(&s.vpn));
         },
     );
 
-    ui.add_space(10.0);
+    ui.add_space(8.0);
+    if let Some(engine) = &s.vpn_engine {
+        ui.horizontal(|ui| {
+            small(ui, "ядро:");
+            pill(ui, engine, theme::accent());
+            if s.vpn.state == SubState::Running {
+                small(ui, "соединение активно");
+            }
+        });
+    }
 
+    ui.add_space(10.0);
     if s.vpn.state == SubState::Error {
         banner(ui, &s.vpn.detail, theme::danger());
         ui.add_space(8.0);
@@ -46,6 +56,10 @@ pub fn show(ui: &mut egui::Ui, ctx: &mut UiCtx) {
             "sing-box не установлен — установите его в Настройках → Компоненты",
             theme::warn(),
         );
+        ui.add_space(8.0);
+    }
+    if s.vpn.state == SubState::Paused {
+        banner(ui, &s.vpn.detail, theme::warn());
         ui.add_space(8.0);
     }
     if !s.admin {
@@ -60,25 +74,349 @@ pub fn show(ui: &mut egui::Ui, ctx: &mut UiCtx) {
     tabs(
         ui,
         &mut ctx.inputs.vpn_tab,
-        &["Серверы", "Подписки", "Маршрутизация"],
+        &["Подключение", "Маршрутизация", "Настройка"],
     );
     ui.add_space(10.0);
 
     match ctx.inputs.vpn_tab {
-        1 => super::subs::body(ui, ctx),
-        2 => {
+        1 => {
             mode_card(ui, ctx);
             ui.add_space(10.0);
             split_card(ui, ctx);
         }
-        _ => {
-            mode_card(ui, ctx);
+        2 => {
+            engine_card(ui, ctx);
             ui.add_space(10.0);
-            servers_card(ui, ctx);
-            ui.add_space(10.0);
-            add_link_card(ui, ctx);
+            params_card(ui, ctx);
         }
+        _ => connection(ui, ctx),
     }
+}
+
+fn connection(ui: &mut egui::Ui, ctx: &mut UiCtx) {
+    let s = ctx.snap;
+
+    if s.subscriptions.is_empty() && s.servers.is_empty() {
+        card(ui, |ui| {
+            section(ui, "Пока ничего не добавлено", None);
+            small(
+                ui,
+                "Вставьте ссылку на подписку — серверы и трафик появятся здесь автоматически.",
+            );
+        });
+        ui.add_space(10.0);
+    }
+
+    for sub in &s.subscriptions {
+        let expanded = ctx.inputs.vpn_expanded.as_deref() == Some(sub.id.as_str());
+        let servers: Vec<&ServerView> = s
+            .servers
+            .iter()
+            .filter(|server| server.subscription_id.as_deref() == Some(sub.id.as_str()))
+            .collect();
+        let has_active = servers.iter().any(|server| server.active);
+
+        card(ui, |ui| {
+            ui.horizontal(|ui| {
+                ui.vertical(|ui| {
+                    ui.label(
+                        egui::RichText::new(&sub.name)
+                            .font(theme::semibold(15.0))
+                            .color(theme::text()),
+                    );
+                    ui.label(
+                        egui::RichText::new(clamp_text(&sub.url, 64))
+                            .size(10.5)
+                            .color(theme::text_faint()),
+                    );
+                });
+                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                    if ctx.inputs.confirm_delete_sub.as_deref() == Some(sub.id.as_str()) {
+                        if ui.small_button("удалить?").clicked() {
+                            ctx.send(Command::RemoveSubscription(sub.id.clone()));
+                            ctx.inputs.confirm_delete_sub = None;
+                        }
+                        if ui.small_button("нет").clicked() {
+                            ctx.inputs.confirm_delete_sub = None;
+                        }
+                    } else if ui.small_button("×").clicked() {
+                        ctx.inputs.confirm_delete_sub = Some(sub.id.clone());
+                    }
+                    if ui.small_button("обновить").clicked() {
+                        ctx.send(Command::RefreshSubscription(sub.id.clone()));
+                    }
+                    if has_active {
+                        pill(ui, "подключено", theme::ok());
+                    }
+                    pill(
+                        ui,
+                        plural(sub.servers as u64, "сервер", "сервера", "серверов"),
+                        if sub.servers > 0 {
+                            theme::text_dim()
+                        } else {
+                            theme::text_faint()
+                        },
+                    );
+                });
+            });
+
+            ui.add_space(6.0);
+
+            let used = sub.upload.saturating_add(sub.download);
+            if sub.total > 0 {
+                let p = (used as f32 / sub.total as f32).clamp(0.0, 1.0);
+                ui.add(
+                    egui::ProgressBar::new(p)
+                        .fill(if p > 0.9 { theme::danger() } else { theme::accent() })
+                        .desired_height(6.0),
+                );
+                ui.horizontal(|ui| {
+                    ui.label(
+                        egui::RichText::new(format!(
+                            "{} из {}",
+                            format_bytes(used),
+                            format_bytes(sub.total)
+                        ))
+                        .size(11.0)
+                        .color(theme::text_dim()),
+                    );
+                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                        if sub.expire_unix > 0 {
+                            let left = sub.expire_unix - now_unix();
+                            let text = if left <= 0 {
+                                "истекла".to_string()
+                            } else {
+                                format!("осталось {}", format_eta_secs(left))
+                            };
+                            ui.label(egui::RichText::new(text).size(11.0).color(
+                                if left <= 0 {
+                                    theme::danger()
+                                } else {
+                                    theme::text_faint()
+                                },
+                            ));
+                        }
+                    });
+                });
+            } else if used > 0 {
+                small(ui, format!("использовано {}", format_bytes(used)));
+            }
+
+            ui.add_space(4.0);
+            ui.horizontal(|ui| {
+                let mut enabled = sub.enabled;
+                if check(ui, &mut enabled, "включена").changed() {
+                    ctx.send(Command::SetSubscriptionEnabled {
+                        id: sub.id.clone(),
+                        enabled,
+                    });
+                }
+                if let Some(updated) = &sub.updated_at {
+                    small(ui, format!("обновлено {updated}"));
+                }
+                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                    let label = if expanded {
+                        "Скрыть серверы".to_string()
+                    } else {
+                        format!("Серверы · {}", servers.len())
+                    };
+                    if ui
+                        .add_enabled(
+                            !servers.is_empty(),
+                            egui::Button::new(egui::RichText::new(label).size(12.0))
+                                .fill(theme::field())
+                                .stroke(egui::Stroke::new(1.0_f32, theme::stroke()))
+                                .corner_radius(egui::CornerRadius::same(theme::RADIUS_CONTROL)),
+                        )
+                        .clicked()
+                    {
+                        ctx.inputs.vpn_expanded = if expanded {
+                            None
+                        } else {
+                            Some(sub.id.clone())
+                        };
+                    }
+                });
+            });
+
+            if let Some(err) = &sub.last_error {
+                ui.label(
+                    egui::RichText::new(format!("ошибка: {err}"))
+                        .size(11.5)
+                        .color(theme::danger()),
+                );
+            }
+
+            if expanded && !servers.is_empty() {
+                divider(ui);
+                for server in servers {
+                    server_row(ui, ctx, server);
+                }
+            }
+        });
+        ui.add_space(8.0);
+    }
+
+    let manual: Vec<&ServerView> = s
+        .servers
+        .iter()
+        .filter(|server| server.subscription_id.is_none())
+        .collect();
+    if !manual.is_empty() {
+        card(ui, |ui| {
+            section(ui, "Добавленные вручную", Some("ссылки без подписки"));
+            for server in manual {
+                server_row(ui, ctx, server);
+            }
+        });
+        ui.add_space(8.0);
+    }
+
+    add_card(ui, ctx);
+}
+
+fn server_row(ui: &mut egui::Ui, ctx: &mut UiCtx, server: &ServerView) {
+    let row_bg = if server.active {
+        theme::accent().gamma_multiply(0.10)
+    } else {
+        theme::bg_raised()
+    };
+    egui::Frame::new()
+        .fill(row_bg)
+        .stroke(egui::Stroke::new(
+            1.0_f32,
+            if server.active {
+                theme::accent().gamma_multiply(0.6)
+            } else {
+                theme::stroke()
+            },
+        ))
+        .corner_radius(egui::CornerRadius::same(8))
+        .inner_margin(egui::Margin::symmetric(10, 7))
+        .show(ui, |ui| {
+            ui.horizontal(|ui| {
+                let (rect, _) = ui.allocate_exact_size(egui::vec2(14.0, 14.0), egui::Sense::hover());
+                let painter = ui.painter();
+                painter.circle_stroke(
+                    rect.center(),
+                    6.0,
+                    egui::Stroke::new(
+                        1.5_f32,
+                        if server.active {
+                            theme::accent()
+                        } else {
+                            theme::stroke_strong()
+                        },
+                    ),
+                );
+                if server.active {
+                    painter.circle_filled(rect.center(), 3.2, theme::accent());
+                }
+                country_flag(ui, &server.name, 20.0, 13.0);
+                ui.vertical(|ui| {
+                    ui.label(
+                        egui::RichText::new(crate::util::display_name(&server.name))
+                            .size(12.5)
+                            .color(theme::text()),
+                    );
+                    small(
+                        ui,
+                        format!(
+                            "{} · {}:{}",
+                            server.protocol.to_uppercase(),
+                            clamp_text(&server.host, 34),
+                            server.port
+                        ),
+                    );
+                });
+                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                    // Серверы подписки вернутся при обновлении — удалять
+                    // имеет смысл только добавленные вручную.
+                    if server.subscription_id.is_none() {
+                        if ctx.inputs.confirm_delete_server.as_deref() == Some(server.id.as_str()) {
+                            if ui.small_button("удалить?").clicked() {
+                                ctx.send(Command::RemoveServer(server.id.clone()));
+                                ctx.inputs.confirm_delete_server = None;
+                            }
+                        } else if ui.small_button("×").clicked() {
+                            ctx.inputs.confirm_delete_server = Some(server.id.clone());
+                        }
+                    }
+                    ui.add_space(6.0);
+                    let (ping, color) = ping_text(server.ping_ms);
+                    let ping = if server.ping_ms.is_none() {
+                        "нет пинга".to_string()
+                    } else {
+                        ping
+                    };
+                    ui.label(egui::RichText::new(ping).size(11.5).color(color));
+                    ui.add_space(6.0);
+                    if server.active {
+                        pill(ui, "активен", theme::accent());
+                    } else if ui.small_button("выбрать").clicked() {
+                        ctx.send(Command::SelectServer(Some(server.id.clone())));
+                    }
+                });
+            });
+        });
+    ui.add_space(3.0);
+}
+
+fn add_card(ui: &mut egui::Ui, ctx: &mut UiCtx) {
+    card(ui, |ui| {
+        section(
+            ui,
+            "Добавить",
+            Some("подписка обновляет серверы сама, ссылка — один сервер"),
+        );
+        ui.add_space(2.0);
+        ui.horizontal(|ui| {
+            let width = (ui.available_width() - 110.0).max(180.0);
+            ui.add(
+                egui::TextEdit::singleline(&mut ctx.inputs.sub_url)
+                    .hint_text("https://example.com/sub/…")
+                    .desired_width(width),
+            );
+            let ready = !ctx.inputs.sub_url.trim().is_empty();
+            if ui
+                .add_enabled(
+                    ready,
+                    egui::Button::new(egui::RichText::new("Подписка").size(12.5)),
+                )
+                .clicked()
+            {
+                ctx.send(Command::AddSubscription(ctx.inputs.sub_url.clone()));
+                ctx.inputs.sub_url.clear();
+                ctx.toast("Подписка добавлена, загружаю серверы");
+            }
+        });
+        ui.add_space(6.0);
+        ui.horizontal(|ui| {
+            let width = (ui.available_width() - 110.0).max(180.0);
+            ui.add(
+                egui::TextEdit::singleline(&mut ctx.inputs.server_link)
+                    .hint_text("vless://… · vmess:// · trojan:// · ss:// · hysteria2://")
+                    .desired_width(width),
+            );
+            let ready = !ctx.inputs.server_link.trim().is_empty();
+            if ui
+                .add_enabled(
+                    ready,
+                    egui::Button::new(egui::RichText::new("Сервер").size(12.5)),
+                )
+                .clicked()
+            {
+                ctx.send(Command::AddLink(ctx.inputs.server_link.clone()));
+                ctx.inputs.server_link.clear();
+                ctx.toast("Сервер добавлен");
+            }
+        });
+        ui.add_space(2.0);
+        if action_button(ui, "Обновить все подписки", theme::text_dim(), false) {
+            ctx.send(Command::RefreshSubscriptions);
+            ctx.toast("Обновляю подписки…");
+        }
+    });
 }
 
 fn mode_card(ui: &mut egui::Ui, ctx: &mut UiCtx) {
@@ -111,206 +449,32 @@ fn mode_card(ui: &mut egui::Ui, ctx: &mut UiCtx) {
                     .color(theme::warn()),
             );
         }
-        divider(ui);
-        changed |= switch(
-            ui,
-            &mut ctx.cfg.vpn.auto_select_best,
-            "Выбирать сервер автоматически (с учётом белых списков)",
-        )
-        .changed();
-        changed |= switch(
-            ui,
-            &mut ctx.cfg.vpn.use_tun,
-            "Перехватывать трафик приложений (TUN, нужны права)",
-        )
-        .changed();
-        changed |= switch(
-            ui,
-            &mut ctx.cfg.vpn.full_tunnel,
-            "Полный туннель",
-        )
-        .changed();
     });
     if changed {
         ctx.save();
     }
 }
 
-fn servers_card(ui: &mut egui::Ui, ctx: &mut UiCtx) {
-    let s = ctx.snap;
-    card(ui, |ui| {
-        ui.horizontal(|ui| {
-            ui.label(
-                egui::RichText::new(format!("Серверы · {}", s.servers.len()))
-                    .font(theme::semibold(15.0))
-                    .color(theme::text()),
-            );
-            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                if action_button(ui, "Обновить пинг", theme::text_dim(), false) {
-                    ctx.send(Command::ProbeNow);
-                }
-            });
-        });
-        if s.servers.is_empty() {
-            ui.add_space(6.0);
-            dim(ui, "Список пуст");
-            small(ui, "Добавьте подписку на вкладке «Подписки» или вставьте ссылку ниже");
-            return;
-        }
-        ui.add_space(4.0);
-        for server in &s.servers {
-            let row_bg = if server.active {
-                theme::accent().gamma_multiply(0.10)
-            } else {
-                theme::bg_raised()
-            };
-            egui::Frame::new()
-                .fill(row_bg)
-                .stroke(egui::Stroke::new(
-                    1.0_f32,
-                    if server.active { theme::accent().gamma_multiply(0.6) } else { theme::stroke() },
-                ))
-                .corner_radius(egui::CornerRadius::same(10))
-                .inner_margin(egui::Margin::symmetric(12, 8))
-                .show(ui, |ui| {
-                    ui.horizontal(|ui| {
-                        let (rect, _) =
-                            ui.allocate_exact_size(egui::vec2(14.0, 14.0), egui::Sense::hover());
-                        let p = ui.painter();
-                        p.circle_stroke(
-                            rect.center(),
-                            6.0,
-                            egui::Stroke::new(
-                                1.5_f32,
-                                if server.active { theme::accent() } else { theme::stroke_strong() },
-                            ),
-                        );
-                        if server.active {
-                            p.circle_filled(rect.center(), 3.2, theme::accent());
-                        }
-                        country_flag(ui, &server.name, 22.0, 14.0);
-                        ui.vertical(|ui| {
-                            ui.label(
-                                egui::RichText::new(crate::util::display_name(&server.name))
-                                    .size(13.0)
-                                    .color(theme::text()),
-                            );
-                            small(
-                                ui,
-                                format!(
-                                    "{} · {}:{}",
-                                    server.protocol.to_uppercase(),
-                                    server.host,
-                                    server.port
-                                ),
-                            );
-                        });
-                        ui.with_layout(
-                            egui::Layout::right_to_left(egui::Align::Center),
-                            |ui| {
-                                if ctx.inputs.confirm_delete_server.as_deref()
-                                    == Some(server.id.as_str())
-                                {
-                                    if ui.small_button("удалить?").clicked() {
-                                        ctx.send(Command::RemoveServer(server.id.clone()));
-                                        ctx.inputs.confirm_delete_server = None;
-                                    }
-                                } else if ui.small_button("×").clicked() {
-                                    ctx.inputs.confirm_delete_server =
-                                        Some(server.id.clone());
-                                }
-                                ui.add_space(8.0);
-                                let (ping, color) = ping_text(server.ping_ms);
-                                ui.label(
-                                    egui::RichText::new(ping)
-                                        .size(12.0)
-                                        .color(color),
-                                );
-                                ui.add_space(6.0);
-                                if server.active {
-                                    pill(ui, "активен", theme::accent());
-                                } else if ui.small_button("выбрать").clicked() {
-                                    ctx.send(Command::SelectServer(Some(
-                                        server.id.clone(),
-                                    )));
-                                }
-                                if let Some(sub) = &server.subscription {
-                                    ui.label(
-                                        egui::RichText::new(sub)
-                                            .size(10.5)
-                                            .color(theme::text_faint()),
-                                    );
-                                }
-                            },
-                        );
-                    });
-                });
-            ui.add_space(4.0);
-        }
-    });
-}
-
-fn add_link_card(ui: &mut egui::Ui, ctx: &mut UiCtx) {
-    card(ui, |ui| {
-        ui.label(
-            egui::RichText::new("Добавить сервер по ссылке")
-                .font(theme::semibold(15.0))
-                .color(theme::text()),
-        );
-        small(ui, "vless://, vmess://, trojan://, ss://, hysteria2://, tuic://");
-        ui.add_space(4.0);
-        ui.horizontal(|ui| {
-            let width = (ui.available_width() - 110.0).max(180.0);
-            ui.add(
-                egui::TextEdit::singleline(&mut ctx.inputs.server_link)
-                    .hint_text("vless://…")
-                    .desired_width(width),
-            );
-            let ready = !ctx.inputs.server_link.trim().is_empty();
-            if ui
-                .add_enabled(
-                    ready,
-                    egui::Button::new(egui::RichText::new("Добавить").size(13.0)),
-                )
-                .clicked()
-            {
-                ctx.send(Command::AddLink(ctx.inputs.server_link.clone()));
-                ctx.inputs.server_link.clear();
-                ctx.toast("Сервер добавлен");
-            }
-        });
-    });
-}
-
 fn split_card(ui: &mut egui::Ui, ctx: &mut UiCtx) {
     let s = ctx.snap;
     card(ui, |ui| {
-        ui.horizontal(|ui| {
-            ui.label(
-                egui::RichText::new("Домены для VPN")
-                    .font(theme::semibold(15.0))
-                    .color(theme::text()),
-            );
-            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                if !s.split_domains.is_empty() && ui.small_button("очистить").clicked() {
-                    ctx.send(Command::ClearSplitDomains);
-                }
-            });
-        });
-        small(
+        section(
             ui,
-            "Auto добавляет сюда сервисы, которые не удалось открыть через Zapret",
+            "Домены для VPN",
+            Some("Auto добавляет сюда сервисы, которые не удалось открыть через Zapret"),
         );
-        ui.add_space(4.0);
         if s.split_domains.is_empty() {
             dim(ui, "Пока пусто — VPN используется только если Auto решит, что иначе нельзя");
             return;
         }
         ui.horizontal_wrapped(|ui| {
             for domain in &s.split_domains {
-                let resp = egui::Frame::new()
+                egui::Frame::new()
                     .fill(theme::accent().gamma_multiply(0.10))
-                    .stroke(egui::Stroke::new(1.0_f32, theme::accent().gamma_multiply(0.3)))
+                    .stroke(egui::Stroke::new(
+                        1.0_f32,
+                        theme::accent().gamma_multiply(0.3),
+                    ))
                     .corner_radius(egui::CornerRadius::same(255))
                     .inner_margin(egui::Margin::symmetric(10, 4))
                     .show(ui, |ui| {
@@ -324,12 +488,106 @@ fn split_card(ui: &mut egui::Ui, ctx: &mut UiCtx) {
                                 ctx.send(Command::RemoveSplitDomain(domain.clone()));
                             }
                         });
-                    })
-                    .response;
-                let _ = resp;
+                    });
             }
         });
+        ui.add_space(4.0);
+        if action_button(ui, "Очистить", theme::text_dim(), false) {
+            ctx.send(Command::ClearSplitDomains);
+        }
     });
+}
+
+fn engine_card(ui: &mut egui::Ui, ctx: &mut UiCtx) {
+    let s = ctx.snap;
+    let mut changed = false;
+    card(ui, |ui| {
+        section(
+            ui,
+            "Движок",
+            Some("Rust-ядро поднимает локальный прокси без внешнего процесса"),
+        );
+        changed |= switch(
+            ui,
+            &mut ctx.cfg.vpn.native_core,
+            "Своё ядро на Rust (VLESS, Trojan, Shadowsocks)",
+        )
+        .changed();
+        small(
+            ui,
+            "Работает в режиме «только прокси» и без прав администратора. \
+             Для TUN, REALITY, WebSocket и остальных протоколов остаётся sing-box.",
+        );
+        let tun_mode = ctx.cfg.vpn.use_tun && ctx.cfg.vpn.mode != VpnMode::ProxyOnly;
+        if ctx.cfg.vpn.native_core && tun_mode {
+            ui.label(
+                egui::RichText::new(
+                    "Сейчас включён TUN — приложения перехватывает sing-box. \
+                     Чтобы поднять Rust-ядро, выберите режим «Только прокси» \
+                     или выключите TUN ниже.",
+                )
+                .size(11.0)
+                .color(theme::warn()),
+            );
+        }
+        divider(ui);
+        kv(
+            ui,
+            "Сейчас",
+            s.vpn_engine.as_deref().unwrap_or("не подключено"),
+            theme::text(),
+        );
+        kv(ui, "Rust-ядро", "VLESS · Trojan · Shadowsocks", theme::text_dim());
+        kv(ui, "sing-box", "TUN · REALITY · WebSocket · Hysteria2 · TUIC", theme::text_dim());
+        if let Some(proxy_ok) = s.proxy_ok {
+            kv(
+                ui,
+                "Проверка через прокси",
+                if proxy_ok { "проходит" } else { "не проходит" },
+                if proxy_ok { theme::ok() } else { theme::warn() },
+            );
+        }
+    });
+    if changed {
+        ctx.save();
+    }
+}
+
+fn params_card(ui: &mut egui::Ui, ctx: &mut UiCtx) {
+    let mut changed = false;
+    card(ui, |ui| {
+        section(ui, "Параметры", Some("влияют на то, как поднимается VPN"));
+        changed |= switch(
+            ui,
+            &mut ctx.cfg.vpn.use_tun,
+            "Перехватывать трафик приложений (TUN, нужны права)",
+        )
+        .changed();
+        changed |= switch(
+            ui,
+            &mut ctx.cfg.vpn.auto_select_best,
+            "Выбирать сервер автоматически (с учётом белых списков)",
+        )
+        .changed();
+        divider(ui);
+        ui.horizontal(|ui| {
+            ui.label(
+                egui::RichText::new("Локальный SOCKS5-порт")
+                    .size(12.5)
+                    .color(theme::text_dim()),
+            );
+            changed |= ui
+                .add(egui::DragValue::new(&mut ctx.cfg.vpn.local_port).range(1024..=65535))
+                .changed();
+        });
+        small(
+            ui,
+            "Этот порт слушает Rust-ядро и sing-box в режиме «только прокси».",
+        );
+    });
+    if changed {
+        ctx.save();
+    }
 }
 
 fn banner(ui: &mut egui::Ui, text: &str, color: egui::Color32) {
