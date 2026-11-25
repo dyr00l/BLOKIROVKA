@@ -253,7 +253,7 @@ pub fn show(ui: &mut egui::Ui, ctx: &mut UiCtx) {
     page_header(
         ui,
         "Настройки",
-        "изменения применяются к движку сразу после сохранения",
+        "",
         |ui| {
             if action_button(ui, "Сохранить", theme::ok(), true) {
                 save_clicked = true;
@@ -282,10 +282,7 @@ pub fn show(ui: &mut egui::Ui, ctx: &mut UiCtx) {
     inputs.settings_tab = tab;
     ui.add_space(10.0);
 
-    egui::ScrollArea::vertical()
-        .id_salt("settings_scroll")
-        .auto_shrink([false, false])
-        .show(ui, |ui| {
+    {
             let draft = inputs.settings.as_mut().expect("draft");
 
             card(ui, |ui| {
@@ -527,7 +524,7 @@ pub fn show(ui: &mut egui::Ui, ctx: &mut UiCtx) {
                 let _ = toast;
             });
             ui.add_space(14.0);
-        });
+    }
 
     if cancel_clicked {
         inputs.settings = None;

@@ -203,6 +203,8 @@ pub struct Snapshot {
     pub ai_busy: bool,
     pub ai_error: Option<String>,
     pub ai_updated: Option<String>,
+    /// CPU/RAM/GPU и процессы для «Диагностики».
+    pub metrics: crate::core::metrics::Metrics,
 }
 
 #[derive(Debug, Clone)]
@@ -223,6 +225,7 @@ pub enum Command {
     RemoveServer(String),
     ClearSplitDomains,
     RemoveSplitDomain(String),
+    AddSplitDomain(String),
     /// Включить/выключить закрепление IP ИИ-сервисов в hosts.
     SetAiHosts(bool),
     /// Перерезолвить ИИ-домены и обновить блок в hosts.
@@ -232,6 +235,8 @@ pub enum Command {
     FixService(String),
     Benchmark,
     ProbeNow,
+    /// Полный сброс сети: выключить всё, снять прокси, сбросить DNS и проверить.
+    RepairInternet,
     /// Очистить список журнала в памяти (файл на диске остаётся).
     ClearLogs,
     Shutdown,
@@ -368,6 +373,7 @@ fn initial_snapshot(cfg: &AppConfig) -> Snapshot {
         ai_busy: false,
         ai_error: None,
         ai_updated: None,
+        metrics: crate::core::metrics::Metrics::default(),
     }
 }
 
@@ -389,6 +395,12 @@ enum AiResult {
     Pinned(usize),
     Cleared,
     Error(String),
+}
+
+/// Шаги «Починить интернет»: сначала всё выключаем, потом проверяем.
+enum RepairStep {
+    StopAll,
+    Wait(Instant),
 }
 
 impl Managed {
@@ -489,6 +501,16 @@ pub struct Engine {
     ai_pinned: usize,
     ai_error: Option<String>,
     ai_updated: Option<String>,
+    /// «Починить интернет»: пошаговый сброс без блокировки движка.
+    repair: Option<RepairStep>,
+    /// Сеть, на которой обход DPI уже ломал доступ: Auto не включает его снова.
+    dpi_blocked_for: Option<String>,
+    /// Следующая проба — проверка после «Починить интернет».
+    repair_check: bool,
+    /// Системные метрики: опрос раз в две секунды, не в UI-потоке.
+    sampler: crate::core::metrics::Sampler,
+    metrics: crate::core::metrics::Metrics,
+    last_metrics: Option<Instant>,
 
     servers: Vec<ParsedEntry>,
     pings: HashMap<String, Option<u64>>,
@@ -606,6 +628,12 @@ impl Engine {
             ai_pinned: ai::pinned_count(),
             ai_error: None,
             ai_updated: None,
+            repair: None,
+            dpi_blocked_for: None,
+            repair_check: false,
+            sampler: Default::default(),
+            metrics: Default::default(),
+            last_metrics: None,
             servers: Vec::new(),
             pings: HashMap::new(),
             last_system: Vec::new(),
@@ -705,6 +733,15 @@ impl Engine {
         self.apply_bench_results();
         self.drain_probes();
         self.poll_ai();
+        self.tick_repair().await;
+        if self
+            .last_metrics
+            .map(|t| t.elapsed() >= Duration::from_secs(2))
+            .unwrap_or(true)
+        {
+            self.last_metrics = Some(Instant::now());
+            self.metrics = self.sampler.sample();
+        }
         if !self.ai_checked {
             self.ai_checked = true;
             if self.cfg.dpi.ai_hosts {
@@ -882,6 +919,20 @@ impl Engine {
                 self.vpn_key = None;
                 self.save_config();
             }
+            Command::AddSplitDomain(raw) => {
+                if let Some(domain) = normalize_domain(&raw) {
+                    if !self.cfg.vpn.split_domains.contains(&domain) {
+                        self.cfg.vpn.split_domains.push(domain.clone());
+                        self.vpn_key = None;
+                        self.save_config();
+                        self.log(
+                            LogLevel::Info,
+                            "vpn",
+                            format!("домен {domain} добавлен в маршрут VPN"),
+                        );
+                    }
+                }
+            }
             Command::SetAiHosts(enabled) => {
                 self.cfg.dpi.ai_hosts = enabled;
                 self.save_config();
@@ -951,6 +1002,7 @@ impl Engine {
             }
             Command::Benchmark => self.start_benchmark(true).await,
             Command::ProbeNow => self.probe_now(),
+            Command::RepairInternet => self.start_repair(),
             Command::ClearLogs => {
                 self.logs.clear();
                 tracing::info!("журнал в интерфейсе очищен");
@@ -1496,6 +1548,57 @@ impl Engine {
         self.last_ping = None;
     }
 
+    fn start_repair(&mut self) {
+        if self.repair.is_some() {
+            return;
+        }
+        self.log(
+            LogLevel::Info,
+            "net",
+            "чиню интернет: выключаю VPN, Zapret и прокси Telegram",
+        );
+        self.auto_action = Some(("Чиню интернет…".into(), Instant::now()));
+        // Auto выключаем: иначе он через 14 секунд включит Zapret обратно,
+        // и сеть снова упадёт.
+        self.cfg.auto.enabled = false;
+        self.cfg.vpn.enabled_on_start = false;
+        self.cfg.dpi.enabled_on_start = false;
+        self.cfg.tg.enabled_on_start = false;
+        self.vpn_key = None;
+        self.save_config();
+        self.repair = Some(RepairStep::StopAll);
+    }
+
+    async fn tick_repair(&mut self) {
+        match self.repair.take() {
+            Some(RepairStep::StopAll) => {
+                self.stop_vpn().await;
+                self.stop_dpi().await;
+                self.stop_tg().await;
+                crate::core::ai::flush_dns();
+                crate::core::ai::reset_proxy();
+                self.repair = Some(RepairStep::Wait(
+                    Instant::now() + Duration::from_millis(1600),
+                ));
+                self.auto_action = Some((
+                    "Всё выключено, проверяю доступ в сеть…".into(),
+                    Instant::now(),
+                ));
+            }
+            Some(RepairStep::Wait(at)) => {
+                if Instant::now() < at {
+                    self.repair = Some(RepairStep::Wait(at));
+                    return;
+                }
+                self.last_probe = None;
+                self.probe_now();
+                self.repair_check = true;
+                self.auto_action = Some(("Проверяю интернет после сброса…".into(), Instant::now()));
+            }
+            None => {}
+        }
+    }
+
     /// Пробы идут в отдельной задаче: движок не блокируется на таймаутах.
     fn spawn_probe(&mut self, services: Vec<targets::Service>, record: bool) {
         if self.probing {
@@ -1545,11 +1648,46 @@ impl Engine {
         if was_online && !self.online {
             let text = self.cause.map(|c| c.text()).unwrap_or("нет интернета");
             self.log(LogLevel::Warn, "net", &format!("пропал интернет: {text}"));
+            // Если доступ пропал сразу после включения обхода DPI, виноват он:
+            // выключаем и запоминаем сеть, чтобы Auto не повторял попытку.
+            if self.dpi_native.is_some() || self.dpi.info.state.is_running() {
+                self.dpi_blocked_for = Some(self.network.clone());
+                self.cfg.dpi.enabled_on_start = false;
+                self.save_config();
+                self.auto_action = Some((
+                    "Обход DPI ломал сеть — выключаю его".into(),
+                    Instant::now(),
+                ));
+                self.log(
+                    LogLevel::Warn,
+                    "net",
+                    "обход DPI нарушил доступ — выключаю, Auto больше не будет его включать на этой сети",
+                );
+            } else if self.vpn.info.state.is_running() && self.proxy_ok == Some(false) {
+                self.cfg.vpn.enabled_on_start = false;
+                self.vpn_key = None;
+                self.save_config();
+                self.auto_action = Some((
+                    "VPN не пропускает трафик — выключаю".into(),
+                    Instant::now(),
+                ));
+            }
             // Мягкое уведомление: показываем окно, чтобы человек увидел причину
             // и кнопку исправления. Фокус не отбираем насильно поверх игр.
             std::thread::spawn(|| {
                 crate::platform::winapi::show_window_by_title("BLOKIROVKA");
             });
+        }
+        if self.repair_check {
+            self.repair_check = false;
+            self.auto_action = Some((
+                if self.online {
+                    "Интернет восстановлен. Auto выключен — включите его, когда нужно".into()
+                } else {
+                    "Интернет не вернулся — проверьте Wi-Fi, кабель или роутер".into()
+                },
+                Instant::now(),
+            ));
         }
         let mut system = batch.system;
         // Telegram через TgWsProxy доступен, даже если прямой MTProto-DC
@@ -1704,7 +1842,10 @@ impl Engine {
 
         // 1. Пробуем Zapret. Без прав администратора драйвер WinDivert не
         // поднимется, поэтому проверяем только права.
-        if !self.cfg.dpi.enabled_on_start && self.admin {
+        if !self.cfg.dpi.enabled_on_start
+            && self.admin
+            && self.dpi_blocked_for.as_deref() != Some(self.network.as_str())
+        {
             self.log(
                 LogLevel::Info,
                 "auto",
@@ -2141,6 +2282,15 @@ impl Engine {
         // проблемные сервисы, иначе «включённый VPN» не влияет ни на что.
         if !params.full_tunnel && params.split_domains.is_empty() {
             params.split_domains = Self::default_split_domains();
+        }
+        // Обход ИИ: в раздельном режиме ИИ-домены идут и через VPN. Это
+        // запасной путь, когда DPI-обход не помогает (ChatGPT, Gemini).
+        if self.cfg.dpi.ai_bypass && !params.full_tunnel {
+            for domain in crate::core::ai::domains() {
+                if !params.split_domains.contains(&domain) {
+                    params.split_domains.push(domain);
+                }
+            }
         }
         if !self.admin {
             params.tunnel = false;
@@ -2821,6 +2971,7 @@ impl Engine {
             ai_busy: self.ai_busy,
             ai_error: self.ai_error.clone(),
             ai_updated: self.ai_updated.clone(),
+            metrics: self.metrics.clone(),
         };
         *self.snap.lock() = Arc::new(snapshot);
         self.ctx.request_repaint();
@@ -2979,4 +3130,45 @@ async fn run_benchmark(
     };
     s.view.done = s.view.total;
     s.generation = s.generation.wrapping_add(1);
+}
+
+/// Приводит ввод к домену: убирает схему, путь, порт и звёздочки.
+/// Возвращает `None`, если это не похоже на домен или IP.
+fn normalize_domain(raw: &str) -> Option<String> {
+    let mut s = raw.trim().to_ascii_lowercase();
+    if s.is_empty() {
+        return None;
+    }
+    if let Some((_, rest)) = s.split_once("://") {
+        s = rest.to_string();
+    }
+    s = s.split('/').next()?.to_string();
+    s = s.split(':').next()?.to_string();
+    s = s.trim_start_matches("*.").trim_start_matches('.').to_string();
+    if s.is_empty() || s.contains(' ') {
+        return None;
+    }
+    if s.parse::<std::net::IpAddr>().is_ok() {
+        return Some(s);
+    }
+    if s.contains('.') && s.chars().all(|c| c.is_ascii_alphanumeric() || c == '.' || c == '-') {
+        Some(s)
+    } else {
+        None
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::normalize_domain;
+
+    #[test]
+    fn domains_are_normalized() {
+        assert_eq!(normalize_domain(" https://ChatGPT.com/chat "), Some("chatgpt.com".into()));
+        assert_eq!(normalize_domain("*.example.com"), Some("example.com".into()));
+        assert_eq!(normalize_domain("example.com:443"), Some("example.com".into()));
+        assert_eq!(normalize_domain("1.1.1.1"), Some("1.1.1.1".into()));
+        assert_eq!(normalize_domain("не домен"), None);
+        assert_eq!(normalize_domain(""), None);
+    }
 }

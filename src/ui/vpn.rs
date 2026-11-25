@@ -18,19 +18,12 @@ pub fn show(ui: &mut egui::Ui, ctx: &mut UiCtx) {
     page_header(
         ui,
         "VPN",
-        "подписки, серверы и пинг — в одном месте",
+        "",
         |ui| {
-            let (label, color) = if s.want_vpn {
-                ("Отключиться", theme::danger())
-            } else {
-                ("Подключиться", theme::accent())
-            };
-            if action_button(ui, label, color, !s.want_vpn) {
+            let busy = matches!(s.vpn.state, SubState::Starting | SubState::Stopping);
+            if power_button_state(ui, s.want_vpn, busy) {
                 ctx.send(Command::SetVpn(!s.want_vpn));
             }
-            ui.add_space(8.0);
-            pill(ui, s.vpn.state.label(), subsystem_color(&s.vpn));
-            status_dot(ui, subsystem_color(&s.vpn));
         },
     );
 
@@ -457,45 +450,62 @@ fn mode_card(ui: &mut egui::Ui, ctx: &mut UiCtx) {
 
 fn split_card(ui: &mut egui::Ui, ctx: &mut UiCtx) {
     let s = ctx.snap;
+    let mut add = false;
     card(ui, |ui| {
         section(
             ui,
             "Домены для VPN",
             Some("Auto добавляет сюда сервисы, которые не удалось открыть через Zapret"),
         );
-        if s.split_domains.is_empty() {
-            dim(ui, "Пока пусто — VPN используется только если Auto решит, что иначе нельзя");
-            return;
-        }
-        ui.horizontal_wrapped(|ui| {
-            for domain in &s.split_domains {
-                egui::Frame::new()
-                    .fill(theme::accent().gamma_multiply(0.10))
-                    .stroke(egui::Stroke::new(
-                        1.0_f32,
-                        theme::accent().gamma_multiply(0.3),
-                    ))
-                    .corner_radius(egui::CornerRadius::same(255))
-                    .inner_margin(egui::Margin::symmetric(10, 4))
-                    .show(ui, |ui| {
-                        ui.horizontal(|ui| {
-                            ui.label(
-                                egui::RichText::new(domain)
-                                    .size(11.5)
-                                    .color(theme::text_dim()),
-                            );
-                            if ui.small_button("×").clicked() {
-                                ctx.send(Command::RemoveSplitDomain(domain.clone()));
-                            }
-                        });
-                    });
+        ui.horizontal(|ui| {
+            ui.add(
+                egui::TextEdit::singleline(&mut ctx.inputs.vpn_domain)
+                    .hint_text("example.com")
+                    .desired_width(240.0),
+            );
+            if action_button(ui, "Добавить", theme::accent(), false) {
+                add = true;
+            }
+            if !s.split_domains.is_empty() && action_button(ui, "Очистить", theme::text_dim(), false) {
+                ctx.send(Command::ClearSplitDomains);
             }
         });
         ui.add_space(4.0);
-        if action_button(ui, "Очистить", theme::text_dim(), false) {
-            ctx.send(Command::ClearSplitDomains);
+        if s.split_domains.is_empty() {
+            small(ui, "Пока пусто — VPN используется только если Auto решит, что иначе нельзя");
+        } else {
+            // Список строками, а не «пилюлями» в одну линию: длинные домены
+            // больше не уезжают за край и у каждого есть своё удаление.
+            egui::ScrollArea::vertical()
+                .id_salt("vpn_split_domains")
+                .max_height(170.0)
+                .auto_shrink([false, true])
+                .show(ui, |ui| {
+                    for domain in &s.split_domains {
+                        ui.horizontal(|ui| {
+                            ui.label(
+                                egui::RichText::new(domain)
+                                    .size(12.5)
+                                    .color(theme::text_dim()),
+                            );
+                            ui.with_layout(
+                                egui::Layout::right_to_left(egui::Align::Center),
+                                |ui| {
+                                    if icon_button(ui, Icon::Delete, 24.0, "Убрать домен") {
+                                        ctx.send(Command::RemoveSplitDomain(domain.clone()));
+                                    }
+                                },
+                            );
+                        });
+                    }
+                });
         }
     });
+    if add {
+        let value = ctx.inputs.vpn_domain.clone();
+        ctx.inputs.vpn_domain.clear();
+        ctx.send(Command::AddSplitDomain(value));
+    }
 }
 
 fn engine_card(ui: &mut egui::Ui, ctx: &mut UiCtx) {

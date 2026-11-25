@@ -16,38 +16,18 @@ pub fn show(ui: &mut egui::Ui, ctx: &mut UiCtx) {
     page_header(
         ui,
         "Zapret",
-        "встроенный обход DPI: профили, свои домены и автоподбор — без внешних программ",
+        "",
         |ui| {
-            let (label, color) = if s.want_dpi {
-                ("Выключить", theme::danger())
-            } else {
-                ("Включить", theme::accent())
-            };
-            if action_button(ui, label, color, s.want_dpi) {
+            let busy = matches!(s.dpi.state, SubState::Starting | SubState::Stopping);
+            if power_button_state(ui, s.want_dpi, busy) {
                 ctx.send(Command::SetDpi(!s.want_dpi));
             }
-            ui.add_space(8.0);
-            pill(ui, s.dpi.state.label(), subsystem_color(&s.dpi));
-            status_dot(ui, subsystem_color(&s.dpi));
         },
     );
 
     ui.add_space(10.0);
     if s.dpi.state == SubState::Error {
         banner(ui, &s.dpi.detail, theme::danger());
-    }
-    if let Some(id) = &s.strategy {
-        let name = dpi_native::profile(id)
-            .map(|p| p.name)
-            .unwrap_or(id.as_str());
-        ui.horizontal(|ui| {
-            small(ui, "сейчас:");
-            pill(ui, name, theme::accent());
-            if s.dpi.state.is_running() {
-                small(ui, "работает");
-            }
-        });
-        ui.add_space(8.0);
     }
 
     let mut tab = ctx.inputs.zapret_tab;
@@ -186,9 +166,13 @@ fn ai_card(ui: &mut egui::Ui, ctx: &mut UiCtx, dirty: &mut bool) {
             })
             .collect();
 
+    let servers_empty = s.servers.is_empty();
+    let want_vpn = s.want_vpn;
     let mut set_hosts: Option<bool> = None;
     let mut refresh = false;
     let mut admin_needed = false;
+    let mut enable_dpi = false;
+    let mut enable_vpn = false;
     {
         let cfg = &mut *ctx.cfg;
         card(ui, |ui| {
@@ -197,13 +181,30 @@ fn ai_card(ui: &mut egui::Ui, ctx: &mut UiCtx, dirty: &mut bool) {
                 "Обход ИИ-сервисов",
                 Some("ChatGPT, Gemini, Grok, Claude, Copilot — как в RUnlock, но на ПК"),
             );
-            if switch(ui, &mut cfg.dpi.ai_bypass, "Обходить через Zapret (DPI)").changed() {
+            let mut bypass = cfg.dpi.ai_bypass;
+            if switch(ui, &mut bypass, "Обходить через Zapret (DPI)").changed() {
+                cfg.dpi.ai_bypass = bypass;
                 *dirty = true;
+                // Обход ИИ — это тот же Zapret: если он выключен, включаем,
+                // иначе галочка ничего не делает.
+                if bypass {
+                    if !ctx.snap.want_dpi {
+                        enable_dpi = true;
+                    }
+                    // Провайдер подменяет DNS сильнее, чем режет TLS: без
+                    // закрепления адресов обход бесполезен, поэтому включаем
+                    // его вместе с основной галочкой.
+                    if admin && !cfg.dpi.ai_hosts {
+                        cfg.dpi.ai_hosts = true;
+                        set_hosts = Some(true);
+                    }
+                }
             }
             small(
                 ui,
                 "Домены ИИ входят в hostlist Zapret. Если провайдер подменяет DNS, \
-                 включите закрепление IP: адреса берутся через DoH, а не у провайдера.",
+                 включите закрепление IP: адреса берутся через DoH, а не у провайдера. \
+                 При включённом VPN эти же домены идут через него.",
             );
             ui.add_space(6.0);
             let mut hosts = cfg.dpi.ai_hosts;
@@ -255,10 +256,51 @@ fn ai_card(ui: &mut egui::Ui, ctx: &mut UiCtx, dirty: &mut bool) {
                     pill(ui, *title, health_color(*level));
                 }
             });
+
+            // ChatGPT и Gemini часто блокируют по IP, а не по SNI: обход DPI
+            // тут бессилен, помогает только VPN. Говорим это прямо, чтобы
+            // человек не искал причину в галочках.
+            let failing = services
+                .iter()
+                .any(|(_, level)| *level == crate::core::health::HealthLevel::Down);
+            if failing {
+                ui.add_space(6.0);
+                if servers_empty {
+                    ui.label(
+                        egui::RichText::new(
+                            "Сервис не открывается: похоже на блокировку по IP. \
+                             Добавьте VPN-подписку — без неё обойти не получится.",
+                        )
+                        .size(11.5)
+                        .color(theme::warn()),
+                    );
+                } else {
+                    ui.horizontal(|ui| {
+                        ui.label(
+                            egui::RichText::new(
+                                "Обход DPI не помог — надёжнее направить эти домены через VPN.",
+                            )
+                            .size(11.5)
+                            .color(theme::warn()),
+                        );
+                        if !want_vpn && action_button(ui, "Включить VPN", theme::accent(), false) {
+                            enable_vpn = true;
+                        }
+                    });
+                }
+            }
         });
     }
     if let Some(enabled) = set_hosts {
         ctx.send(Command::SetAiHosts(enabled));
+    }
+    if enable_dpi {
+        ctx.send(Command::SetDpi(true));
+        ctx.toast("Включаю Zapret для доменов ИИ");
+    }
+    if enable_vpn {
+        ctx.send(Command::SetVpn(true));
+        ctx.toast("Включаю VPN для доменов ИИ");
     }
     if refresh {
         ctx.send(Command::RefreshAiHosts);
@@ -306,30 +348,32 @@ fn domains(ui: &mut egui::Ui, ctx: &mut UiCtx, dirty: &mut bool) {
         });
         ui.add_space(4.0);
         if cfg.dpi.hostlist_extra.is_empty() {
-            dim(ui, "Пока только автоматические списки сервисов");
+            dim(ui, "Список пуст — добавьте домен выше");
         } else {
             let mut remove = None;
-            ui.horizontal_wrapped(|ui| {
-                for domain in &cfg.dpi.hostlist_extra {
-                    egui::Frame::new()
-                        .fill(theme::accent_soft(22))
-                        .stroke(egui::Stroke::new(1.0_f32, theme::accent_soft(70)))
-                        .corner_radius(egui::CornerRadius::same(255))
-                        .inner_margin(egui::Margin::symmetric(9, 3))
-                        .show(ui, |ui| {
-                            ui.horizontal(|ui| {
-                                ui.label(
-                                    egui::RichText::new(domain)
-                                        .size(11.0)
-                                        .color(theme::text_dim()),
-                                );
-                                if ui.small_button("×").clicked() {
-                                    remove = Some(domain.clone());
-                                }
-                            });
+            egui::ScrollArea::vertical()
+                .id_salt("zapret_domains")
+                .max_height(180.0)
+                .auto_shrink([false, true])
+                .show(ui, |ui| {
+                    for domain in &cfg.dpi.hostlist_extra {
+                        ui.horizontal(|ui| {
+                            ui.label(
+                                egui::RichText::new(domain)
+                                    .size(12.5)
+                                    .color(theme::text_dim()),
+                            );
+                            ui.with_layout(
+                                egui::Layout::right_to_left(egui::Align::Center),
+                                |ui| {
+                                    if icon_button(ui, Icon::Delete, 24.0, "Убрать домен") {
+                                        remove = Some(domain.clone());
+                                    }
+                                },
+                            );
                         });
-                }
-            });
+                    }
+                });
             if let Some(domain) = remove {
                 cfg.dpi.hostlist_extra.retain(|d| d != &domain);
                 *dirty = true;
@@ -363,9 +407,71 @@ fn domains(ui: &mut egui::Ui, ctx: &mut UiCtx, dirty: &mut bool) {
     });
 }
 
-/// Настройка: что за движок работает и как его проверить.
+/// Настройка: профиль обхода, автоподбор и проверка. Всё здесь реально
+/// влияет на движок — декоративных переключателей нет.
 fn settings(ui: &mut egui::Ui, ctx: &mut UiCtx) {
     let s = ctx.snap;
+    let mut dirty = false;
+    let mut bench = false;
+
+    {
+        let cfg = &mut *ctx.cfg;
+        card(ui, |ui| {
+            section(
+                ui,
+                "Профиль обхода",
+                Some("какой набор техник применяется к трафику"),
+            );
+            if switch(ui, &mut cfg.dpi.auto_strategy, "Подбирать автоматически").changed() {
+                dirty = true;
+            }
+            if !cfg.dpi.auto_strategy {
+                let current = cfg
+                    .dpi
+                    .strategy
+                    .clone()
+                    .unwrap_or_else(|| dpi_native::default_profile_id().to_string());
+                let mut selected = current.clone();
+                egui::ComboBox::from_id_salt("dpi_profile")
+                    .selected_text(
+                        dpi_native::profile(&current)
+                            .map(|p| p.name)
+                            .unwrap_or(current.as_str()),
+                    )
+                    .width(280.0)
+                    .show_ui(ui, |ui| {
+                        for p in dpi_native::PROFILES {
+                            if ui
+                                .selectable_label(selected == p.id, format!("{} — {}", p.name, p.hint))
+                                .clicked()
+                            {
+                                selected = p.id.to_string();
+                            }
+                        }
+                    });
+                if selected != current {
+                    cfg.dpi.strategy = Some(selected);
+                    dirty = true;
+                }
+                small(ui, "Смена профиля перезапускает обход.");
+            }
+            ui.add_space(6.0);
+            if action_button(ui, "Подобрать профиль", theme::accent(), false) {
+                bench = true;
+            }
+            if s.bench.running {
+                ui.add(egui::Spinner::new().size(14.0).color(theme::accent()));
+            }
+        });
+    }
+    if dirty {
+        ctx.save();
+        ctx.toast("Zapret: профиль сохранён");
+    }
+    if bench {
+        ctx.send(Command::Benchmark);
+    }
+    ui.add_space(10.0);
 
     card(ui, |ui| {
         section(ui, "Движок", Some("работает внутри приложения"));
@@ -373,6 +479,10 @@ fn settings(ui: &mut egui::Ui, ctx: &mut UiCtx) {
         kv(ui, "Профилей", "3", theme::text());
         kv(ui, "Сеть", &s.network, theme::text());
         kv(ui, "Состояние", s.dpi.state.label(), subsystem_color(&s.dpi));
+        if let Some(id) = &s.strategy {
+            let name = dpi_native::profile(id).map(|p| p.name).unwrap_or(id.as_str());
+            kv(ui, "Профиль", name, theme::text_dim());
+        }
         if !s.dpi.detail.is_empty() && s.dpi.detail != s.dpi.state.label() {
             ui.add_space(4.0);
             small(ui, &s.dpi.detail);
@@ -383,13 +493,13 @@ fn settings(ui: &mut egui::Ui, ctx: &mut UiCtx) {
     card(ui, |ui| {
         section(ui, "Проверка", Some("пробы сервисов идут в фоне, интерфейс не блокируется"));
         ui.horizontal(|ui| {
-            if action_button(ui, "Проверить сейчас", theme::accent(), false) {
+            if action_button_busy(ui, "Проверить сейчас", theme::accent(), false, s.probing) {
                 ctx.send(Command::ProbeNow);
             }
-            if s.probing {
-                small(ui, "идёт проверка…");
-            } else if let Some(secs) = s.last_probe_secs {
-                small(ui, format!("последняя проверка: {secs} с назад"));
+            if !s.probing {
+                if let Some(secs) = s.last_probe_secs {
+                    small(ui, format!("последняя проверка: {secs} с назад"));
+                }
             }
         });
         small(

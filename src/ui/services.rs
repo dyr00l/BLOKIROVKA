@@ -25,7 +25,7 @@ pub fn show(ui: &mut egui::Ui, ctx: &mut UiCtx) {
     page_header(
         ui,
         "Сервисы",
-        "реальные endpoint'ы: видно, что именно не открывается",
+        "",
         |ui| {
             if down > 0
                 && action_button(
@@ -89,6 +89,7 @@ pub fn body(ui: &mut egui::Ui, ctx: &mut UiCtx) {
     });
 
     ui.add_space(10.0);
+    metrics_card(ui, ctx);
 
     for group in [
         Group::Core,
@@ -135,6 +136,112 @@ pub fn body(ui: &mut egui::Ui, ctx: &mut UiCtx) {
     small(
         ui,
         "Проверки идут системным путём — так же, как видит браузер. «Исправить» включает Zapret, добавляет домены в VPN и при необходимости поднимает VPN.",
+    );
+}
+
+/// Нагрузка на систему: процессор, память, видеокарта и кто занимает память.
+/// Значения приходят из движка раз в две секунды — UI ничего не измеряет сам.
+fn metrics_card(ui: &mut egui::Ui, ctx: &mut UiCtx) {
+    let m = &ctx.snap.metrics;
+    card(ui, |ui| {
+        section(
+            ui,
+            "Нагрузка на систему",
+            Some("обновляется каждые две секунды"),
+        );
+        ui.horizontal(|ui| {
+            metric_gauge(ui, "Процессор", m.cpu, format!("{:.0}%", m.cpu));
+            metric_gauge(
+                ui,
+                "Память",
+                if m.ram_total_mb > 0 {
+                    m.ram_used_mb as f32 / m.ram_total_mb as f32 * 100.0
+                } else {
+                    0.0
+                },
+                format!("{} / {} ГБ", m.ram_used_mb / 1024, m.ram_total_mb / 1024),
+            );
+            if let Some(gpu) = m.gpu {
+                let label = match m.gpu_mem_mb {
+                    Some(mem) => format!("{gpu:.0}% · {} МБ", mem),
+                    None => format!("{gpu:.0}%"),
+                };
+                metric_gauge(ui, "Видеокарта", gpu, label);
+            }
+        });
+
+        if !m.processes.is_empty() {
+            ui.add_space(6.0);
+            small(ui, format!("процессов в системе: {}", m.process_count));
+            ui.add_space(2.0);
+            // Без вложенной прокрутки: список короткий (топ-8), страница
+            // прокручивается целиком — иначе последняя строка обрезается.
+            for proc in &m.processes {
+                ui.horizontal(|ui| {
+                    ui.label(
+                        egui::RichText::new(&proc.name)
+                            .size(12.0)
+                            .color(theme::text_dim()),
+                    );
+                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                        ui.label(
+                            egui::RichText::new(format!("{:.0} МБ", proc.mem_mb))
+                                .size(11.5)
+                                .color(theme::text_faint()),
+                        );
+                        if proc.cpu >= 1.0 {
+                            ui.add_space(10.0);
+                            ui.label(
+                                egui::RichText::new(format!("{:.0}% ЦП", proc.cpu))
+                                    .size(11.5)
+                                    .color(theme::warn()),
+                            );
+                        }
+                    });
+                });
+            }
+        }
+    });
+    ui.add_space(8.0);
+}
+
+/// Компактный индикатор: подпись, значение и полоска.
+fn metric_gauge(ui: &mut egui::Ui, title: &str, percent: f32, value: String) {
+    let width = ((ui.available_width() - 24.0) / 3.0).max(120.0);
+    ui.allocate_ui_with_layout(
+        egui::vec2(width, 46.0),
+        egui::Layout::top_down(egui::Align::Min),
+        |ui| {
+            ui.label(
+                egui::RichText::new(title)
+                    .size(11.0)
+                    .color(theme::text_faint()),
+            );
+            ui.label(
+                egui::RichText::new(value)
+                    .size(14.0)
+                    .color(theme::text()),
+            );
+            let (rect, _) = ui.allocate_exact_size(
+                egui::vec2(ui.available_width().min(width), 3.0),
+                egui::Sense::hover(),
+            );
+            let color = if percent > 85.0 {
+                theme::danger()
+            } else if percent > 60.0 {
+                theme::warn()
+            } else {
+                theme::accent()
+            };
+            ui.painter()
+                .rect_filled(rect, egui::CornerRadius::same(2), theme::stroke());
+            let filled = egui::Rect::from_min_size(
+                rect.min,
+                egui::vec2(rect.width() * (percent / 100.0).clamp(0.0, 1.0), rect.height()),
+            );
+            ui.painter()
+                .rect_filled(filled, egui::CornerRadius::same(2), color);
+        },
     );
 }
 

@@ -24,7 +24,7 @@ const PRESETS: [Preset; 3] = [
     Preset {
         id: "stable",
         name: "Стабильный",
-        hint: "Буфер 256 КБ, пул 4 — баланс для дома",
+        hint: "256 КБ · пул 4",
         icon: Icon::Shield,
         buffer_kb: 256,
         pool_size: 4,
@@ -33,7 +33,7 @@ const PRESETS: [Preset; 3] = [
     Preset {
         id: "fast",
         name: "Быстрый",
-        hint: "Буфер 512 КБ, пул 8 — быстрее переключение чатов",
+        hint: "512 КБ · пул 8",
         icon: Icon::Bolt,
         buffer_kb: 512,
         pool_size: 8,
@@ -42,7 +42,7 @@ const PRESETS: [Preset; 3] = [
     Preset {
         id: "light",
         name: "Экономный",
-        hint: "Буфер 128 КБ, пул 2 — для слабого интернета",
+        hint: "128 КБ · пул 2",
         icon: Icon::DataUsage,
         buffer_kb: 128,
         pool_size: 2,
@@ -55,19 +55,15 @@ pub fn show(ui: &mut egui::Ui, ctx: &mut UiCtx) {
     page_header(
         ui,
         "TgWsProxy",
-        "Telegram через WebSocket: работает, когда прямое MTProto блокируют",
+        "",
         |ui| {
-            let (label, color) = if s.want_tg {
-                ("Выключить", theme::danger())
-            } else {
-                ("Включить", theme::accent())
-            };
-            if action_button(ui, label, color, s.want_tg) {
+            let busy = matches!(
+                s.tg.state,
+                crate::core::runtime::SubState::Starting | crate::core::runtime::SubState::Stopping
+            );
+            if power_button_state(ui, s.want_tg, busy) {
                 ctx.send(Command::SetTg(!s.want_tg));
             }
-            ui.add_space(8.0);
-            pill(ui, s.tg.state.label(), subsystem_color(&s.tg));
-            status_dot(ui, subsystem_color(&s.tg));
         },
     );
 

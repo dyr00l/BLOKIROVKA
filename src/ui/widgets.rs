@@ -220,23 +220,28 @@ pub fn card(ui: &mut Ui, add: impl FnOnce(&mut Ui)) -> egui::InnerResponse<()> {
     })
 }
 
-/// Заголовок экрана: 24 semibold, подпись 12, действия справа по центру.
+/// Заголовок экрана: компактная строка вместо крупной надписи.
+///
+/// Раньше здесь был заголовок 24 px и подпись под ним — на каждом экране это
+/// занимало четверть высоты. Теперь название, короткая подпись в той же строке
+/// и действия справа.
 pub fn page_header(ui: &mut Ui, title: &str, subtitle: &str, right: impl FnOnce(&mut Ui)) {
     ui.horizontal(|ui| {
-        ui.vertical(|ui| {
-            ui.label(
-                egui::RichText::new(title)
-                    .font(theme::semibold(24.0))
-                    .color(theme::text()),
-            );
+        ui.label(
+            egui::RichText::new(title)
+                .font(theme::semibold(15.0))
+                .color(theme::text()),
+        );
+        if !subtitle.is_empty() {
+            ui.add_space(4.0);
             ui.label(
                 egui::RichText::new(subtitle)
-                    .size(12.0)
+                    .size(11.5)
                     .color(theme::text_faint()),
             );
-        });
+        }
         ui.allocate_ui_with_layout(
-            egui::vec2(ui.available_width(), 44.0),
+            egui::vec2(ui.available_width(), 32.0),
             egui::Layout::right_to_left(egui::Align::Center),
             right,
         );
@@ -382,7 +387,7 @@ pub fn nav_item_state(
     }
     let resp = resp
         .on_hover_cursor(egui::CursorIcon::PointingHand)
-        .on_hover_text(if collapsed { label } else { "" });
+        .on_hover_text(label);
     resp.clicked()
 }
 
@@ -498,30 +503,135 @@ pub fn switch(ui: &mut Ui, value: &mut bool, label: &str) -> Response {
     .on_hover_cursor(egui::CursorIcon::PointingHand)
 }
 
-/// Кнопка Fluent: высота 32, радиус 4. `filled` — акцентная (primary).
+/// Кнопка питания в заголовке: иконка вместо длинной подписи.
+pub fn power_button(ui: &mut Ui, on: bool) -> bool {
+    power_button_state(ui, on, false)
+}
+
+/// То же, но пока подсистема запускается/останавливается — спиннер и никаких
+/// повторных кликов. Так нажатие видно сразу, а не через тик движка.
+pub fn power_button_state(ui: &mut Ui, on: bool, busy: bool) -> bool {
+    let (rect, resp) = ui.allocate_exact_size(Vec2::splat(32.0), Sense::click());
+    if busy {
+        ui.put(
+            rect.shrink(9.0),
+            egui::Spinner::new().size(14.0).color(theme::accent()),
+        );
+        ui.ctx()
+            .request_repaint_after(std::time::Duration::from_millis(80));
+        return false;
+    }
+    let color = if on { theme::danger() } else { theme::accent() };
+    if resp.hovered() {
+        ui.painter()
+            .rect_filled(rect, CornerRadius::same(6), color.gamma_multiply(0.16));
+    }
+    draw_icon(ui.painter(), rect.shrink(7.0), Icon::Power, color);
+    resp.on_hover_cursor(egui::CursorIcon::PointingHand)
+        .on_hover_text(if on { "Выключить" } else { "Включить" })
+        .clicked()
+}
+
+/// Кнопка Fluent: высота 32, радиус 8. `filled` — акцентная (primary).
+///
+/// Рисуем вручную, чтобы нажатие было видно: фон темнеет, текст смещается на
+/// 1 px. Со стандартной кнопкой egui на тёмной теме это почти незаметно.
 pub fn action_button(ui: &mut Ui, text: &str, accent: Color32, filled: bool) -> bool {
-    let button = if filled {
-        egui::Button::new(
-            egui::RichText::new(text)
-                .size(13.0)
-                .color(theme::on_accent()),
-        )
-        .fill(theme::accent())
-        .stroke(Stroke::NONE)
-        .corner_radius(CornerRadius::same(theme::RADIUS_CONTROL))
-    } else {
-        let text_color = if accent == theme::danger() || accent == theme::warn() {
-            accent
+    let fg = if filled {
+        if theme::luminance(accent) > 140.0 {
+            Color32::from_rgb(0x11, 0x11, 0x11)
         } else {
-            theme::text()
-        };
-        egui::Button::new(egui::RichText::new(text).size(13.0).color(text_color))
-            .fill(Color32::from_rgba_unmultiplied(255, 255, 255, 12))
-            .stroke(Stroke::new(1.0_f32, theme::stroke_strong()))
-            .corner_radius(CornerRadius::same(theme::RADIUS_CONTROL))
+            Color32::WHITE
+        }
+    } else if accent == theme::danger() || accent == theme::warn() {
+        accent
+    } else {
+        theme::text()
     };
-    let button = button.min_size(egui::vec2(0.0, 32.0));
-    ui.add(button).clicked()
+    let galley = ui.painter().layout_no_wrap(
+        text.to_owned(),
+        egui::FontId::proportional(13.0),
+        fg,
+    );
+    let size = Vec2::new(galley.size().x + 24.0, 32.0);
+    let (rect, resp) = ui.allocate_exact_size(size, Sense::click());
+    let hovered = resp.hovered();
+    let pressed = resp.is_pointer_button_down_on();
+
+    let base = if filled {
+        accent
+    } else if hovered {
+        theme::card_hover()
+    } else {
+        theme::card()
+    };
+    let fill = if pressed {
+        theme::mix(base, Color32::BLACK, 0.20)
+    } else if hovered && filled {
+        theme::mix(base, Color32::WHITE, 0.10)
+    } else {
+        base
+    };
+    let stroke = if filled {
+        Stroke::NONE
+    } else if hovered {
+        Stroke::new(1.0_f32, theme::stroke_strong())
+    } else {
+        Stroke::new(1.0_f32, theme::stroke())
+    };
+    let painter = ui.painter();
+    painter.rect(
+        rect,
+        CornerRadius::same(theme::RADIUS_CONTROL),
+        fill,
+        stroke,
+        StrokeKind::Inside,
+    );
+    let shift = if pressed { 1.0 } else { 0.0 };
+    painter.galley(
+        rect.center() - galley.size() / 2.0 + Vec2::new(0.0, shift),
+        galley,
+        fg,
+    );
+    resp.on_hover_cursor(egui::CursorIcon::PointingHand).clicked()
+}
+
+/// Кнопка с индикатором операции: пока `busy`, клики игнорируются, а слева
+/// крутится спиннер. Нужна там, где действие длится секунды (установка,
+/// обновление IP, проверка сервисов), чтобы нажатие не выглядело «мёртвым».
+pub fn action_button_busy(ui: &mut Ui, text: &str, accent: Color32, filled: bool, busy: bool) -> bool {
+    if !busy {
+        return action_button(ui, text, accent, filled);
+    }
+    let fg = if filled { theme::on_accent() } else { theme::text_dim() };
+    let galley = ui.painter().layout_no_wrap(
+        text.to_owned(),
+        egui::FontId::proportional(13.0),
+        fg,
+    );
+    let size = Vec2::new(galley.size().x + 44.0, 32.0);
+    let (rect, _) = ui.allocate_exact_size(size, Sense::hover());
+    let spinner_rect = Rect::from_center_size(
+        Pos2::new(rect.left() + 18.0, rect.center().y),
+        Vec2::splat(14.0),
+    );
+    ui.put(spinner_rect, egui::Spinner::new().size(13.0).color(fg));
+    let painter = ui.painter();
+    painter.rect(
+        rect,
+        CornerRadius::same(theme::RADIUS_CONTROL),
+        if filled { accent.gamma_multiply(0.75) } else { theme::card() },
+        Stroke::new(1.0_f32, theme::stroke()),
+        StrokeKind::Inside,
+    );
+    painter.galley(
+        Pos2::new(rect.left() + 32.0, rect.center().y - galley.size().y / 2.0),
+        galley,
+        fg,
+    );
+    ui.ctx()
+        .request_repaint_after(std::time::Duration::from_millis(80));
+    false
 }
 
 pub struct CardData<'a> {

@@ -283,41 +283,60 @@ pub fn icon_font(size: f32) -> FontId {
     FontId::new(size, FontFamily::Name(std::sync::Arc::from("icons")))
 }
 
-fn install_fonts(ctx: &egui::Context) {
-    let mut fonts = egui::FontDefinitions::default();
-
-    let regular = ["SegUIVar.ttf", "segoeui.ttf"];
-    for name in regular {
+fn read_system_font(names: &[&str]) -> Option<Vec<u8>> {
+    for name in names {
         let path = format!(r"C:\Windows\Fonts\{name}");
-        let Ok(bytes) = std::fs::read(&path) else {
-            continue;
-        };
-        fonts
-            .font_data
-            .insert("segoe".to_owned(), std::sync::Arc::new(FontData::from_owned(bytes)));
+        if let Ok(bytes) = std::fs::read(&path) {
+            return Some(bytes);
+        }
+    }
+    None
+}
+
+fn install_fonts(ctx: &egui::Context) {
+    // Встроенные шрифты egui (Hack, Ubuntu, NotoEmoji) не нужны: интерфейс
+    // собирается на Segoe UI. Если системный шрифт почему-то не найден —
+    // откатываемся на комплект egui, чтобы текст вообще был.
+    let Some(regular) = read_system_font(&["SegUIVar.ttf", "segoeui.ttf"]) else {
+        ctx.set_fonts(egui::FontDefinitions::default());
+        return;
+    };
+
+    let mut fonts = egui::FontDefinitions::default();
+    fonts.font_data.clear();
+    fonts.families.clear();
+
+    let regular_name = "segoe".to_owned();
+    fonts
+        .font_data
+        .insert(regular_name.clone(), std::sync::Arc::new(FontData::from_owned(regular)));
+    // Моноширинного шрифта в интерфейсе нет — тем же Segoe закрываем и его.
+    for family in [FontFamily::Proportional, FontFamily::Monospace] {
         fonts
             .families
-            .entry(FontFamily::Proportional)
+            .entry(family)
             .or_default()
-            .insert(0, "segoe".to_owned());
-        break;
+            .push(regular_name.clone());
     }
 
-    let bold = ["seguisb.ttf", "segoeuib.ttf"];
-    for name in bold {
-        let path = format!(r"C:\Windows\Fonts\{name}");
-        let Ok(bytes) = std::fs::read(&path) else {
-            continue;
-        };
-        fonts
-            .font_data
-            .insert("semibold".to_owned(), std::sync::Arc::new(FontData::from_owned(bytes)));
+    let semibold_family = FontFamily::Name(std::sync::Arc::from("semibold"));
+    if let Some(bold) = read_system_font(&["seguisb.ttf", "segoeuib.ttf"]) {
+        fonts.font_data.insert(
+            "semibold".to_owned(),
+            std::sync::Arc::new(FontData::from_owned(bold)),
+        );
         fonts
             .families
-            .entry(FontFamily::Name(std::sync::Arc::from("semibold")))
+            .entry(semibold_family)
             .or_default()
             .insert(0, "semibold".to_owned());
-        break;
+    } else {
+        // Жирного начертания нет — пусть «полужирный» рисуется обычным.
+        fonts
+            .families
+            .entry(semibold_family)
+            .or_default()
+            .push(regular_name.clone());
     }
 
     // Иконки: отдельное семейство, чтобы буквы и глифы не смешивались.

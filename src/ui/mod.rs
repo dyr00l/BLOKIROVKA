@@ -77,6 +77,7 @@ impl Screen {
 pub struct Inputs {
     pub server_link: String,
     pub sub_url: String,
+    pub vpn_domain: String,
     pub vpn_tab: usize,
     /// Какая подписка раскрыта: id или `None`.
     pub vpn_expanded: Option<String>,

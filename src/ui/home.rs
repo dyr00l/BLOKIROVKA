@@ -7,8 +7,7 @@ use eframe::egui;
 
 use super::widgets::*;
 use super::{Screen, UiCtx};
-use crate::core::health::HealthLevel;
-use crate::core::runtime::{Command, NetCause, SubState};
+use crate::core::runtime::{Command, SubState};
 use crate::theme;
 
 pub fn show(ui: &mut egui::Ui, ctx: &mut UiCtx) {
@@ -112,31 +111,37 @@ fn overview(ui: &mut egui::Ui, ctx: &mut UiCtx) {
             egui::vec2(card_w, CARD_H),
         );
         rects.push(rect);
-        draw_card(ui, rect, spec, auto);
+        let resp = draw_card(ui, rect, spec, auto);
+        if resp.clicked() {
+            // Клик по карточке — включить/выключить подсистему. Если сейчас
+            // всем управляет Auto, клик означает «хочу вручную».
+            if auto {
+                ctx.send(Command::SetAuto(false));
+            }
+            match spec.title {
+                "VPN" => ctx.send(Command::SetVpn(!spec.active)),
+                "Zapret" => ctx.send(Command::SetDpi(!spec.active)),
+                _ => ctx.send(Command::SetTg(!spec.active)),
+            }
+        }
     }
 
-    // Ветви Auto: три плавные линии от кнопки к карточкам. Пока Auto включён,
-    // по ним бегут точки — видно, что режим управляет всеми тремя.
+    // Три статичные линии от Auto к карточкам: раньше по ним бегали точки,
+    // но анимация каждые 33 мс тратила кадры и выглядела случайной.
     if auto {
-        let time = ui.input(|i| i.time) as f32;
         let painter = ui.painter().with_clip_rect(area.expand(4.0));
-        for (index, card) in rects.iter().enumerate() {
+        for card in rects.iter() {
             let start = egui::pos2(auto_rect.center().x, auto_rect.top() + 3.0);
             let end = egui::pos2(card.center().x, card.bottom() - 2.0);
             let c1 = egui::pos2(start.x, start.y - BRANCH_H * 0.55);
             let c2 = egui::pos2(end.x, end.y + BRANCH_H * 0.75);
-            let points = [start, c1, c2, end];
             painter.add(egui::epaint::CubicBezierShape::from_points_stroke(
-                points,
+                [start, c1, c2, end],
                 false,
                 egui::Color32::TRANSPARENT,
-                egui::Stroke::new(1.4_f32, theme::accent().gamma_multiply(0.45)),
+                egui::Stroke::new(1.2_f32, theme::accent().gamma_multiply(0.35)),
             ));
-            let t = (time * 0.55 + index as f32 * 0.21) % 1.0;
-            let dot = bezier(points, t);
-            painter.circle_filled(dot, 2.4, theme::accent());
         }
-        ui.ctx().request_repaint_after(std::time::Duration::from_millis(33));
     }
 
     // Кнопка Auto.
@@ -179,14 +184,11 @@ struct CardSpec {
     title: &'static str,
 }
 
-fn draw_card(ui: &mut egui::Ui, rect: egui::Rect, spec: &CardSpec, auto: bool) {
-    let sense = if auto {
-        egui::Sense::hover()
-    } else {
-        egui::Sense::click()
-    };
-    let resp = ui.interact(rect, ui.id().with(("sub_card", spec.title)), sense);
-    let hovered = resp.hovered() && !auto;
+fn draw_card(ui: &mut egui::Ui, rect: egui::Rect, spec: &CardSpec, auto: bool) -> egui::Response {
+    // Карточка кликабельна всегда: в ручном режиме переключает подсистему,
+    // в Auto — выключает Auto и переключает вручную.
+    let resp = ui.interact(rect, ui.id().with(("sub_card", spec.title)), egui::Sense::click());
+    let hovered = resp.hovered();
     let painter = ui.painter().with_clip_rect(rect.expand(2.0));
     let radius = egui::CornerRadius::same(theme::RADIUS_CARD);
 
@@ -235,9 +237,9 @@ fn draw_card(ui: &mut egui::Ui, rect: egui::Rect, spec: &CardSpec, auto: bool) {
         ui.ctx().request_repaint_after(std::time::Duration::from_millis(33));
     }
 
-    let icon_color = if auto {
-        theme::text_faint()
-    } else if spec.active {
+    // В Auto подсистемы работают, поэтому карточка выглядит активной, а не
+    // «отключённой»: синяя подложка и синяя иконка.
+    let icon_color = if auto || spec.active {
         theme::accent()
     } else {
         theme::text_dim()
@@ -246,17 +248,15 @@ fn draw_card(ui: &mut egui::Ui, rect: egui::Rect, spec: &CardSpec, auto: bool) {
         egui::pos2(rect.center().x, rect.top() + 42.0),
         egui::vec2(36.0, 36.0),
     );
-    if !auto {
-        painter.rect_filled(
-            icon_rect.expand(8.0),
-            egui::CornerRadius::same(10),
-            if spec.active {
-                theme::accent().gamma_multiply(0.13)
-            } else {
-                theme::overlay(12)
-            },
-        );
-    }
+    painter.rect_filled(
+        icon_rect.expand(8.0),
+        egui::CornerRadius::same(10),
+        if auto || spec.active {
+            theme::accent().gamma_multiply(0.13)
+        } else {
+            theme::overlay(12)
+        },
+    );
     draw_icon(&painter, icon_rect, spec.icon, icon_color);
 
     painter.text(
@@ -264,12 +264,14 @@ fn draw_card(ui: &mut egui::Ui, rect: egui::Rect, spec: &CardSpec, auto: bool) {
         egui::Align2::CENTER_CENTER,
         spec.title,
         theme::semibold(14.5),
-        if auto { theme::text_faint() } else { theme::text() },
+        theme::text(),
     );
 
     // Состояние: точка и подпись по центру карточки.
     let (label, label_color) = if auto {
-        ("управляет Auto", theme::text_faint())
+        // Auto управляет — значит, подсистема работает; пишем это, а не
+        // «управляет Auto» на каждой карточке.
+        ("работает", theme::accent())
     } else if !spec.active {
         ("выключен", theme::text_faint())
     } else {
@@ -287,9 +289,14 @@ fn draw_card(ui: &mut egui::Ui, rect: egui::Rect, spec: &CardSpec, auto: bool) {
         label_color,
     );
 
-    if !auto {
-        resp.on_hover_cursor(egui::CursorIcon::PointingHand);
-    }
+    resp.on_hover_cursor(egui::CursorIcon::PointingHand)
+        .on_hover_text(if auto {
+            "Выключить Auto и переключить вручную"
+        } else if spec.active {
+            "Выключить"
+        } else {
+            "Включить"
+        })
 }
 
 /// Дуга по периметру скруглённого прямоугольника.
@@ -410,95 +417,42 @@ fn draw_repair_button(ui: &mut egui::Ui, rect: egui::Rect, hovered: bool, online
     );
 }
 
-fn bezier(points: [egui::Pos2; 4], t: f32) -> egui::Pos2 {
-    let u = 1.0 - t;
-    let x = u * u * u * points[0].x
-        + 3.0 * u * u * t * points[1].x
-        + 3.0 * u * t * t * points[2].x
-        + t * t * t * points[3].x;
-    let y = u * u * u * points[0].y
-        + 3.0 * u * u * t * points[1].y
-        + 3.0 * u * t * t * points[2].y
-        + t * t * t * points[3].y;
-    egui::pos2(x, y)
-}
-
 // ─────────────────────────────────────── действия
 
-/// «Починить интернет»: убирает известную причину и запускает защиту.
+/// «Починить интернет»: полностью сбрасывает сеть, снимает прокси и DNS-кэш,
+/// затем проверяет доступ. Движок делает это по шагам, UI не блокируется.
 fn repair_internet(ctx: &mut UiCtx) {
-    let s = ctx.snap;
-    if !s.admin {
-        match crate::platform::elevate::restart() {
-            Ok(()) => {
-                ctx.toast("Подтвердите UAC — приложение перезапустится с правами");
-                std::thread::sleep(std::time::Duration::from_millis(250));
-                std::process::exit(0);
-            }
-            Err(err) => ctx.toast(format!("Не удалось запросить права: {err}")),
-        }
-        return;
-    }
-
-    let mut steps: Vec<&str> = Vec::new();
-    if matches!(s.cause, Some(NetCause::Warp)) || (s.warp_connected && !s.online) {
-        ctx.send(Command::SetWarp(false));
-        steps.push("выключаю WARP");
-    }
-    if s.want_vpn && matches!(s.cause, Some(NetCause::Vpn)) {
-        ctx.send(Command::SetVpn(false));
-        steps.push("выключаю VPN");
-    }
-
-    let failing: Vec<String> = s
-        .services
-        .iter()
-        .filter(|x| x.level != HealthLevel::Ok)
-        .map(|x| x.id.clone())
-        .collect();
-    if !failing.is_empty() {
-        for id in &failing {
-            ctx.send(Command::FixService(id.clone()));
-        }
-        steps.push("включаю Zapret и добавляю домены");
-    } else if !s.want_dpi {
-        ctx.send(Command::SetDpi(true));
-        steps.push("включаю Zapret");
-    }
-
-    let needs_tg = s
-        .services
-        .iter()
-        .any(|x| x.id == "telegram" && x.level != HealthLevel::Ok);
-    if needs_tg && !s.want_tg {
-        ctx.send(Command::SetTg(true));
-        steps.push("включаю прокси Telegram");
-    }
-
-    ctx.send(Command::ProbeNow);
-    let text = if steps.is_empty() {
-        "Проверяю сеть заново".to_string()
-    } else {
-        format!("Чиню интернет: {}", steps.join(", "))
-    };
-    ctx.toast(text);
+    ctx.send(Command::RepairInternet);
+    ctx.toast("Чиню интернет: выключаю всё, сбрасываю DNS и прокси");
 }
 
 fn action_link(ui: &mut egui::Ui, text: &str, icon: Icon) -> bool {
-    let resp = ui.add(
-        egui::Button::new(egui::RichText::new(text).size(12.0).color(theme::accent()))
-            .fill(egui::Color32::TRANSPARENT)
-            .stroke(egui::Stroke::NONE)
-            .min_size(egui::vec2(0.0, 24.0)),
+    // Иконка слева, текст справа: иначе глиф наезжает на последние буквы.
+    let galley = ui.painter().layout_no_wrap(
+        text.to_owned(),
+        egui::FontId::proportional(12.0),
+        theme::accent(),
     );
+    let size = egui::vec2(14.0 + 6.0 + galley.size().x + 4.0, 24.0);
+    let (rect, resp) = ui.allocate_exact_size(size, egui::Sense::click());
+    let color = if resp.hovered() {
+        theme::accent()
+    } else {
+        theme::text_dim()
+    };
     draw_icon(
         ui.painter(),
         egui::Rect::from_min_size(
-            egui::pos2(resp.rect.right() - 16.0, resp.rect.center().y - 7.0),
+            egui::pos2(rect.left() + 2.0, rect.center().y - 7.0),
             egui::vec2(14.0, 14.0),
         ),
         icon,
-        theme::text_faint(),
+        color,
+    );
+    ui.painter().galley(
+        egui::pos2(rect.left() + 22.0, rect.center().y - galley.size().y / 2.0),
+        galley,
+        theme::accent(),
     );
     resp.on_hover_cursor(egui::CursorIcon::PointingHand).clicked()
 }

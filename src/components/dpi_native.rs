@@ -36,7 +36,7 @@ pub struct ProfileInfo {
 pub const PROFILES: &[ProfileInfo] = &[
     ProfileInfo {
         id: "native-default",
-        name: "Универсальная",
+        name: "Основная",
         hint: "fake + multidisorder, подходит большинству провайдеров",
     },
     ProfileInfo {
