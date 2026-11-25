@@ -1,4 +1,4 @@
-//! Zapret: встроенный обход DPI — профили, свои домены и служебные параметры.
+﻿//! Zapret: встроенный обход DPI — профили, свои домены и служебные параметры.
 //!
 //! Отдельного `winws.exe` больше нет: движок работает внутри приложения,
 //! поэтому здесь только профили и списки доменов.
@@ -13,17 +13,12 @@ use crate::theme;
 
 pub fn show(ui: &mut egui::Ui, ctx: &mut UiCtx) {
     let s = ctx.snap;
-    page_header(
-        ui,
-        "Zapret",
-        "",
-        |ui| {
-            let busy = matches!(s.dpi.state, SubState::Starting | SubState::Stopping);
-            if power_button_state(ui, s.want_dpi, busy) {
-                ctx.send(Command::SetDpi(!s.want_dpi));
-            }
-        },
-    );
+    page_header(ui, "", "", |ui| {
+        let busy = matches!(s.dpi.state, SubState::Starting | SubState::Stopping);
+        if power_button_state(ui, s.want_dpi, busy) {
+            ctx.send(Command::SetDpi(!s.want_dpi));
+        }
+    });
 
     ui.add_space(10.0);
     if s.dpi.state == SubState::Error {
@@ -31,7 +26,7 @@ pub fn show(ui: &mut egui::Ui, ctx: &mut UiCtx) {
     }
 
     let mut tab = ctx.inputs.zapret_tab;
-    tabs(ui, &mut tab, &["Профили", "Домены", "Настройка"]);
+    tabs(ui, &mut tab, &["Профили", "Домены", "ИИ", "Настройка"]);
     ctx.inputs.zapret_tab = tab;
     ui.add_space(10.0);
 
@@ -40,6 +35,7 @@ pub fn show(ui: &mut egui::Ui, ctx: &mut UiCtx) {
     match tab {
         0 => profiles(ui, ctx, &mut dirty, &mut bench),
         1 => domains(ui, ctx, &mut dirty),
+        2 => ai_card(ui, ctx, &mut dirty),
         _ => settings(ui, ctx),
     }
 
@@ -60,48 +56,63 @@ fn profiles(ui: &mut egui::Ui, ctx: &mut UiCtx, dirty: &mut bool, bench: &mut bo
     card(ui, |ui| {
         section(
             ui,
-            "Профиль",
-            Some("Auto меняет профиль сам, если сеть его не принимает"),
+            "Профиль обхода",
+            Some("как в Zapret: Авто, Основная, Alt 1, Alt 2 и другие"),
         );
-        *dirty |= switch(ui, &mut cfg.dpi.auto_strategy, "Подбирать профиль автоматически")
-            .changed();
-        ui.add_space(6.0);
 
+        let auto = cfg.dpi.auto_strategy;
         let current = cfg
             .dpi
             .strategy
             .clone()
             .unwrap_or_else(|| dpi_native::default_profile_id().to_string());
-        let current_name = dpi_native::profile(&current)
-            .map(|p| p.name)
-            .unwrap_or("неизвестный профиль");
+        let current_name = if auto {
+            "Автоматически".to_string()
+        } else {
+            dpi_native::profile(&current)
+                .map(|p| p.name)
+                .unwrap_or("Основная")
+                .to_string()
+        };
 
-        ui.add_enabled_ui(!cfg.dpi.auto_strategy, |ui| {
-            ui.horizontal(|ui| {
-                ui.label(
-                    egui::RichText::new("Профиль")
-                        .size(12.5)
-                        .color(theme::text_dim()),
-                );
-                egui::ComboBox::from_id_salt("dpi_profile")
-                    .selected_text(current_name)
-                    .width(260.0)
-                    .show_ui(ui, |ui| {
-                        for profile in dpi_native::PROFILES {
-                            if ui
-                                .selectable_label(current == profile.id, profile.name)
-                                .clicked()
-                            {
-                                cfg.dpi.strategy = Some(profile.id.to_string());
-                                *dirty = true;
-                            }
+        ui.horizontal(|ui| {
+            ui.label(
+                egui::RichText::new("Профиль")
+                    .size(12.5)
+                    .color(theme::text_dim()),
+            );
+            egui::ComboBox::from_id_salt("dpi_profile")
+                .selected_text(current_name)
+                .width(280.0)
+                .show_ui(ui, |ui| {
+                    if ui
+                        .selectable_label(auto, "Автоматически (подбирать самому)")
+                        .clicked()
+                    {
+                        cfg.dpi.auto_strategy = true;
+                        *dirty = true;
+                    }
+                    for profile in dpi_native::PROFILES {
+                        if ui
+                            .selectable_label(!auto && current == profile.id, profile.name)
+                            .on_hover_text(profile.hint)
+                            .clicked()
+                        {
+                            cfg.dpi.auto_strategy = false;
+                            cfg.dpi.strategy = Some(profile.id.to_string());
+                            *dirty = true;
                         }
-                    });
-            });
-            if let Some(profile) = dpi_native::profile(&current) {
-                small(ui, profile.hint);
-            }
+                    }
+                });
         });
+        if auto {
+            small(
+                ui,
+                "Auto перебирает профили на этой сети и запоминает рабочий.",
+            );
+        } else if let Some(profile) = dpi_native::profile(&current) {
+            small(ui, profile.hint);
+        }
     });
     ui.add_space(10.0);
 
@@ -311,9 +322,6 @@ fn ai_card(ui: &mut egui::Ui, ctx: &mut UiCtx, dirty: &mut bool) {
 }
 
 fn domains(ui: &mut egui::Ui, ctx: &mut UiCtx, dirty: &mut bool) {
-    ai_card(ui, ctx, dirty);
-    ui.add_space(10.0);
-
     let cfg = &mut *ctx.cfg;
 
     card(ui, |ui| {
@@ -513,7 +521,7 @@ fn banner(ui: &mut egui::Ui, text: &str, color: egui::Color32) {
     egui::Frame::new()
         .fill(theme::tint(color, 24))
         .stroke(egui::Stroke::new(1.0_f32, theme::tint(color, 85)))
-        .corner_radius(egui::CornerRadius::same(theme::RADIUS_CARD))
+        .corner_radius(egui::CornerRadius::same(theme::radius_card()))
         .inner_margin(egui::Margin::symmetric(12, 8))
         .show(ui, |ui| {
             ui.label(egui::RichText::new(text).size(12.0).color(color));

@@ -1,4 +1,4 @@
-//! Главный экран: три подсистемы, режим Auto и «Починить интернет».
+﻿//! Главный экран: три подсистемы, режим Auto и «Починить интернет».
 //!
 //! Раскладка фиксированная: карточки, ветви Auto и кнопки занимают одно и то
 //! же место при любом состоянии, поэтому экран не «дышит» при переключениях.
@@ -6,7 +6,7 @@
 use eframe::egui;
 
 use super::widgets::*;
-use super::{Screen, UiCtx};
+use super::UiCtx;
 use crate::core::runtime::{Command, SubState};
 use crate::theme;
 
@@ -41,15 +41,13 @@ pub fn show(ui: &mut egui::Ui, ctx: &mut UiCtx) {
         install_card(ui, ctx);
     }
 
-    // Ниже — подсказка, куда идти за деталями. Это единственный текст без
-    // рамки: он не сдвигает основные блоки.
-    ui.add_space(14.0);
-    ui.horizontal(|ui| {
-        small(ui, "Подробности по подпискам, профилям и доменам — в разделах слева.");
-        if action_link(ui, "Настройки", Icon::Gear) {
-            ctx.go(Screen::Settings);
-        }
-    });
+    // «Починить интернет» — внизу экрана: это последнее действие, когда
+    // ничего не работает. Если содержимое выше не помещается, кнопка идёт
+    // сразу за ним, а не уезжает за край.
+    let reserve = REPAIR_H + 10.0;
+    let gap = (ui.available_height() - reserve).max(14.0);
+    ui.add_space(gap);
+    repair_footer(ui, ctx);
 }
 
 // ─────────────────────────────────────── основной блок
@@ -57,27 +55,26 @@ pub fn show(ui: &mut egui::Ui, ctx: &mut UiCtx) {
 const CARD_H: f32 = 150.0;
 const AUTO_H: f32 = 38.0;
 const BRANCH_H: f32 = 30.0;
+const REPAIR_H: f32 = 38.0;
+/// Максимальная ширина карточки: на широком окне три плитки не растягиваются
+/// на весь экран, а стоят по центру.
+const CARD_MAX_W: f32 = 250.0;
 
 fn overview(ui: &mut egui::Ui, ctx: &mut UiCtx) {
     let width = ui.available_width();
-    let total_h = CARD_H + BRANCH_H + AUTO_H + 10.0 + AUTO_H;
+    let total_h = CARD_H + BRANCH_H + AUTO_H;
     let (area, _) = ui.allocate_exact_size(egui::vec2(width, total_h), egui::Sense::hover());
 
     let gap = 12.0;
-    let card_w = ((width - gap * 2.0) / 3.0).max(140.0);
+    let card_w = ((width - gap * 2.0) / 3.0).clamp(140.0, CARD_MAX_W);
+    let group_w = card_w * 3.0 + gap * 2.0;
+    let cards_left = area.left() + ((width - group_w) * 0.5).max(0.0);
     let cards_top = area.top();
     let auto_top = cards_top + CARD_H + BRANCH_H;
     let auto_w = 168.0_f32.min(width * 0.5);
     let auto_rect = egui::Rect::from_center_size(
         egui::pos2(area.center().x, auto_top + AUTO_H * 0.5),
         egui::vec2(auto_w, AUTO_H),
-    );
-    let repair_rect = egui::Rect::from_center_size(
-        egui::pos2(
-            area.center().x,
-            auto_rect.bottom() + 10.0 + AUTO_H * 0.5,
-        ),
-        egui::vec2(214.0_f32.min(width * 0.6), AUTO_H),
     );
 
     let s = ctx.snap;
@@ -92,20 +89,20 @@ fn overview(ui: &mut egui::Ui, ctx: &mut UiCtx) {
         CardSpec {
             active: s.want_dpi,
             state: if s.want_dpi { s.dpi.state } else { SubState::Off },
-            icon: Icon::Bolt,
+            icon: Icon::Shield,
             title: "Zapret",
         },
         CardSpec {
             active: s.want_tg,
             state: if s.want_tg { s.tg.state } else { SubState::Off },
-            icon: Icon::Plane,
+            icon: Icon::Link,
             title: "TgWsProxy",
         },
     ];
 
     let mut rects = Vec::with_capacity(3);
     for (index, spec) in entries.iter().enumerate() {
-        let left = area.left() + index as f32 * (card_w + gap);
+        let left = cards_left + index as f32 * (card_w + gap);
         let rect = egui::Rect::from_min_size(
             egui::pos2(left, cards_top),
             egui::vec2(card_w, CARD_H),
@@ -167,25 +164,35 @@ fn overview(ui: &mut egui::Ui, ctx: &mut UiCtx) {
         } else {
             "Auto сам включит нужную защиту для проблемных сервисов"
         });
+}
 
-    // «Починить интернет».
-    let repair_resp = ui.interact(
-        repair_rect,
+/// «Починить интернет» внизу экрана — отдельно от плиток, чтобы не путалась
+/// с переключателями подсистем.
+fn repair_footer(ui: &mut egui::Ui, ctx: &mut UiCtx) {
+    let s = ctx.snap;
+    let width = ui.available_width();
+    let (area, _) = ui.allocate_exact_size(egui::vec2(width, REPAIR_H), egui::Sense::hover());
+    let rect = egui::Rect::from_center_size(
+        area.center(),
+        egui::vec2(214.0_f32.min(width * 0.6), REPAIR_H),
+    );
+    let resp = ui.interact(
+        rect,
         ui.id().with("repair_internet"),
         egui::Sense::click(),
     );
     draw_repair_button(
         ui,
-        repair_rect,
-        repair_resp.hovered(),
-        repair_resp.is_pointer_button_down_on(),
+        rect,
+        resp.hovered(),
+        resp.is_pointer_button_down_on(),
         s.online,
+        s.repairing,
     );
-    if repair_resp.clicked() {
+    if resp.clicked() && !s.repairing {
         repair_internet(ctx);
     }
-    repair_resp
-        .on_hover_cursor(egui::CursorIcon::PointingHand)
+    resp.on_hover_cursor(egui::CursorIcon::PointingHand)
         .on_hover_text("Проверит причину и включит всё, что нужно для доступа в сеть");
 }
 
@@ -202,7 +209,7 @@ fn draw_card(ui: &mut egui::Ui, rect: egui::Rect, spec: &CardSpec, auto: bool) -
     let resp = ui.interact(rect, ui.id().with(("sub_card", spec.title)), egui::Sense::click());
     let hovered = resp.hovered();
     let painter = ui.painter().with_clip_rect(rect.expand(2.0));
-    let radius = egui::CornerRadius::same(theme::RADIUS_CARD);
+    let radius = egui::CornerRadius::same(theme::radius_card());
 
     let color = if spec.active {
         state_color(spec.state)
@@ -216,6 +223,7 @@ fn draw_card(ui: &mut egui::Ui, rect: egui::Rect, spec: &CardSpec, auto: bool) -
 
     // Рамка сначала реагирует на курсор и нажатие и только потом кодирует
     // состояние: целиком красная рамка — слишком громко для карточки.
+    let glass = theme::glass();
     let border = if hovered {
         theme::stroke_strong()
     } else if auto {
@@ -228,6 +236,8 @@ fn draw_card(ui: &mut egui::Ui, rect: egui::Rect, spec: &CardSpec, auto: bool) -
         theme::tint(theme::warn(), 100)
     } else if spec.active {
         theme::tint(theme::accent(), 80)
+    } else if glass {
+        theme::glass_stroke()
     } else {
         theme::stroke()
     };
@@ -239,16 +249,18 @@ fn draw_card(ui: &mut egui::Ui, rect: egui::Rect, spec: &CardSpec, auto: bool) -
         theme::bg_raised()
     } else if spec.active {
         theme::mix(theme::card(), theme::accent(), 0.04)
+    } else if glass {
+        theme::glass_fill()
     } else {
         theme::card()
     };
-    painter.rect(
-        rect,
-        radius,
-        bg,
-        egui::Stroke::new(1.0_f32, border),
-        egui::StrokeKind::Inside,
-    );
+    let border_width = theme::card_border();
+    let stroke = if border_width > 0.0 {
+        egui::Stroke::new(border_width, border)
+    } else {
+        egui::Stroke::NONE
+    };
+    painter.rect(rect, radius, bg, stroke, egui::StrokeKind::Inside);
 
     // Загрузка идёт по периметру карточки, а не мигает внутри.
     if loading {
@@ -418,9 +430,16 @@ fn draw_repair_button(
     hovered: bool,
     pressed: bool,
     online: bool,
+    repairing: bool,
 ) {
     let painter = ui.painter().with_clip_rect(rect.expand(2.0));
-    let color = if online { theme::text() } else { theme::warn() };
+    let color = if repairing {
+        theme::accent()
+    } else if online {
+        theme::text()
+    } else {
+        theme::warn()
+    };
     let bg = if pressed {
         theme::mix(theme::card(), theme::text(), 0.06)
     } else if hovered {
@@ -430,11 +449,17 @@ fn draw_repair_button(
     };
     painter.rect(
         rect,
-        egui::CornerRadius::same(theme::RADIUS_CONTROL),
+        egui::CornerRadius::same(theme::radius_control()),
         bg,
         egui::Stroke::new(
             1.0_f32,
-            if hovered { theme::stroke_strong() } else { theme::stroke() },
+            if repairing {
+                theme::accent()
+            } else if hovered {
+                theme::stroke_strong()
+            } else {
+                theme::stroke()
+            },
         ),
         egui::StrokeKind::Inside,
     );
@@ -442,11 +467,20 @@ fn draw_repair_button(
         egui::pos2(rect.left() + 28.0, rect.center().y),
         egui::vec2(18.0, 18.0),
     );
-    draw_icon(&painter, icon_rect, Icon::Healing, color);
+    draw_icon(
+        &painter,
+        icon_rect,
+        if repairing { Icon::Sync } else { Icon::Healing },
+        color,
+    );
     painter.text(
         egui::pos2(rect.left() + 44.0, rect.center().y),
         egui::Align2::LEFT_CENTER,
-        "Починить интернет",
+        if repairing {
+            "Чиню интернет…"
+        } else {
+            "Починить интернет"
+        },
         egui::FontId::proportional(13.0),
         color,
     );
@@ -550,7 +584,7 @@ fn auto_banner(ui: &mut egui::Ui, action: &str) {
     egui::Frame::new()
         .fill(theme::card())
         .stroke(egui::Stroke::new(1.0_f32, theme::ok().gamma_multiply(0.45)))
-        .corner_radius(egui::CornerRadius::same(theme::RADIUS_CARD))
+        .corner_radius(egui::CornerRadius::same(theme::radius_card()))
         .inner_margin(egui::Margin::symmetric(14, 9))
         .show(ui, |ui| {
             ui.set_min_width(ui.available_width());
@@ -578,7 +612,7 @@ fn install_card(ui: &mut egui::Ui, ctx: &mut UiCtx) {
     egui::Frame::new()
         .fill(theme::card())
         .stroke(egui::Stroke::new(1.0_f32, theme::stroke()))
-        .corner_radius(egui::CornerRadius::same(theme::RADIUS_CARD))
+        .corner_radius(egui::CornerRadius::same(theme::radius_card()))
         .inner_margin(egui::Margin::symmetric(16, 9))
         .show(ui, |ui| {
             ui.set_min_width(ui.available_width());

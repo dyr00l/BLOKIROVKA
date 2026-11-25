@@ -1,4 +1,4 @@
-use std::time::{Duration, Instant};
+﻿use std::time::{Duration, Instant};
 
 use eframe::egui;
 
@@ -16,9 +16,8 @@ pub struct App {
     inputs: Inputs,
     toast: Option<(String, Instant)>,
     maximized: bool,
-    /// Ширина левой панели: тянется за правый край, сохраняется в конфиг.
+    /// Ширина левой панели: только два состояния — 220 и 64, без перетаскивания.
     nav_width: f32,
-    nav_saved_at: Option<Instant>,
     hide_frames: u8,
     /// Окно уже было на экране (или мы сами его скрыли): только тогда можно
     /// пропускать кадры. Нужно, чтобы не остаться с пустым окном, если
@@ -28,6 +27,8 @@ pub struct App {
     history_pos: usize,
     size_dirty: Option<Instant>,
     last_size: Option<egui::Vec2>,
+    /// Когда последний раз читали системную тему (реестр — не на каждый кадр).
+    theme_checked: Option<Instant>,
 }
 
 impl App {
@@ -40,7 +41,11 @@ impl App {
     ) -> Self {
         crate::theme::install(&cc.egui_ctx);
         let maximized = cfg.ui.window_maximized;
-        let nav_width = cfg.ui.nav_width.clamp(64.0, 320.0);
+        let nav_width = if cfg.ui.nav_collapsed {
+            crate::theme::NAV_W_COLLAPSED
+        } else {
+            crate::theme::NAV_W
+        };
         let handle = crate::core::runtime::spawn(cc.egui_ctx.clone(), paths.clone(), cfg.clone());
         let snapshot = handle.snapshot();
         spawn_tray(handle.clone(), tray_state(&snapshot), cc.egui_ctx.clone());
@@ -68,13 +73,13 @@ impl App {
             toast: None,
             maximized,
             nav_width,
-            nav_saved_at: None,
             hide_frames: if start_hidden { 2 } else { 0 },
             seen_visible: !start_hidden,
             history: vec![screen],
             history_pos: 0,
             size_dirty: None,
             last_size: None,
+            theme_checked: None,
         }
     }
 
@@ -101,18 +106,29 @@ impl App {
         }
 
         let painter = ui.painter();
-        let logo_rect = egui::Rect::from_min_size(
-            egui::pos2(full.left() + 15.0, full.center().y - 9.0),
-            egui::vec2(18.0, 18.0),
-        );
-        crate::platform::icon::draw_logo(painter, logo_rect);
-        painter.text(
-            egui::pos2(full.left() + 40.0, full.center().y),
-            egui::Align2::LEFT_CENTER,
-            "BLOKIROVKA",
-            crate::theme::semibold(12.5),
-            crate::theme::text(),
-        );
+        if crate::theme::shape().title_centered {
+            // Apple HIG: заголовок по центру, без логотипа слева.
+            painter.text(
+                full.center(),
+                egui::Align2::CENTER_CENTER,
+                "BLOKIROVKA",
+                crate::theme::semibold(12.5),
+                crate::theme::text(),
+            );
+        } else {
+            let logo_rect = egui::Rect::from_min_size(
+                egui::pos2(full.left() + 15.0, full.center().y - 9.0),
+                egui::vec2(18.0, 18.0),
+            );
+            crate::platform::icon::draw_logo(painter, logo_rect);
+            painter.text(
+                egui::pos2(full.left() + 40.0, full.center().y),
+                egui::Align2::LEFT_CENTER,
+                "BLOKIROVKA",
+                crate::theme::semibold(12.5),
+                crate::theme::text(),
+            );
+        }
 
         // Линия-разделитель под заголовком окна (Fluent).
         painter.line_segment(
@@ -195,10 +211,31 @@ impl App {
     }
 
     fn sidebar(&mut self, ui: &mut egui::Ui) {
-        // Панель сворачивается не кнопкой, а перетаскиванием края: ширина
-        // меньше 150 px — показываем только иконки.
+        // Панель имеет ровно два состояния: открытая и свёрнутая до иконок.
         let collapsed = self.nav_width < 150.0;
-        ui.add_space(6.0);
+        if crate::theme::glass() {
+            // Liquid Glass: панель — отдельный плавающий стеклянный слой,
+            // а не полоса во всю высоту окна.
+            let rect = ui.max_rect();
+            let painter = ui.painter();
+            painter.rect(
+                rect,
+                egui::CornerRadius::same(22),
+                crate::theme::glass_fill(),
+                egui::Stroke::new(1.0_f32, crate::theme::glass_stroke()),
+                egui::StrokeKind::Inside,
+            );
+            painter.line_segment(
+                [
+                    egui::pos2(rect.left() + 20.0, rect.top() + 1.0),
+                    egui::pos2(rect.right() - 20.0, rect.top() + 1.0),
+                ],
+                egui::Stroke::new(1.0_f32, crate::theme::glass_highlight()),
+            );
+            ui.add_space(8.0);
+        } else {
+            ui.add_space(6.0);
+        }
 
         ui.spacing_mut().item_spacing.y = 2.0;
         for screen in Screen::ALL {
@@ -213,7 +250,8 @@ impl App {
             }
         }
 
-        // Внизу — только «Настройки»: журнал и служебная информация живут внутри.
+        // Внизу — «Настройки» и переключатель панели: журнал и служебная
+        // информация живут внутри настроек.
         ui.with_layout(egui::Layout::bottom_up(egui::Align::Min), |ui| {
             ui.add_space(2.0);
             if crate::ui::widgets::nav_item_state(
@@ -225,8 +263,31 @@ impl App {
             ) {
                 self.screen = Screen::Settings;
             }
+            ui.add_space(2.0);
+            let (icon, label) = if collapsed {
+                (crate::ui::widgets::Icon::ChevronRight, "Развернуть")
+            } else {
+                (crate::ui::widgets::Icon::ChevronLeft, "Свернуть")
+            };
+            if crate::ui::widgets::nav_item_state(ui, false, icon, label, collapsed) {
+                self.toggle_nav(collapsed);
+            }
             ui.add_space(6.0);
         });
+    }
+
+    /// Переключение панели между двумя состояниями. Конфиг пишется сразу:
+    /// ждать паузы, как при перетаскивании, больше не нужно.
+    fn toggle_nav(&mut self, collapsed: bool) {
+        self.nav_width = if collapsed {
+            crate::theme::NAV_W
+        } else {
+            crate::theme::NAV_W_COLLAPSED
+        };
+        self.cfg.ui.nav_width = self.nav_width;
+        self.cfg.ui.nav_collapsed = !collapsed;
+        self.handle
+            .send(Command::SaveConfig(Box::new(self.cfg.clone())));
     }
 
     /// Что происходит прямо сейчас — для строки в заголовке. `None` — тишина.
@@ -299,7 +360,7 @@ impl App {
         egui::Frame::new()
             .fill(crate::theme::tint(danger, 26))
             .stroke(egui::Stroke::new(1.0_f32, crate::theme::tint(danger, 90)))
-            .corner_radius(egui::CornerRadius::same(crate::theme::RADIUS_CARD))
+            .corner_radius(egui::CornerRadius::same(crate::theme::radius_card()))
             .inner_margin(egui::Margin::symmetric(14, 9))
             .show(ui, |ui| {
                 ui.horizontal(|ui| {
@@ -351,7 +412,7 @@ impl App {
                                 )
                                 .fill(crate::theme::card_hover())
                                 .stroke(egui::Stroke::new(1.0_f32, crate::theme::stroke_strong()))
-                                .corner_radius(egui::CornerRadius::same(crate::theme::RADIUS_CONTROL))
+                                .corner_radius(egui::CornerRadius::same(crate::theme::radius_control()))
                                 .min_size(egui::vec2(0.0, 28.0)),
                             )
                             .clicked()
@@ -368,7 +429,7 @@ impl App {
                                     )
                                     .fill(danger)
                                     .stroke(egui::Stroke::NONE)
-                                    .corner_radius(egui::CornerRadius::same(crate::theme::RADIUS_CONTROL))
+                                    .corner_radius(egui::CornerRadius::same(crate::theme::radius_control()))
                                     .min_size(egui::vec2(0.0, 28.0)),
                                 )
                                 .clicked()
@@ -394,7 +455,7 @@ impl App {
         egui::Frame::new()
             .fill(crate::theme::tint(warn, 22))
             .stroke(egui::Stroke::new(1.0_f32, crate::theme::tint(warn, 80)))
-            .corner_radius(egui::CornerRadius::same(crate::theme::RADIUS_CARD))
+            .corner_radius(egui::CornerRadius::same(crate::theme::radius_card()))
             .inner_margin(egui::Margin::symmetric(14, 9))
             .show(ui, |ui| {
                 ui.horizontal(|ui| {
@@ -430,7 +491,7 @@ impl App {
                                 .fill(warn)
                                 .stroke(egui::Stroke::NONE)
                                 .corner_radius(egui::CornerRadius::same(
-                                    crate::theme::RADIUS_CONTROL,
+                                    crate::theme::radius_control(),
                                 ))
                                 .min_size(egui::vec2(0.0, 28.0)),
                             )
@@ -465,7 +526,7 @@ impl App {
                 egui::Frame::new()
                     .fill(crate::theme::card())
                     .stroke(egui::Stroke::new(1.0_f32, crate::theme::stroke_strong()))
-                    .corner_radius(egui::CornerRadius::same(crate::theme::RADIUS_CARD))
+                    .corner_radius(egui::CornerRadius::same(crate::theme::radius_card()))
                     .inner_margin(egui::Margin::symmetric(16, 10))
                     .show(ui, |ui| {
                         ui.label(
@@ -481,10 +542,17 @@ impl App {
 
 impl eframe::App for App {
     fn update(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
-        // Тема Windows может смениться на лету: перечитываем и переустанавливаем
-        // палитру, чтобы окно и трей не оставались в старой теме.
-        if crate::theme::refresh_theme() {
-            crate::theme::reapply(ctx);
+        // Тема Windows может смениться на лету: перечитываем редко (реестр),
+        // чтобы не дёргать его каждый кадр, и переустанавливаем палитру.
+        let check_theme = self
+            .theme_checked
+            .map(|at| at.elapsed() >= Duration::from_secs(2))
+            .unwrap_or(true);
+        if check_theme {
+            self.theme_checked = Some(Instant::now());
+            if crate::theme::refresh_theme() {
+                crate::theme::reapply(ctx);
+            }
         }
 
         // Боковые кнопки мыши — назад/вперёд, как в браузере.
@@ -536,52 +604,62 @@ impl eframe::App for App {
             return;
         }
 
+        let shape = crate::theme::shape();
+        let glass = shape.glass;
+        crate::theme::paint_window_backdrop(ctx);
         egui::TopBottomPanel::top("titlebar")
-            .exact_height(crate::theme::TITLEBAR_H)
+            .exact_height(shape.title_h)
             .frame(
                 egui::Frame::new()
-                    .fill(crate::theme::bg_raised())
+                    .fill(if glass {
+                        egui::Color32::TRANSPARENT
+                    } else {
+                        crate::theme::bg_raised()
+                    })
                     .inner_margin(egui::Margin::symmetric(0, 0)),
             )
             .show(ctx, |ui| self.titlebar(ui, ctx));
 
         let nav_panel = egui::SidePanel::left("nav")
-            .default_width(self.nav_width)
-            .width_range(64.0..=320.0)
-            .resizable(true)
+            .exact_width(self.nav_width)
+            .resizable(false)
             .frame(
                 egui::Frame::new()
-                    .fill(crate::theme::bg_raised())
-                    .inner_margin(egui::Margin::symmetric(10, 12)),
+                    .fill(if glass {
+                        egui::Color32::TRANSPARENT
+                    } else {
+                        crate::theme::bg_raised()
+                    })
+                    .inner_margin(egui::Margin::symmetric(shape.nav_pad_x, shape.nav_pad_y)),
             )
             .show(ctx, |ui| self.sidebar(ui));
-        let nav_w = nav_panel.response.rect.width();
-        if (nav_w - self.nav_width).abs() > 0.5 {
-            self.nav_width = nav_w;
-            self.nav_saved_at = Some(Instant::now());
-        }
+        let _ = nav_panel;
 
         egui::CentralPanel::default()
             .frame(
                 egui::Frame::new()
-                    .fill(crate::theme::bg())
+                    .fill(if glass {
+                        egui::Color32::TRANSPARENT
+                    } else {
+                        crate::theme::bg()
+                    })
                     .inner_margin(egui::Margin {
-                        left: 24,
+                        left: shape.content_pad_x,
                         right: 4,
-                        top: 12,
-                        bottom: 10,
+                        top: shape.content_pad_y,
+                        bottom: shape.content_pad_y,
                     }),
             )
             .show(ctx, |ui| {
+                crate::theme::paint_backdrop(ui);
                 self.net_banner(ui);
                 self.warp_banner(ui);
-                // Полоса прокрутки всегда занимает своё место: иначе её
-                // появление/исчезновение меняет ширину контента, и экран
-                // «дёргается» влево-вправо (жалоба про Обзор).
+                // Полоса прокрутки появляется только когда содержимое не
+                // помещается: на «Обзоре» её быть не должно.
                 egui::ScrollArea::vertical()
                     .id_salt("content")
                     .scroll_bar_visibility(
-                        egui::scroll_area::ScrollBarVisibility::AlwaysVisible,
+                        egui::scroll_area::ScrollBarVisibility::VisibleWhenNeeded,
                     )
                     .auto_shrink([false, false])
                     .show(ui, |ui| self.content(ui));
@@ -618,18 +696,6 @@ impl App {
     /// Сохраняет размер и состояние окна после того, как пользователь
     /// закончил его тянуть (пауза 1,2 с), чтобы не писать конфиг на каждый пиксель.
     fn track_window(&mut self, ctx: &egui::Context) {
-        // Ширина панели сохраняется отдельно: тянем край мышью, пишем конфиг
-        // только после паузы, чтобы не трогать диск на каждый пиксель.
-        if let Some(at) = self.nav_saved_at {
-            if at.elapsed() >= Duration::from_millis(600) {
-                self.nav_saved_at = None;
-                self.cfg.ui.nav_width = self.nav_width;
-                self.cfg.ui.nav_collapsed = self.nav_width < 150.0;
-                self.handle
-                    .send(Command::SaveConfig(Box::new(self.cfg.clone())));
-            }
-        }
-
         let (size, maximized) = ctx.input(|i| {
             (
                 i.viewport().outer_rect.map(|r| r.size()),

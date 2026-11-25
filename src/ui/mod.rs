@@ -41,10 +41,10 @@ impl Screen {
 
     pub fn icon(self) -> widgets::Icon {
         match self {
-            Screen::Home => widgets::Icon::Home,
+            Screen::Home => widgets::Icon::Compass,
             Screen::Vpn => widgets::Icon::Globe,
-            Screen::Zapret => widgets::Icon::Bolt,
-            Screen::Tgws => widgets::Icon::Plane,
+            Screen::Zapret => widgets::Icon::Shield,
+            Screen::Tgws => widgets::Icon::Link,
             Screen::Services => widgets::Icon::Grid,
             Screen::Settings => widgets::Icon::Gear,
             Screen::Logs => widgets::Icon::List,

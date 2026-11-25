@@ -1,7 +1,8 @@
-//! Визуальный слой BLOKIROVKA — Fluent (Windows 11), тёмная и светлая темы.
+﻿//! Визуальный слой BLOKIROVKA: четыре стиля оформления, тёмная и светлая сторона.
 //!
-//! Тема берётся из Windows (`AppsUseLightTheme`). Все поверхности, текст и цвет
-//! состояния — функции, а не константы: палитра выбирается один раз при старте.
+//! Стиль выбирается в настройках (`ThemeStyle`), а светлая/тёмная сторона —
+//! из Windows (`AppsUseLightTheme`). Все поверхности, текст и цвет состояния —
+//! функции, а не константы: палитра выбирается один раз при старте и при смене.
 //!
 //! Правила для экранов:
 //! * Поверхности нейтральные, без градиентов и свечений.
@@ -13,6 +14,8 @@
 use std::sync::{OnceLock, RwLock};
 
 use eframe::egui::{self, Color32, CornerRadius, FontData, FontFamily, FontId, Stroke, TextStyle};
+
+use crate::core::config::ThemeStyle;
 
 #[derive(Clone, Copy)]
 pub struct Palette {
@@ -33,7 +36,211 @@ pub struct Palette {
     pub hover: Color32,
 }
 
-const DARK: Palette = Palette {
+/// Как выглядит выбранный пункт навигации.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub enum NavMark {
+    /// Спокойная заливка без полоски (Стандартная).
+    Tint,
+    /// Спокойная заливка + акцентная полоска слева (Fluent).
+    Bar,
+    /// Заливка + короткий акцентный индикатор снизу (Fluent).
+    Underline,
+    /// Овальная акцентная подложка (Material).
+    Pill,
+    /// Сплошная акцентная заливка, текст цветом on_accent (Apple).
+    Solid,
+    /// Прозрачная стеклянная подложка с бликом (Liquid Glass).
+    Glass,
+}
+
+/// Форма вкладок.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub enum TabsKind {
+    /// Контейнер с «карточкой» активной вкладки.
+    Segmented,
+    /// Подчёркивание активной вкладки (Fluent).
+    Underline,
+    /// Овальная подложка активной вкладки (Material).
+    Pill,
+}
+
+/// Форма переключателя.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub enum SwitchKind {
+    /// Дорожка 40×22, круглый бегунок (Windows).
+    Windows,
+    /// Дорожка 52×32, крупный бегунок (Material 3).
+    Material,
+    /// Дорожка 46×28, бегунок с тенью (iOS).
+    Ios,
+}
+
+/// Геометрия стиля: не только цвет, но и форма, отступы, тени, вид навигации.
+///
+/// Именно это делает Fluent, Material и Apple разными приложениями, а не
+/// перекрашенной копией: у Material овальные кнопки и крупные карточки, у
+/// Apple сплошная акцентная навигация и компактные контролы, у Fluent —
+/// подчёркнутые вкладки и строгие радиусы 4–8 px.
+#[derive(Clone, Copy)]
+pub struct Shape {
+    pub radius_card: u8,
+    pub radius_control: u8,
+    /// Радиус кнопок: у Fluent 4, у Material и Apple — капсула.
+    pub button_radius: u8,
+    /// Стеклянные слои (Apple HIG Liquid Glass).
+    pub glass: bool,
+    pub pad_x: i8,
+    pub pad_y: i8,
+    /// Толщина рамки карточки; 0 — без рамки (Material/Apple).
+    pub border: f32,
+    pub shadow: egui::epaint::Shadow,
+    pub nav: NavMark,
+    pub tabs: TabsKind,
+    pub switch: SwitchKind,
+    pub control_h: f32,
+    pub nav_h: f32,
+    /// Поля рабочей области: у Material интерфейс просторнее, у Apple — плотнее.
+    pub content_pad_x: i8,
+    pub content_pad_y: i8,
+    /// Поля боковой панели.
+    pub nav_pad_x: i8,
+    pub nav_pad_y: i8,
+    /// Высота строки заголовка окна.
+    pub title_h: f32,
+    /// Базовый шаг сетки между элементами.
+    pub gap: f32,
+    pub section_size: f32,
+    /// Заголовки разделов средним начертанием (Material/Fluent).
+    pub section_medium: bool,
+    /// Заголовок окна по центру (Apple).
+    pub title_centered: bool,
+}
+
+const SHAPE_STANDARD: Shape = Shape {
+    radius_card: 12,
+    radius_control: 8,
+    button_radius: 8,
+    glass: false,
+    pad_x: 16,
+    pad_y: 14,
+    border: 1.0,
+    shadow: egui::epaint::Shadow {
+        offset: [0, 0],
+        blur: 0,
+        spread: 0,
+        color: Color32::TRANSPARENT,
+    },
+    nav: NavMark::Tint,
+    tabs: TabsKind::Segmented,
+    switch: SwitchKind::Windows,
+    control_h: 32.0,
+    nav_h: 42.0,
+    content_pad_x: 24,
+    content_pad_y: 12,
+    nav_pad_x: 10,
+    nav_pad_y: 12,
+    title_h: 44.0,
+    gap: 8.0,
+    section_size: 15.0,
+    section_medium: false,
+    title_centered: false,
+};
+
+const SHAPE_FLUENT: Shape = Shape {
+    radius_card: 8,
+    radius_control: 4,
+    button_radius: 4,
+    glass: false,
+    pad_x: 16,
+    pad_y: 12,
+    border: 1.0,
+    // Microsoft Store: ровные слои Mica, тень вместо жёсткой рамки.
+    shadow: egui::epaint::Shadow {
+        offset: [0, 2],
+        blur: 10,
+        spread: 0,
+        color: Color32::from_black_alpha(28),
+    },
+    nav: NavMark::Bar,
+    tabs: TabsKind::Underline,
+    switch: SwitchKind::Windows,
+    control_h: 32.0,
+    nav_h: 40.0,
+    content_pad_x: 20,
+    content_pad_y: 10,
+    nav_pad_x: 8,
+    nav_pad_y: 10,
+    title_h: 44.0,
+    gap: 8.0,
+    section_size: 14.0,
+    section_medium: true,
+    title_centered: false,
+};
+
+const SHAPE_MATERIAL: Shape = Shape {
+    radius_card: 16,
+    radius_control: 20,
+    button_radius: 255,
+    glass: false,
+    pad_x: 20,
+    pad_y: 16,
+    border: 0.0,
+    // Material 3: тональная поверхность и заметная высота.
+    shadow: egui::epaint::Shadow {
+        offset: [0, 4],
+        blur: 16,
+        spread: 0,
+        color: Color32::from_black_alpha(46),
+    },
+    nav: NavMark::Pill,
+    tabs: TabsKind::Pill,
+    switch: SwitchKind::Material,
+    control_h: 40.0,
+    nav_h: 44.0,
+    content_pad_x: 24,
+    content_pad_y: 16,
+    nav_pad_x: 12,
+    nav_pad_y: 14,
+    title_h: 48.0,
+    gap: 10.0,
+    section_size: 15.0,
+    section_medium: true,
+    title_centered: false,
+};
+
+const SHAPE_APPLE: Shape = Shape {
+    radius_card: 22,
+    radius_control: 12,
+    button_radius: 255,
+    glass: true,
+    pad_x: 18,
+    pad_y: 14,
+    border: 1.0,
+    // Liquid Glass: мягкая тень и светлая кромка вместо рамки.
+    shadow: egui::epaint::Shadow {
+        offset: [0, 6],
+        blur: 22,
+        spread: 0,
+        color: Color32::from_black_alpha(40),
+    },
+    nav: NavMark::Glass,
+    tabs: TabsKind::Pill,
+    switch: SwitchKind::Ios,
+    control_h: 32.0,
+    nav_h: 40.0,
+    content_pad_x: 22,
+    content_pad_y: 14,
+    nav_pad_x: 10,
+    nav_pad_y: 12,
+    title_h: 40.0,
+    gap: 8.0,
+    section_size: 14.5,
+    section_medium: false,
+    title_centered: true,
+};
+
+// ── Стандартная: текущая спокойная тема ──────────────────────────────
+const STANDARD_DARK: Palette = Palette {
     light: false,
     bg: Color32::from_rgb(0x1A, 0x1A, 0x1E),
     bg_raised: Color32::from_rgb(0x20, 0x20, 0x24),
@@ -52,7 +259,7 @@ const DARK: Palette = Palette {
     hover: Color32::from_rgb(0x34, 0x34, 0x3B),
 };
 
-const LIGHT: Palette = Palette {
+const STANDARD_LIGHT: Palette = Palette {
     light: true,
     bg: Color32::from_rgb(0xF3, 0xF3, 0xF6),
     bg_raised: Color32::from_rgb(0xEC, 0xEC, 0xF1),
@@ -71,28 +278,186 @@ const LIGHT: Palette = Palette {
     hover: Color32::from_rgb(0xEF, 0xEF, 0xF4),
 };
 
-static PALETTE: OnceLock<RwLock<Palette>> = OnceLock::new();
+// ── Fluent: Windows 11 / Microsoft Store ─────────────────────────────
+const FLUENT_DARK: Palette = Palette {
+    light: false,
+    bg: Color32::from_rgb(0x20, 0x20, 0x20),
+    bg_raised: Color32::from_rgb(0x27, 0x27, 0x27),
+    card: Color32::from_rgb(0x2D, 0x2D, 0x2D),
+    card_hover: Color32::from_rgb(0x35, 0x35, 0x35),
+    field: Color32::from_rgb(0x1C, 0x1C, 0x1C),
+    stroke: Color32::from_rgb(0x3A, 0x3A, 0x3A),
+    stroke_strong: Color32::from_rgb(0x55, 0x55, 0x55),
+    text: Color32::from_rgb(0xFF, 0xFF, 0xFF),
+    text_dim: Color32::from_rgb(0xD6, 0xD6, 0xD6),
+    text_faint: Color32::from_rgb(0xA6, 0xA6, 0xA6),
+    ok: Color32::from_rgb(0x6C, 0xCB, 0x5F),
+    warn: Color32::from_rgb(0xFC, 0xE1, 0x00),
+    danger: Color32::from_rgb(0xFF, 0x99, 0xA4),
+    hover: Color32::from_rgb(0x38, 0x38, 0x38),
+};
 
-fn slot() -> &'static RwLock<Palette> {
-    PALETTE.get_or_init(|| {
-        let chosen = if system_uses_light() { LIGHT } else { DARK };
-        RwLock::new(chosen)
-    })
+const FLUENT_LIGHT: Palette = Palette {
+    light: true,
+    bg: Color32::from_rgb(0xF3, 0xF3, 0xF3),
+    bg_raised: Color32::from_rgb(0xEB, 0xEB, 0xEB),
+    card: Color32::from_rgb(0xFF, 0xFF, 0xFF),
+    card_hover: Color32::from_rgb(0xF9, 0xF9, 0xF9),
+    field: Color32::from_rgb(0xFF, 0xFF, 0xFF),
+    stroke: Color32::from_rgb(0xE5, 0xE5, 0xE5),
+    stroke_strong: Color32::from_rgb(0xC8, 0xC8, 0xC8),
+    text: Color32::from_rgb(0x1A, 0x1A, 0x1A),
+    text_dim: Color32::from_rgb(0x5C, 0x5C, 0x5C),
+    text_faint: Color32::from_rgb(0x67, 0x67, 0x67),
+    ok: Color32::from_rgb(0x0F, 0x7B, 0x0F),
+    warn: Color32::from_rgb(0x9D, 0x5D, 0x00),
+    danger: Color32::from_rgb(0xC4, 0x2B, 0x1C),
+    hover: Color32::from_rgb(0xEF, 0xEF, 0xEF),
+};
+
+// ── Material 3 ───────────────────────────────────────────────────────
+const MATERIAL_DARK: Palette = Palette {
+    light: false,
+    bg: Color32::from_rgb(0x14, 0x12, 0x18),
+    bg_raised: Color32::from_rgb(0x1D, 0x1B, 0x20),
+    card: Color32::from_rgb(0x21, 0x1F, 0x26),
+    card_hover: Color32::from_rgb(0x2B, 0x29, 0x30),
+    field: Color32::from_rgb(0x14, 0x12, 0x18),
+    stroke: Color32::from_rgb(0x36, 0x34, 0x3B),
+    stroke_strong: Color32::from_rgb(0x49, 0x45, 0x4F),
+    text: Color32::from_rgb(0xE6, 0xE0, 0xE9),
+    text_dim: Color32::from_rgb(0xCA, 0xC4, 0xD0),
+    text_faint: Color32::from_rgb(0x93, 0x8F, 0x99),
+    ok: Color32::from_rgb(0x8B, 0xD4, 0x6B),
+    warn: Color32::from_rgb(0xFF, 0xD2, 0x7A),
+    danger: Color32::from_rgb(0xF2, 0xB8, 0xB5),
+    hover: Color32::from_rgb(0x2B, 0x29, 0x30),
+};
+
+const MATERIAL_LIGHT: Palette = Palette {
+    light: true,
+    bg: Color32::from_rgb(0xFE, 0xF7, 0xFF),
+    bg_raised: Color32::from_rgb(0xF3, 0xED, 0xF7),
+    card: Color32::from_rgb(0xFF, 0xFF, 0xFF),
+    card_hover: Color32::from_rgb(0xF7, 0xF2, 0xFA),
+    field: Color32::from_rgb(0xFF, 0xFF, 0xFF),
+    stroke: Color32::from_rgb(0xE7, 0xE0, 0xEC),
+    stroke_strong: Color32::from_rgb(0xCA, 0xC4, 0xD0),
+    text: Color32::from_rgb(0x1D, 0x1B, 0x20),
+    text_dim: Color32::from_rgb(0x49, 0x45, 0x4F),
+    text_faint: Color32::from_rgb(0x6F, 0x6A, 0x76),
+    ok: Color32::from_rgb(0x2E, 0x6B, 0x1F),
+    warn: Color32::from_rgb(0x7A, 0x59, 0x00),
+    danger: Color32::from_rgb(0xB3, 0x26, 0x1E),
+    hover: Color32::from_rgb(0xF1, 0xEB, 0xF4),
+};
+
+// ── Apple HIG ────────────────────────────────────────────────────────
+const APPLE_DARK: Palette = Palette {
+    light: false,
+    bg: Color32::from_rgb(0x1C, 0x1C, 0x1E),
+    bg_raised: Color32::from_rgb(0x24, 0x24, 0x26),
+    card: Color32::from_rgb(0x2C, 0x2C, 0x2E),
+    card_hover: Color32::from_rgb(0x3A, 0x3A, 0x3C),
+    field: Color32::from_rgb(0x1C, 0x1C, 0x1E),
+    stroke: Color32::from_rgb(0x38, 0x38, 0x3A),
+    stroke_strong: Color32::from_rgb(0x54, 0x54, 0x56),
+    text: Color32::from_rgb(0xFF, 0xFF, 0xFF),
+    text_dim: Color32::from_rgb(0xD1, 0xD1, 0xD6),
+    text_faint: Color32::from_rgb(0x98, 0x98, 0x9D),
+    ok: Color32::from_rgb(0x34, 0xC7, 0x59),
+    warn: Color32::from_rgb(0xFF, 0xD6, 0x0A),
+    danger: Color32::from_rgb(0xFF, 0x69, 0x61),
+    hover: Color32::from_rgb(0x3A, 0x3A, 0x3C),
+};
+
+const APPLE_LIGHT: Palette = Palette {
+    light: true,
+    bg: Color32::from_rgb(0xF2, 0xF2, 0xF7),
+    bg_raised: Color32::from_rgb(0xE9, 0xE9, 0xEE),
+    card: Color32::from_rgb(0xFF, 0xFF, 0xFF),
+    card_hover: Color32::from_rgb(0xF7, 0xF7, 0xFA),
+    field: Color32::from_rgb(0xFF, 0xFF, 0xFF),
+    stroke: Color32::from_rgb(0xE3, 0xE3, 0xE8),
+    stroke_strong: Color32::from_rgb(0xC7, 0xC7, 0xCC),
+    text: Color32::from_rgb(0x00, 0x00, 0x00),
+    text_dim: Color32::from_rgb(0x3C, 0x3C, 0x43),
+    text_faint: Color32::from_rgb(0x65, 0x65, 0x6A),
+    ok: Color32::from_rgb(0x1E, 0x7A, 0x34),
+    warn: Color32::from_rgb(0x8A, 0x61, 0x00),
+    danger: Color32::from_rgb(0xC4, 0x27, 0x1E),
+    hover: Color32::from_rgb(0xEF, 0xEF, 0xF4),
+};
+
+/// Все палитры: тест контраста прогоняет каждую.
+const ALL_PALETTES: [Palette; 8] = [
+    STANDARD_DARK,
+    STANDARD_LIGHT,
+    FLUENT_DARK,
+    FLUENT_LIGHT,
+    MATERIAL_DARK,
+    MATERIAL_LIGHT,
+    APPLE_DARK,
+    APPLE_LIGHT,
+];
+
+fn palette_for(style: ThemeStyle, light: bool) -> Palette {
+    match (style, light) {
+        (ThemeStyle::Standard, false) => STANDARD_DARK,
+        (ThemeStyle::Standard, true) => STANDARD_LIGHT,
+        (ThemeStyle::Fluent, false) => FLUENT_DARK,
+        (ThemeStyle::Fluent, true) => FLUENT_LIGHT,
+        (ThemeStyle::Material, false) => MATERIAL_DARK,
+        (ThemeStyle::Material, true) => MATERIAL_LIGHT,
+        (ThemeStyle::Apple, false) => APPLE_DARK,
+        (ThemeStyle::Apple, true) => APPLE_LIGHT,
+    }
+}
+
+static PALETTE: OnceLock<RwLock<Palette>> = OnceLock::new();
+static STYLE: OnceLock<RwLock<ThemeStyle>> = OnceLock::new();
+
+fn palette_slot() -> &'static RwLock<Palette> {
+    PALETTE.get_or_init(|| RwLock::new(palette_for(style(), system_uses_light())))
+}
+
+fn style_slot() -> &'static RwLock<ThemeStyle> {
+    STYLE.get_or_init(|| RwLock::new(ThemeStyle::Standard))
 }
 
 pub fn palette() -> Palette {
-    *slot().read().unwrap_or_else(|e| e.into_inner())
+    *palette_slot().read().unwrap_or_else(|e| e.into_inner())
 }
 
-/// Перечитать тему Windows. Возвращает `true`, если тема изменилась.
+/// Выбранный стиль оформления.
+pub fn style() -> ThemeStyle {
+    *style_slot().read().unwrap_or_else(|e| e.into_inner())
+}
+
+/// Сменить стиль оформления. Возвращает `true`, если стиль действительно новый.
+pub fn set_style(style: ThemeStyle) -> bool {
+    {
+        let mut guard = style_slot().write().unwrap_or_else(|e| e.into_inner());
+        if *guard == style {
+            return false;
+        }
+        *guard = style;
+    }
+    *palette_slot().write().unwrap_or_else(|e| e.into_inner()) =
+        palette_for(style, system_uses_light());
+    *accent_slot().write().unwrap_or_else(|e| e.into_inner()) = compute_accent();
+    true
+}
+
+/// Перечитать тему Windows. Возвращает `true`, если светлая/тёмная сторона
+/// изменилась.
 pub fn refresh_theme() -> bool {
     let light = system_uses_light();
-    let mut guard = slot().write().unwrap_or_else(|e| e.into_inner());
-    if guard.light == light {
+    if palette().light == light {
         return false;
     }
-    *guard = if light { LIGHT } else { DARK };
-    drop(guard);
+    *palette_slot().write().unwrap_or_else(|e| e.into_inner()) =
+        palette_for(style(), light);
     // Акцент тоже зависит от темы: в светлой его нужно затемнить, в тёмной —
     // осветлить. Пересчитываем вместе с палитрой.
     *accent_slot().write().unwrap_or_else(|e| e.into_inner()) = compute_accent();
@@ -143,6 +508,89 @@ pub fn danger() -> Color32 {
     palette().danger
 }
 
+// ─────────────────────────────────────────── геометрия стиля
+
+pub fn shape() -> Shape {
+    match style() {
+        ThemeStyle::Standard => SHAPE_STANDARD,
+        ThemeStyle::Fluent => SHAPE_FLUENT,
+        ThemeStyle::Material => SHAPE_MATERIAL,
+        ThemeStyle::Apple => SHAPE_APPLE,
+    }
+}
+
+pub fn radius_card() -> u8 {
+    shape().radius_card
+}
+pub fn radius_control() -> u8 {
+    shape().radius_control
+}
+pub fn button_radius() -> u8 {
+    shape().button_radius
+}
+pub fn glass() -> bool {
+    shape().glass
+}
+
+/// Поверхность стеклянного слоя: не прозрачная насквозь (под окном ничего не
+/// просвечивает), но светлее фона — читается как отдельное стекло.
+pub fn glass_fill() -> Color32 {
+    if is_light() {
+        mix(bg(), Color32::WHITE, 0.62)
+    } else {
+        mix(bg(), Color32::WHITE, 0.075)
+    }
+}
+
+/// Кромка стекла: сверху блик, по кругу едва заметная граница.
+pub fn glass_stroke() -> Color32 {
+    if is_light() {
+        Color32::from_black_alpha(20)
+    } else {
+        Color32::from_white_alpha(34)
+    }
+}
+
+pub fn glass_highlight() -> Color32 {
+    if is_light() {
+        Color32::from_white_alpha(180)
+    } else {
+        Color32::from_white_alpha(28)
+    }
+}
+
+/// Фон рабочей области: сзади стекла должен быть градиент, иначе слой не
+/// читается как стекло. Рисуем вертикальный переход акцента к фону.
+pub fn paint_window_backdrop(ctx: &egui::Context) {
+    if !glass() {
+        return;
+    }
+    let rect = ctx.screen_rect();
+    let top = mix(bg(), accent(), if is_light() { 0.14 } else { 0.24 });
+    let bottom = mix(bg(), Color32::BLACK, if is_light() { 0.05 } else { 0.16 });
+    let mut mesh = egui::Mesh::default();
+    mesh.colored_vertex(rect.left_top(), top);
+    mesh.colored_vertex(rect.right_top(), top);
+    mesh.colored_vertex(rect.right_bottom(), bottom);
+    mesh.colored_vertex(rect.left_bottom(), bottom);
+    mesh.add_triangle(0, 1, 2);
+    mesh.add_triangle(0, 2, 3);
+    ctx.layer_painter(egui::LayerId::background())
+        .add(egui::Shape::mesh(mesh));
+}
+
+/// Прежняя точка входа для центральной панели.
+pub fn paint_backdrop(_ui: &egui::Ui) {}
+pub fn control_height() -> f32 {
+    shape().control_h
+}
+pub fn nav_height() -> f32 {
+    shape().nav_h
+}
+pub fn card_border() -> f32 {
+    shape().border
+}
+
 /// Полупрозрачный слой поверх карточки: белый в тёмной теме, чёрный в светлой.
 pub fn overlay(alpha: u8) -> Color32 {
     if is_light() {
@@ -182,30 +630,78 @@ pub fn accent() -> Color32 {
 }
 
 fn compute_accent() -> Color32 {
-    let fallback = if is_light() {
-        Color32::from_rgb(0x1F, 0x6F, 0xB2)
-    } else {
-        Color32::from_rgb(0x4C, 0x9A, 0xE0)
-    };
-    match read_system_accent() {
-        Some(raw) if saturation(raw) >= 0.25 => {
-            if is_light() {
-                for_light(raw)
+    let light = is_light();
+    match style() {
+        ThemeStyle::Standard => {
+            let fallback = if light {
+                Color32::from_rgb(0x1F, 0x6F, 0xB2)
             } else {
-                for_dark(raw)
+                Color32::from_rgb(0x4C, 0x9A, 0xE0)
+            };
+            match read_system_accent() {
+                Some(raw) if saturation(raw) >= 0.25 => {
+                    if light {
+                        for_light(raw)
+                    } else {
+                        for_dark(raw)
+                    }
+                }
+                _ => fallback,
             }
         }
-        _ => fallback,
+        ThemeStyle::Fluent => {
+            if light {
+                Color32::from_rgb(0x00, 0x67, 0xC0)
+            } else {
+                Color32::from_rgb(0x4C, 0xC2, 0xFF)
+            }
+        }
+        ThemeStyle::Material => {
+            if light {
+                Color32::from_rgb(0x67, 0x50, 0xA4)
+            } else {
+                Color32::from_rgb(0xD0, 0xBC, 0xFF)
+            }
+        }
+        ThemeStyle::Apple => {
+            if light {
+                Color32::from_rgb(0x00, 0x66, 0xD6)
+            } else {
+                Color32::from_rgb(0x0A, 0x84, 0xFF)
+            }
+        }
     }
 }
 
-/// Цвет текста/иконок поверх акцентной заливки.
+/// Цвет текста/иконок поверх акцентной заливки: берём тот, что даёт больший
+/// контраст, а не «светлый/тёмный по ощущению».
 pub fn on_accent() -> Color32 {
-    if luminance(accent()) > 140.0 {
+    let accent = accent();
+    if contrast(accent, Color32::BLACK) >= contrast(accent, Color32::WHITE) {
         Color32::from_rgb(0x11, 0x11, 0x11)
     } else {
         Color32::WHITE
     }
+}
+
+/// Относительная яркость по WCAG.
+pub fn relative_luminance(c: Color32) -> f32 {
+    fn channel(value: u8) -> f32 {
+        let v = value as f32 / 255.0;
+        if v <= 0.04045 {
+            v / 12.92
+        } else {
+            ((v + 0.055) / 1.055).powf(2.4)
+        }
+    }
+    0.2126 * channel(c.r()) + 0.7152 * channel(c.g()) + 0.0722 * channel(c.b())
+}
+
+/// Контраст двух цветов по WCAG (1…21).
+pub fn contrast(a: Color32, b: Color32) -> f32 {
+    let (x, y) = (relative_luminance(a), relative_luminance(b));
+    let (hi, lo) = if x > y { (x, y) } else { (y, x) };
+    (hi + 0.05) / (lo + 0.05)
 }
 
 pub fn luminance(c: Color32) -> f32 {
@@ -272,6 +768,11 @@ pub fn semibold(size: f32) -> FontId {
     FontId::new(size, FontFamily::Name(std::sync::Arc::from("semibold")))
 }
 
+/// Среднее начертание (500): подписи, которые должны быть чуть плотнее обычных.
+pub fn medium(size: f32) -> FontId {
+    FontId::new(size, FontFamily::Name(std::sync::Arc::from("medium")))
+}
+
 pub fn install(ctx: &egui::Context) {
     install_fonts(ctx);
     install_style(ctx);
@@ -296,49 +797,79 @@ fn read_system_font(names: &[&str]) -> Option<Vec<u8>> {
 }
 
 fn install_fonts(ctx: &egui::Context) {
-    // Встроенные шрифты egui (Hack, Ubuntu, NotoEmoji) не нужны: интерфейс
-    // собирается на Segoe UI. Если системный шрифт почему-то не найден —
-    // откатываемся на комплект egui, чтобы текст вообще был.
-    let Some(regular) = read_system_font(&["SegUIVar.ttf", "segoeui.ttf"]) else {
-        ctx.set_fonts(egui::FontDefinitions::default());
-        return;
-    };
-
+    // Интерфейс — Inter (OFL, в assets/fonts): нейтральный шрифт в духе
+    // Google Sans с кириллицей. Системный Segoe остаётся запасным, чтобы
+    // редкие символы не рисовались квадратами. Иконки — отдельным шрифтом.
     let mut fonts = egui::FontDefinitions::default();
     fonts.font_data.clear();
     fonts.families.clear();
 
-    let regular_name = "segoe".to_owned();
-    fonts
-        .font_data
-        .insert(regular_name.clone(), std::sync::Arc::new(FontData::from_owned(regular)));
-    // Моноширинного шрифта в интерфейсе нет — тем же Segoe закрываем и его.
-    for family in [FontFamily::Proportional, FontFamily::Monospace] {
-        fonts
-            .families
-            .entry(family)
-            .or_default()
-            .push(regular_name.clone());
+    let regular = "inter";
+    let medium = "inter-medium";
+    let semibold = "inter-semibold";
+    fonts.font_data.insert(
+        regular.to_owned(),
+        std::sync::Arc::new(FontData::from_static(include_bytes!(
+            "../assets/fonts/Inter-Regular.ttf"
+        ))),
+    );
+    fonts.font_data.insert(
+        medium.to_owned(),
+        std::sync::Arc::new(FontData::from_static(include_bytes!(
+            "../assets/fonts/Inter-Medium.ttf"
+        ))),
+    );
+    fonts.font_data.insert(
+        semibold.to_owned(),
+        std::sync::Arc::new(FontData::from_static(include_bytes!(
+            "../assets/fonts/Inter-SemiBold.ttf"
+        ))),
+    );
+
+    // Запасной системный шрифт: Inter покрывает латиницу и кириллицу, но не
+    // все служебные символы Windows.
+    let fallback = read_system_font(&["segoeui.ttf"]).map(|bytes| {
+        fonts.font_data.insert(
+            "segoe".to_owned(),
+            std::sync::Arc::new(FontData::from_owned(bytes)),
+        );
+        "segoe".to_owned()
+    });
+
+    let body = fonts.families.entry(FontFamily::Proportional).or_default();
+    body.push(regular.to_owned());
+    body.push(medium.to_owned());
+    if let Some(fallback) = &fallback {
+        body.push(fallback.clone());
     }
 
-    let semibold_family = FontFamily::Name(std::sync::Arc::from("semibold"));
-    if let Some(bold) = read_system_font(&["seguisb.ttf", "segoeuib.ttf"]) {
+    // Журнал: моноширинный системный шрифт, иначе — Inter.
+    let mono = fonts.families.entry(FontFamily::Monospace).or_default();
+    let mono_name = read_system_font(&["CascadiaMono.ttf", "consola.ttf"]).map(|bytes| {
         fonts.font_data.insert(
-            "semibold".to_owned(),
-            std::sync::Arc::new(FontData::from_owned(bold)),
+            "mono".to_owned(),
+            std::sync::Arc::new(FontData::from_owned(bytes)),
         );
-        fonts
-            .families
-            .entry(semibold_family)
-            .or_default()
-            .insert(0, "semibold".to_owned());
-    } else {
-        // Жирного начертания нет — пусть «полужирный» рисуется обычным.
-        fonts
-            .families
-            .entry(semibold_family)
-            .or_default()
-            .push(regular_name.clone());
+        "mono".to_owned()
+    });
+    if let Some(mono_name) = mono_name {
+        mono.push(mono_name);
+    }
+    mono.push(regular.to_owned());
+
+    // Отдельные семейства начертаний: `semibold()` и `medium()` в виджетах.
+    let medium_family = FontFamily::Name(std::sync::Arc::from("medium"));
+    let medium_list = fonts.families.entry(medium_family).or_default();
+    medium_list.push(medium.to_owned());
+    medium_list.push(regular.to_owned());
+
+    let semibold_family = FontFamily::Name(std::sync::Arc::from("semibold"));
+    let semibold_list = fonts.families.entry(semibold_family).or_default();
+    semibold_list.push(semibold.to_owned());
+    semibold_list.push(medium.to_owned());
+    semibold_list.push(regular.to_owned());
+    if let Some(fallback) = &fallback {
+        semibold_list.push(fallback.clone());
     }
 
     // Иконки: отдельное семейство, чтобы буквы и глифы не смешивались.
@@ -359,10 +890,17 @@ fn install_fonts(ctx: &egui::Context) {
 
 pub fn install_style(ctx: &egui::Context) {
     let mut style = (*ctx.style()).clone();
+    let shape = shape();
+    let (body_size, button_size, pad_x, pad_y) = match crate::theme::style() {
+        ThemeStyle::Standard => (14.0, 14.0, 12.0, 6.0),
+        ThemeStyle::Fluent => (13.5, 13.5, 12.0, 5.0),
+        ThemeStyle::Material => (14.5, 14.5, 20.0, 9.0),
+        ThemeStyle::Apple => (13.5, 13.5, 12.0, 4.0),
+    };
 
-    style.spacing.item_spacing = egui::vec2(gap_s(), gap_s());
-    style.spacing.button_padding = egui::vec2(12.0, 6.0);
-    style.spacing.interact_size = egui::vec2(24.0, 32.0);
+    style.spacing.item_spacing = egui::vec2(shape.gap, shape.gap);
+    style.spacing.button_padding = egui::vec2(pad_x, pad_y);
+    style.spacing.interact_size = egui::vec2(24.0, shape.control_h);
     style.spacing.menu_margin = egui::Margin::same(4);
     style.spacing.indent = 16.0;
     style.spacing.scroll.bar_width = 10.0;
@@ -371,8 +909,8 @@ pub fn install_style(ctx: &egui::Context) {
 
     style.text_styles = [
         (TextStyle::Heading, semibold(24.0)),
-        (TextStyle::Body, FontId::new(14.0, FontFamily::Proportional)),
-        (TextStyle::Button, FontId::new(14.0, FontFamily::Proportional)),
+        (TextStyle::Body, FontId::new(body_size, FontFamily::Proportional)),
+        (TextStyle::Button, FontId::new(button_size, FontFamily::Proportional)),
         (TextStyle::Small, FontId::new(11.5, FontFamily::Proportional)),
         (TextStyle::Monospace, FontId::new(12.0, FontFamily::Monospace)),
     ]
@@ -390,8 +928,8 @@ pub fn install_style(ctx: &egui::Context) {
     visuals.extreme_bg_color = field();
     visuals.faint_bg_color = card_hover();
     visuals.window_stroke = Stroke::new(1.0_f32, stroke());
-    visuals.window_corner_radius = CornerRadius::same(RADIUS_CARD);
-    visuals.menu_corner_radius = CornerRadius::same(RADIUS_CARD);
+    visuals.window_corner_radius = CornerRadius::same(radius_card());
+    visuals.menu_corner_radius = CornerRadius::same(radius_card());
     visuals.selection.bg_fill = accent.gamma_multiply(0.35);
     visuals.selection.stroke = Stroke::new(1.0_f32, accent);
     visuals.hyperlink_color = accent;
@@ -404,31 +942,31 @@ pub fn install_style(ctx: &egui::Context) {
     w.noninteractive.weak_bg_fill = card();
     w.noninteractive.bg_stroke = Stroke::new(1.0_f32, stroke());
     w.noninteractive.fg_stroke = Stroke::new(1.0_f32, text_dim());
-    w.noninteractive.corner_radius = CornerRadius::same(RADIUS_CARD);
+    w.noninteractive.corner_radius = CornerRadius::same(radius_card());
 
     w.inactive.bg_fill = card_hover();
     w.inactive.weak_bg_fill = card_hover();
     w.inactive.bg_stroke = Stroke::new(1.0_f32, stroke());
     w.inactive.fg_stroke = Stroke::new(1.0_f32, text());
-    w.inactive.corner_radius = CornerRadius::same(RADIUS_CONTROL);
+    w.inactive.corner_radius = CornerRadius::same(radius_control());
 
     w.hovered.bg_fill = palette().hover;
     w.hovered.weak_bg_fill = palette().hover;
     w.hovered.bg_stroke = Stroke::new(1.0_f32, stroke_strong());
     w.hovered.fg_stroke = Stroke::new(1.0_f32, text());
-    w.hovered.corner_radius = CornerRadius::same(RADIUS_CONTROL);
+    w.hovered.corner_radius = CornerRadius::same(radius_control());
 
     w.active.bg_fill = accent.gamma_multiply(0.22);
     w.active.weak_bg_fill = accent.gamma_multiply(0.22);
     w.active.bg_stroke = Stroke::new(1.0_f32, accent);
     w.active.fg_stroke = Stroke::new(1.0_f32, text());
-    w.active.corner_radius = CornerRadius::same(RADIUS_CONTROL);
+    w.active.corner_radius = CornerRadius::same(radius_control());
 
     w.open.bg_fill = card_hover();
     w.open.weak_bg_fill = card_hover();
     w.open.bg_stroke = Stroke::new(1.0_f32, stroke_strong());
     w.open.fg_stroke = Stroke::new(1.0_f32, text());
-    w.open.corner_radius = CornerRadius::same(RADIUS_CONTROL);
+    w.open.corner_radius = CornerRadius::same(radius_control());
 
     style.visuals = visuals;
     ctx.set_style(style);
@@ -460,38 +998,19 @@ pub fn gap_s() -> f32 {
 mod tests {
     use super::*;
 
-    fn channel(value: u8) -> f32 {
-        let v = value as f32 / 255.0;
-        if v <= 0.04045 {
-            v / 12.92
-        } else {
-            ((v + 0.055) / 1.055).powf(2.4)
-        }
-    }
-
-    fn relative(c: Color32) -> f32 {
-        0.2126 * channel(c.r()) + 0.7152 * channel(c.g()) + 0.0722 * channel(c.b())
-    }
-
-    fn contrast(a: Color32, b: Color32) -> f32 {
-        let (x, y) = (relative(a), relative(b));
-        let (hi, lo) = if x > y { (x, y) } else { (y, x) };
-        (hi + 0.05) / (lo + 0.05)
-    }
-
-    /// Текст на поверхностях должен читаться в обеих темах: 4,5:1 — минимум
+    /// Текст на поверхностях должен читаться во всех темах: 4,5:1 — минимум
     /// WCAG AA для мелких подписей. Тест ловит случайное «затемнение» токена.
     #[test]
-    fn text_contrast_is_readable_in_both_themes() {
-        for palette in [DARK, LIGHT] {
+    fn text_contrast_is_readable_in_all_themes() {
+        for palette in ALL_PALETTES {
             for surface in [palette.bg, palette.bg_raised, palette.card] {
                 for text in [palette.text, palette.text_dim, palette.text_faint] {
                     let ratio = contrast(text, surface);
                     assert!(
                         ratio >= 4.5,
-                        "{} на поверхности {:?}: {ratio:.2}:1",
+                        "{} {:?}: текст {text:?} на поверхности {surface:?} — {ratio:.2}:1",
                         if palette.light { "светлая" } else { "тёмная" },
-                        surface
+                        style_of(palette),
                     );
                 }
             }
@@ -501,11 +1020,28 @@ mod tests {
     /// Цвета состояния тоже используются как текст («ошибка», «работает»).
     #[test]
     fn state_colors_are_readable_on_cards() {
-        for palette in [DARK, LIGHT] {
+        for palette in ALL_PALETTES {
             for color in [palette.ok, palette.warn, palette.danger] {
                 let ratio = contrast(color, palette.card);
-                assert!(ratio >= 4.5, "{color:?} на карточке: {ratio:.2}:1");
+                assert!(
+                    ratio >= 4.5,
+                    "{:?} {:?}: {color:?} на карточке — {ratio:.2}:1",
+                    style_of(palette),
+                    if palette.light { "светлая" } else { "тёмная" }
+                );
             }
         }
+    }
+
+    fn style_of(palette: Palette) -> ThemeStyle {
+        for style in ThemeStyle::ALL {
+            for light in [false, true] {
+                let p = palette_for(style, light);
+                if p.bg == palette.bg && p.card == palette.card {
+                    return style;
+                }
+            }
+        }
+        ThemeStyle::Standard
     }
 }

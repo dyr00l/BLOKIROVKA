@@ -1,4 +1,4 @@
-//! Визуальные примитивы Fluent: карточки, пилюли, иконки, навигация.
+﻿//! Визуальные примитивы Fluent: карточки, пилюли, иконки, навигация.
 //!
 //! Новые экраны собираются только из этих примитивов — так отступы,
 //! скругления и цвета остаются едиными (см. `theme.rs`).
@@ -18,6 +18,7 @@ use crate::theme;
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Icon {
     Home,
+    Compass,
     Globe,
     Bolt,
     Plane,
@@ -96,6 +97,7 @@ impl Icon {
         use super::icons;
         match self {
             Icon::Home => icons::HOME,
+            Icon::Compass => icons::TRAVEL_EXPLORE,
             Icon::Globe => icons::PUBLIC,
             Icon::Bolt => icons::BOLT,
             Icon::Plane => icons::SEND,
@@ -200,24 +202,49 @@ pub fn state_color(state: SubState) -> Color32 {
     }
 }
 
-/// Базовая карточка Fluent: слой `CARD`, рамка 1 px, радиус 12.
+/// Базовая карточка: форма, отступы, рамка и тень зависят от стиля.
 pub fn card_frame() -> egui::Frame {
-    egui::Frame::new()
-        .fill(theme::card())
-        .stroke(Stroke::new(1.0_f32, theme::stroke()))
-        .corner_radius(CornerRadius::same(theme::RADIUS_CARD))
-        .inner_margin(egui::Margin::symmetric(
-            theme::CARD_PAD_X,
-            theme::CARD_PAD_Y,
-        ))
+    let shape = theme::shape();
+    let fill = if shape.glass {
+        theme::glass_fill()
+    } else {
+        theme::card()
+    };
+    let stroke = if shape.glass {
+        Stroke::new(1.0_f32, theme::glass_stroke())
+    } else if shape.border > 0.0 {
+        Stroke::new(shape.border, theme::stroke())
+    } else {
+        Stroke::NONE
+    };
+    let mut frame = egui::Frame::new()
+        .fill(fill)
+        .stroke(stroke)
+        .corner_radius(CornerRadius::same(shape.radius_card))
+        .inner_margin(egui::Margin::symmetric(shape.pad_x, shape.pad_y));
+    if shape.shadow.color.a() > 0 {
+        frame = frame.shadow(shape.shadow);
+    }
+    frame
 }
 
 /// Карточка на всю ширину колонки — одинаковая ширина у всех блоков экрана.
 pub fn card(ui: &mut Ui, add: impl FnOnce(&mut Ui)) -> egui::InnerResponse<()> {
-    card_frame().show(ui, |ui| {
+    let resp = card_frame().show(ui, |ui| {
         ui.set_min_width(ui.available_width());
         add(ui);
-    })
+    });
+    if theme::glass() {
+        let rect = resp.response.rect;
+        ui.painter().line_segment(
+            [
+                Pos2::new(rect.left() + 18.0, rect.top() + 1.0),
+                Pos2::new(rect.right() - 18.0, rect.top() + 1.0),
+            ],
+            Stroke::new(1.0_f32, theme::glass_highlight()),
+        );
+    }
+    resp
 }
 
 /// Заголовок экрана: компактная строка вместо крупной надписи.
@@ -227,11 +254,13 @@ pub fn card(ui: &mut Ui, add: impl FnOnce(&mut Ui)) -> egui::InnerResponse<()> {
 /// и действия справа.
 pub fn page_header(ui: &mut Ui, title: &str, subtitle: &str, right: impl FnOnce(&mut Ui)) {
     ui.horizontal(|ui| {
-        ui.label(
-            egui::RichText::new(title)
-                .font(theme::semibold(15.0))
-                .color(theme::text()),
-        );
+        if !title.is_empty() {
+            ui.label(
+                egui::RichText::new(title)
+                    .font(theme::semibold(15.0))
+                    .color(theme::text()),
+            );
+        }
         if !subtitle.is_empty() {
             ui.add_space(4.0);
             ui.label(
@@ -248,13 +277,15 @@ pub fn page_header(ui: &mut Ui, title: &str, subtitle: &str, right: impl FnOnce(
     });
 }
 
-/// Заголовок раздела внутри карточки.
+/// Заголовок раздела внутри карточки: размер и начертание зависят от стиля.
 pub fn section(ui: &mut Ui, title: &str, subtitle: Option<&str>) {
-    ui.label(
-        egui::RichText::new(title)
-            .font(theme::semibold(15.0))
-            .color(theme::text()),
-    );
+    let shape = theme::shape();
+    let font = if shape.section_medium {
+        theme::medium(shape.section_size)
+    } else {
+        theme::semibold(shape.section_size)
+    };
+    ui.label(egui::RichText::new(title).font(font).color(theme::text()));
     if let Some(s) = subtitle {
         ui.label(egui::RichText::new(s).size(12.0).color(theme::text_faint()));
     }
@@ -338,23 +369,95 @@ pub fn nav_item_state(
     collapsed: bool,
 ) -> bool {
     let width = ui.available_width();
-    let (rect, resp) = ui.allocate_exact_size(Vec2::new(width, 42.0), Sense::click());
+    let height = theme::nav_height();
+    let (rect, resp) = ui.allocate_exact_size(Vec2::new(width, height), Sense::click());
     let painter = ui.painter();
+    let shape = theme::shape();
+    let (fg, icon_color) = if selected {
+        match shape.nav {
+            theme::NavMark::Solid => (theme::on_accent(), theme::on_accent()),
+            theme::NavMark::Pill => (theme::accent(), theme::accent()),
+            _ => (theme::text(), theme::accent()),
+        }
+    } else {
+        (theme::text_dim(), theme::text_faint())
+    };
     if selected {
-        painter.rect_filled(
-            rect,
-            CornerRadius::same(8),
-            theme::accent().gamma_multiply(0.14),
-        );
-        if !collapsed {
-            let bar = Rect::from_min_size(
-                Pos2::new(rect.left() + 2.0, rect.center().y - 9.0),
-                Vec2::new(3.0, 18.0),
-            );
-            painter.rect_filled(bar, CornerRadius::same(2), theme::accent());
+        match shape.nav {
+            theme::NavMark::Tint => {
+                painter.rect_filled(
+                    rect,
+                    CornerRadius::same(theme::radius_control()),
+                    theme::accent().gamma_multiply(0.14),
+                );
+            }
+            theme::NavMark::Bar => {
+                painter.rect_filled(
+                    rect,
+                    CornerRadius::same(theme::radius_control()),
+                    theme::accent().gamma_multiply(0.14),
+                );
+                if !collapsed {
+                    let bar = Rect::from_min_size(
+                        Pos2::new(rect.left() + 2.0, rect.center().y - 9.0),
+                        Vec2::new(3.0, 18.0),
+                    );
+                    painter.rect_filled(bar, CornerRadius::same(2), theme::accent());
+                }
+            }
+            theme::NavMark::Underline => {
+                painter.rect_filled(
+                    rect,
+                    CornerRadius::same(theme::radius_control()),
+                    theme::card_hover(),
+                );
+                if !collapsed {
+                    let bar = Rect::from_min_size(
+                        Pos2::new(rect.left() + 14.0, rect.bottom() - 3.0),
+                        Vec2::new(rect.width() - 28.0, 2.0),
+                    );
+                    painter.rect_filled(bar, CornerRadius::same(1), theme::accent());
+                }
+            }
+            theme::NavMark::Pill => {
+                painter.rect_filled(
+                    rect,
+                    CornerRadius::same(255),
+                    theme::accent().gamma_multiply(0.16),
+                );
+            }
+            theme::NavMark::Solid => {
+                painter.rect_filled(
+                    rect,
+                    CornerRadius::same(theme::radius_control()),
+                    theme::accent(),
+                );
+            }
+            theme::NavMark::Glass => {
+                // Liquid Glass: полупрозрачная капсула с бликом сверху.
+                let pill = rect.shrink2(Vec2::new(2.0, 2.0));
+                painter.rect(
+                    pill,
+                    CornerRadius::same(255),
+                    theme::glass_highlight(),
+                    Stroke::new(1.0_f32, theme::glass_stroke()),
+                    StrokeKind::Inside,
+                );
+                let glint = Rect::from_min_size(
+                    Pos2::new(pill.left() + 12.0, pill.top() + 2.0),
+                    Vec2::new((pill.width() - 24.0).max(4.0), 1.0),
+                );
+                painter.rect_filled(glint, CornerRadius::same(1), theme::glass_highlight());
+            }
         }
     } else if resp.hovered() {
-        painter.rect_filled(rect, CornerRadius::same(8), theme::card_hover());
+        painter.rect(
+            rect,
+            CornerRadius::same(theme::radius_control()),
+            theme::glass_fill(),
+            Stroke::NONE,
+            StrokeKind::Inside,
+        );
     }
     let icon_x = if collapsed {
         rect.center().x
@@ -362,32 +465,23 @@ pub fn nav_item_state(
         rect.left() + 25.0
     };
     let icon_rect = Rect::from_center_size(Pos2::new(icon_x, rect.center().y), Vec2::splat(19.0));
-    draw_icon(
-        painter,
-        icon_rect,
-        icon,
-        if selected {
-            theme::accent()
-        } else {
-            theme::text_faint()
-        },
-    );
+    draw_icon(painter, icon_rect, icon, icon_color);
     if !collapsed {
         painter.text(
             Pos2::new(rect.left() + 46.0, rect.center().y),
             Align2::LEFT_CENTER,
             label,
             egui::FontId::proportional(14.0),
-            if selected {
-                theme::text()
-            } else {
-                theme::text_dim()
-            },
+            fg,
         );
     }
-    let resp = resp
-        .on_hover_cursor(egui::CursorIcon::PointingHand)
-        .on_hover_text(label);
+    let resp = resp.on_hover_cursor(egui::CursorIcon::PointingHand);
+    // Подпись видна в открытой панели, поэтому подсказка нужна только у иконок.
+    let resp = if collapsed {
+        resp.on_hover_text(label)
+    } else {
+        resp
+    };
     resp.clicked()
 }
 
@@ -412,12 +506,105 @@ pub fn icon_button(ui: &mut Ui, icon: Icon, size: f32, tooltip: &str) -> bool {
         .clicked()
 }
 
-/// Группа вкладок внутри раздела: активная — на карточке, остальные прозрачные.
+/// Группа вкладок внутри раздела. Форма зависит от стиля: сегменты,
+/// подчёркивание (Fluent) или овальные пилюли (Material).
 pub fn tabs(ui: &mut Ui, current: &mut usize, labels: &[&str]) {
+    match theme::shape().tabs {
+        theme::TabsKind::Underline => {
+            ui.horizontal(|ui| {
+                ui.spacing_mut().item_spacing.x = 4.0;
+                for (index, label) in labels.iter().enumerate() {
+                    let selected = *current == index;
+                    let galley = ui.painter().layout_no_wrap(
+                        (*label).to_owned(),
+                        egui::FontId::proportional(13.0),
+                        if selected { theme::text() } else { theme::text_dim() },
+                    );
+                    let size = Vec2::new(galley.size().x + 20.0, 34.0);
+                    let (rect, resp) = ui.allocate_exact_size(size, Sense::click());
+                    if resp.hovered() && !selected {
+                        ui.painter().rect_filled(
+                            rect,
+                            CornerRadius::same(theme::radius_control()),
+                            theme::card_hover(),
+                        );
+                    }
+                    ui.painter().galley(
+                        Pos2::new(rect.center().x - galley.size().x / 2.0, rect.top() + 8.0),
+                        galley,
+                        if selected { theme::text() } else { theme::text_dim() },
+                    );
+                    if selected {
+                        ui.painter().rect_filled(
+                            Rect::from_min_size(
+                                Pos2::new(rect.left() + 8.0, rect.bottom() - 3.0),
+                                Vec2::new(rect.width() - 16.0, 2.0),
+                            ),
+                            CornerRadius::same(1),
+                            theme::accent(),
+                        );
+                    }
+                    if resp.clicked() {
+                        *current = index;
+                    }
+                }
+            });
+            return;
+        }
+        theme::TabsKind::Pill => {
+            let glass = theme::glass();
+            egui::Frame::new()
+                .fill(if glass {
+                    theme::glass_fill()
+                } else {
+                    theme::field()
+                })
+                .stroke(if glass {
+                    Stroke::new(1.0_f32, theme::glass_stroke())
+                } else {
+                    Stroke::NONE
+                })
+                .corner_radius(CornerRadius::same(255))
+                .inner_margin(egui::Margin::same(4))
+                .show(ui, |ui| {
+                    ui.spacing_mut().item_spacing.x = 4.0;
+                    ui.horizontal(|ui| {
+                        for (index, label) in labels.iter().enumerate() {
+                            let selected = *current == index;
+                            let button = egui::Button::new(
+                                egui::RichText::new(*label).size(12.5).color(if selected {
+                                    if glass { theme::text() } else { theme::accent() }
+                                } else {
+                                    theme::text_dim()
+                                }),
+                            )
+                            .fill(if selected {
+                                if glass {
+                                    theme::glass_highlight()
+                                } else {
+                                    theme::accent().gamma_multiply(0.16)
+                                }
+                            } else {
+                                Color32::TRANSPARENT
+                            })
+                            .stroke(Stroke::NONE)
+                            .corner_radius(CornerRadius::same(255))
+                            .min_size(Vec2::new(0.0, 30.0));
+                            if ui.add(button).clicked() {
+                                *current = index;
+                            }
+                        }
+                    });
+                });
+            return;
+        }
+        theme::TabsKind::Segmented => {}
+    }
+
     egui::Frame::new()
         .fill(theme::field())
         .stroke(Stroke::new(1.0_f32, theme::stroke()))
-        .corner_radius(CornerRadius::same(theme::RADIUS_CONTROL))
+        .corner_radius(CornerRadius::same(theme::radius_control()))
         .inner_margin(egui::Margin::same(3))
         .show(ui, |ui| {
             ui.spacing_mut().item_spacing.x = 2.0;
@@ -439,7 +626,7 @@ pub fn tabs(ui: &mut Ui, current: &mut usize, labels: &[&str]) {
                     } else {
                         Stroke::NONE
                     })
-                    .corner_radius(CornerRadius::same(6))
+                    .corner_radius(CornerRadius::same(theme::radius_control().saturating_sub(2)))
                     .min_size(Vec2::new(0.0, 28.0));
                     if ui.add(button).clicked() {
                         *current = index;
@@ -449,12 +636,18 @@ pub fn tabs(ui: &mut Ui, current: &mut usize, labels: &[&str]) {
         });
 }
 
-/// Переключатель Fluent: дорожка 40×22, кружок, подпись кликабельна.
+/// Переключатель: форма и размеры зависят от стиля (Windows, Material, iOS).
 pub fn switch(ui: &mut Ui, value: &mut bool, label: &str) -> Response {
     let enabled = ui.is_enabled();
+    let (track_w, track_h, knob_r, travel) = match theme::shape().switch {
+        theme::SwitchKind::Windows => (40.0, 22.0, 7.5, 11.0),
+        theme::SwitchKind::Material => (52.0, 32.0, 11.0, 16.0),
+        theme::SwitchKind::Ios => (46.0, 28.0, 10.0, 14.0),
+    };
     ui.horizontal(|ui| {
         ui.spacing_mut().item_spacing.x = 10.0;
-        let (rect, track_resp) = ui.allocate_exact_size(Vec2::new(40.0, 22.0), Sense::click());
+        let (rect, track_resp) =
+            ui.allocate_exact_size(Vec2::new(track_w, track_h), Sense::click());
         let text_resp = ui.add(
             egui::Label::new(
                 egui::RichText::new(label)
@@ -478,25 +671,79 @@ pub fn switch(ui: &mut Ui, value: &mut bool, label: &str) -> Response {
             theme::accent(),
             t,
         );
-        let border = if *value { theme::accent() } else { theme::stroke_strong() };
         let p = ui.painter();
-        p.rect(
-            rect,
-            CornerRadius::same(theme::RADIUS_PILL),
-            bg,
-            Stroke::new(1.0_f32, border),
-            StrokeKind::Inside,
-        );
-        let knob_x = if *value {
-            rect.right() - 11.0
-        } else {
-            rect.left() + 11.0
-        };
-        p.circle_filled(
-            Pos2::new(knob_x, rect.center().y),
-            7.5,
-            if *value { theme::on_accent() } else { theme::text_faint() },
-        );
+        match theme::shape().switch {
+            theme::SwitchKind::Material => {
+                // Material 3: выключен — контур, включён — заливка.
+                let border = if *value {
+                    Stroke::NONE
+                } else {
+                    Stroke::new(2.0_f32, theme::stroke_strong())
+                };
+                p.rect(
+                    rect,
+                    CornerRadius::same(255),
+                    bg,
+                    border,
+                    StrokeKind::Inside,
+                );
+                let r = if *value { 11.0 } else { 8.0 };
+                let x = if *value {
+                    rect.right() - travel
+                } else {
+                    rect.left() + travel
+                };
+                p.circle_filled(
+                    Pos2::new(x, rect.center().y),
+                    r,
+                    if *value { theme::on_accent() } else { theme::text_faint() },
+                );
+            }
+            theme::SwitchKind::Ios => {
+                // iOS: белая «таблетка» с мягкой тенью.
+                p.rect(
+                    rect,
+                    CornerRadius::same(255),
+                    bg,
+                    Stroke::NONE,
+                    StrokeKind::Inside,
+                );
+                let x = if *value {
+                    rect.right() - travel
+                } else {
+                    rect.left() + travel
+                };
+                let knob = Rect::from_center_size(
+                    Pos2::new(x, rect.center().y),
+                    Vec2::splat(knob_r * 2.0),
+                );
+                p.circle_filled(
+                    knob.center(),
+                    knob_r,
+                    if *value { Color32::WHITE } else { theme::text_faint() },
+                );
+            }
+            theme::SwitchKind::Windows => {
+                let border = if *value { theme::accent() } else { theme::stroke_strong() };
+                p.rect(
+                    rect,
+                    CornerRadius::same(255),
+                    bg,
+                    Stroke::new(1.0_f32, border),
+                    StrokeKind::Inside,
+                );
+                let x = if *value {
+                    rect.right() - travel
+                } else {
+                    rect.left() + travel
+                };
+                p.circle_filled(
+                    Pos2::new(x, rect.center().y),
+                    knob_r,
+                    if *value { theme::on_accent() } else { theme::text_faint() },
+                );
+            }
+        }
         resp
     })
     .inner
@@ -553,7 +800,7 @@ pub fn action_button(ui: &mut Ui, text: &str, accent: Color32, filled: bool) -> 
         egui::FontId::proportional(13.0),
         fg,
     );
-    let size = Vec2::new(galley.size().x + 24.0, 32.0);
+    let size = Vec2::new(galley.size().x + 24.0, theme::control_height());
     let (rect, resp) = ui.allocate_exact_size(size, Sense::click());
     let hovered = resp.hovered();
     let pressed = resp.is_pointer_button_down_on();
@@ -562,6 +809,8 @@ pub fn action_button(ui: &mut Ui, text: &str, accent: Color32, filled: bool) -> 
         accent
     } else if hovered {
         theme::card_hover()
+    } else if theme::glass() {
+        theme::glass_fill()
     } else {
         theme::card()
     };
@@ -572,21 +821,27 @@ pub fn action_button(ui: &mut Ui, text: &str, accent: Color32, filled: bool) -> 
     } else {
         base
     };
+    let glass = theme::glass();
     let stroke = if filled {
         Stroke::NONE
+    } else if glass {
+        Stroke::new(1.0_f32, theme::glass_stroke())
     } else if hovered {
         Stroke::new(1.0_f32, theme::stroke_strong())
     } else {
         Stroke::new(1.0_f32, theme::stroke())
     };
+    let radius = theme::button_radius();
     let painter = ui.painter();
-    painter.rect(
-        rect,
-        CornerRadius::same(theme::RADIUS_CONTROL),
-        fill,
-        stroke,
-        StrokeKind::Inside,
-    );
+    painter.rect(rect, CornerRadius::same(radius), fill, stroke, StrokeKind::Inside);
+    if glass && !filled {
+        // Блик по верхней кромке капсулы — главная примета Liquid Glass.
+        let glint = Rect::from_min_size(
+            Pos2::new(rect.left() + radius.min(18) as f32, rect.top() + 1.5),
+            Vec2::new((rect.width() - 2.0 * radius.min(18) as f32).max(6.0), 1.0),
+        );
+        painter.rect_filled(glint, CornerRadius::same(1), theme::glass_highlight());
+    }
     let shift = if pressed { 1.0 } else { 0.0 };
     painter.galley(
         rect.center() - galley.size() / 2.0 + Vec2::new(0.0, shift),
@@ -609,7 +864,7 @@ pub fn action_button_busy(ui: &mut Ui, text: &str, accent: Color32, filled: bool
         egui::FontId::proportional(13.0),
         fg,
     );
-    let size = Vec2::new(galley.size().x + 44.0, 32.0);
+    let size = Vec2::new(galley.size().x + 44.0, theme::control_height());
     let (rect, _) = ui.allocate_exact_size(size, Sense::hover());
     let spinner_rect = Rect::from_center_size(
         Pos2::new(rect.left() + 18.0, rect.center().y),
@@ -619,9 +874,13 @@ pub fn action_button_busy(ui: &mut Ui, text: &str, accent: Color32, filled: bool
     let painter = ui.painter();
     painter.rect(
         rect,
-        CornerRadius::same(theme::RADIUS_CONTROL),
-        if filled { accent.gamma_multiply(0.75) } else { theme::card() },
-        Stroke::new(1.0_f32, theme::stroke()),
+        CornerRadius::same(theme::button_radius()),
+        if filled { accent.gamma_multiply(0.75) } else if theme::glass() {
+            theme::glass_fill()
+        } else {
+            theme::card()
+        },
+        Stroke::new(1.0_f32, if theme::glass() { theme::glass_stroke() } else { theme::stroke() }),
         StrokeKind::Inside,
     );
     painter.galley(
@@ -656,7 +915,7 @@ pub fn action_card(ui: &mut Ui, width: f32, data: &CardData<'_>) -> Response {
     let (rect, resp) = ui.allocate_exact_size(Vec2::new(width, height), Sense::click());
     let hovered = resp.hovered();
     let painter = ui.painter().with_clip_rect(rect.expand(1.0));
-    let radius = CornerRadius::same(theme::RADIUS_CARD);
+    let radius = CornerRadius::same(theme::radius_card());
 
     let border = if data.active {
         if data.state_color == theme::danger() {
@@ -1285,7 +1544,7 @@ pub fn check(ui: &mut Ui, value: &mut bool, label: &str) -> Response {
         let p = ui.painter();
         p.rect(
             rect,
-            CornerRadius::same(theme::RADIUS_CONTROL),
+            CornerRadius::same(theme::radius_control()),
             fill,
             Stroke::new(1.0_f32, border),
             StrokeKind::Inside,

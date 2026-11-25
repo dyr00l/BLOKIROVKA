@@ -190,6 +190,8 @@ pub struct Snapshot {
     pub bench: BenchView,
     pub auto_action: Option<String>,
     pub online: bool,
+    /// Идёт «Починить интернет»: кнопка показывает это и не нажимается повторно.
+    pub repairing: bool,
     pub cause: Option<NetCause>,
     pub warp_connected: bool,
     /// Порт локального прокси WARP: в этом режиме он не забирает маршруты
@@ -365,6 +367,7 @@ fn initial_snapshot(cfg: &AppConfig) -> Snapshot {
         bench: BenchView::default(),
         auto_action: None,
         online: false,
+        repairing: false,
         cause: None,
         warp_connected: false,
         warp_proxy: None,
@@ -495,6 +498,15 @@ pub struct Engine {
     dpi_rotations: u32,
     vpn_key: Option<String>,
     tg_key: Option<String>,
+    /// Дефер-проверка после запуска: тик не спит 0,9–1,1 с, а возвращается
+    /// сразу и проверяет «жив ли движок» на следующих кругах. Из-за этих
+    /// пауз кнопки раньше «не нажимались» и Auto переключался с задержкой.
+    dpi_verify_at: Option<Instant>,
+    vpn_verify_at: Option<Instant>,
+    /// Ключ, имя сервера, режим и порт запущенного sing-box — чтобы завершить
+    /// запуск на следующем тике без блокирующей паузы.
+    vpn_pending: Option<(String, String, String, bool, u16)>,
+    tg_verify_deadline: Option<Instant>,
     /// Системный прокси включён нами и его нужно снять при остановке VPN.
     sysproxy_on: bool,
 
@@ -507,6 +519,15 @@ pub struct Engine {
     ai_pinned: usize,
     ai_error: Option<String>,
     ai_updated: Option<String>,
+    /// Замер TCP-пинга — в отдельной задаче: список серверов не должен
+    /// задерживать команды и перерисовку.
+    ping_tx: UnboundedSender<Vec<(String, Option<u64>)>>,
+    ping_rx: UnboundedReceiver<Vec<(String, Option<u64>)>>,
+    ping_busy: bool,
+    /// Загрузка подписок — тоже в фоне: сеть не должна замораживать кнопки.
+    subs_tx: UnboundedSender<Vec<(String, String, Result<FetchedSubscription, String>)>>,
+    subs_rx: UnboundedReceiver<Vec<(String, String, Result<FetchedSubscription, String>)>>,
+    subs_busy: bool,
     /// «Починить интернет»: пошаговый сброс без блокировки движка.
     repair: Option<RepairStep>,
     /// Сеть, на которой обход DPI уже ломал доступ: Auto не включает его снова.
@@ -530,6 +551,9 @@ pub struct Engine {
     network: String,
     game: GameStatus,
     online: bool,
+    /// С какого момента нет интернета и не сработал ли уже предохранитель.
+    offline_since: Option<Instant>,
+    net_guard_done: bool,
     cause: Option<NetCause>,
     warp_connected: bool,
     warp_proxy: Option<u16>,
@@ -569,6 +593,8 @@ impl Engine {
     ) -> Self {
         let (line_tx, line_rx) = unbounded_channel();
         let (ai_tx, ai_rx) = unbounded_channel();
+        let (ping_tx, ping_rx) = unbounded_channel();
+        let (subs_tx, subs_rx) = unbounded_channel();
         let admin = winapi::is_admin();
         // После падения приложения системный прокси мог остаться включённым
         // на мёртвый локальный порт (тогда «интернет не работает» во всём
@@ -631,6 +657,10 @@ impl Engine {
             dpi_rotations: 0,
             vpn_key: None,
             tg_key: None,
+            dpi_verify_at: None,
+            vpn_verify_at: None,
+            vpn_pending: None,
+            tg_verify_deadline: None,
             sysproxy_on: false,
             ai_tx,
             ai_rx,
@@ -640,6 +670,12 @@ impl Engine {
             ai_pinned: ai::pinned_count(),
             ai_error: None,
             ai_updated: None,
+            ping_tx,
+            ping_rx,
+            ping_busy: false,
+            subs_tx,
+            subs_rx,
+            subs_busy: false,
             repair: None,
             dpi_blocked_for: None,
             repair_check: false,
@@ -657,6 +693,8 @@ impl Engine {
             network,
             game: GameStatus::default(),
             online: false,
+            offline_since: None,
+            net_guard_done: false,
             cause: None,
             warp_connected: false,
             warp_proxy: None,
@@ -747,6 +785,7 @@ impl Engine {
         self.drain_probes();
         self.poll_ai();
         self.tick_repair().await;
+        self.net_guard().await;
         if self
             .last_metrics
             .map(|t| t.elapsed() >= Duration::from_secs(2))
@@ -847,7 +886,9 @@ impl Engine {
         self.ensure_vpn().await;
         self.ensure_tg().await;
 
-        self.maybe_ping().await;
+        self.maybe_ping();
+        self.poll_pings();
+        self.poll_subs();
         self.maybe_probe();
         self.auto_decide().await;
 
@@ -914,10 +955,10 @@ impl Engine {
             }
             Command::SaveConfig(cfg) => self.apply_settings(*cfg),
             Command::RefreshSubscriptions => {
-                self.refresh_subs(None).await;
+                self.refresh_subs(None);
             }
             Command::RefreshSubscription(id) => {
-                self.refresh_subs(Some(id)).await;
+                self.refresh_subs(Some(id));
             }
             Command::AddSubscription(url) => self.add_subscription(url).await,
             Command::SetSubscriptionEnabled { id, enabled } => {
@@ -926,7 +967,7 @@ impl Engine {
                 }
                 self.save_config();
                 if enabled {
-                    self.refresh_subs(Some(id)).await;
+                    self.refresh_subs(Some(id));
                 }
             }
             Command::RemoveSubscription(id) => self.remove_subscription(&id),
@@ -1332,7 +1373,7 @@ impl Engine {
         });
         self.save_config();
         self.log(LogLevel::Info, "subs", "подписка добавлена, загружаю серверы");
-        self.refresh_subs(Some(id)).await;
+        self.refresh_subs(Some(id));
     }
 
     fn remove_subscription(&mut self, id: &str) {
@@ -1395,7 +1436,7 @@ impl Engine {
         self.log(LogLevel::Info, "vpn", "сервер удалён");
     }
 
-    async fn refresh_subs(&mut self, only: Option<String>) {
+    fn refresh_subs(&mut self, only: Option<String>) {
         let subs: Vec<crate::core::config::Subscription> = self
             .cfg
             .subscriptions
@@ -1405,6 +1446,10 @@ impl Engine {
             .collect();
         if subs.is_empty() {
             self.log(LogLevel::Warn, "subs", "нет включённых подписок");
+            return;
+        }
+        if self.subs_busy {
+            self.log(LogLevel::Info, "subs", "подписки уже обновляются");
             return;
         }
         let client = match reqwest::Client::builder()
@@ -1418,17 +1463,33 @@ impl Engine {
                 return;
             }
         };
+        self.subs_busy = true;
+        let tx = self.subs_tx.clone();
+        tokio::spawn(async move {
+            let mut out = Vec::new();
+            for sub in subs {
+                let result = fetch_subscription(&client, &sub).await;
+                out.push((sub.id.clone(), sub.name.clone(), result));
+            }
+            let _ = tx.send(out);
+        });
+    }
 
-        for sub in subs {
-            self.log(
-                LogLevel::Info,
-                "subs",
-                format!("загружаю подписку «{}»", sub.name),
-            );
-            match fetch_subscription(&client, &sub).await {
+    /// Применяет скачанные подписки в тике: сеть уже отработала в фоне.
+    fn poll_subs(&mut self) {
+        let mut latest = None;
+        while let Ok(batch) = self.subs_rx.try_recv() {
+            latest = Some(batch);
+        }
+        let Some(batch) = latest else {
+            return;
+        };
+        self.subs_busy = false;
+        for (id, name, result) in batch {
+            match result {
                 Ok(fetched) => {
                     let count = fetched.servers.len();
-                    if let Some(entry) = self.cfg.subscriptions.iter_mut().find(|s| s.id == sub.id) {
+                    if let Some(entry) = self.cfg.subscriptions.iter_mut().find(|s| s.id == id) {
                         entry.updated_at = Some(crate::util::now_rfc3339());
                         entry.upload = fetched.info.upload;
                         entry.download = fetched.info.download;
@@ -1436,28 +1497,24 @@ impl Engine {
                         entry.expire_unix = fetched.info.expire_unix;
                         entry.last_error = None;
                         if entry.name.is_empty() {
-                            entry.name = sub.name.clone();
+                            entry.name = name.clone();
                         }
                     }
                     self.cfg
                         .servers
-                        .retain(|s| s.subscription_id.as_deref() != Some(sub.id.as_str()));
+                        .retain(|s| s.subscription_id.as_deref() != Some(id.as_str()));
                     self.cfg.servers.extend(fetched.servers);
                     self.log(
                         LogLevel::Info,
                         "subs",
-                        format!("«{}»: серверов {count}", sub.name),
+                        format!("«{name}»: серверов {count}"),
                     );
                 }
                 Err(err) => {
-                    if let Some(entry) = self.cfg.subscriptions.iter_mut().find(|s| s.id == sub.id) {
+                    if let Some(entry) = self.cfg.subscriptions.iter_mut().find(|s| s.id == id) {
                         entry.last_error = Some(err.clone());
                     }
-                    self.log(
-                        LogLevel::Error,
-                        "subs",
-                        format!("«{}»: {err}", sub.name),
-                    );
+                    self.log(LogLevel::Error, "subs", format!("«{name}»: {err}"));
                 }
             }
         }
@@ -1494,8 +1551,23 @@ impl Engine {
         self.game = status;
     }
 
-    async fn maybe_ping(&mut self) {
-        if self.servers.is_empty() || self.game.active {
+    /// Запускает замер пинга в фоне. Раньше список из 30 серверов опрашивался
+    /// прямо в тике: до шести секунд ожидания, и кнопки в это время «не
+    /// нажимались». Теперь тик только отдаёт задачу и читает готовый результат.
+    fn maybe_ping(&mut self) {
+        if self.ping_busy || self.servers.is_empty() || self.game.active {
+            return;
+        }
+        // Под TUN любой TCP-коннект уходит в туннель, поэтому у всех серверов
+        // получается одинаковое число — это не пинг сервера. Честнее показать
+        // прочерк, чем врать.
+        let tunnel = self.cfg.vpn.use_tun
+            && self.cfg.vpn.mode != VpnMode::ProxyOnly
+            && self.vpn.info.state == SubState::Running;
+        if tunnel {
+            if !self.pings.is_empty() {
+                self.pings.clear();
+            }
             return;
         }
         let due = self
@@ -1506,21 +1578,32 @@ impl Engine {
             return;
         }
         self.last_ping = Some(Instant::now());
+        self.ping_busy = true;
         let list: Vec<(String, String, u16)> = self
             .servers
             .iter()
             .take(30)
             .map(|e| (e.id.clone(), e.parsed.host.clone(), e.parsed.port))
             .collect();
-        let results = join_all(list.into_iter().map(|(id, host, port)| async move {
-            (id, crate::core::probe::tcp_ping(&host, port, 2).await)
-        }))
-        .await;
-        for (id, ping) in results {
-            self.pings.insert(id, ping);
-        }
-        if self.cfg.vpn.auto_select_best {
-            self.rebuild_servers();
+        let tx = self.ping_tx.clone();
+        tokio::spawn(async move {
+            let results = join_all(list.into_iter().map(|(id, host, port)| async move {
+                (id, crate::core::probe::tcp_ping(&host, port, 3).await)
+            }))
+            .await;
+            let _ = tx.send(results);
+        });
+    }
+
+    fn poll_pings(&mut self) {
+        while let Ok(results) = self.ping_rx.try_recv() {
+            self.ping_busy = false;
+            for (id, ping) in results {
+                self.pings.insert(id, ping);
+            }
+            if self.cfg.vpn.auto_select_best {
+                self.rebuild_servers();
+            }
         }
     }
 
@@ -1602,6 +1685,14 @@ impl Engine {
                 self.stop_tg().await;
                 crate::core::ai::flush_dns();
                 crate::core::ai::reset_proxy();
+                // Закреплённые IP ИИ-сервисов тоже могут устареть и мешать.
+                if self.ai_pinned > 0 || self.cfg.dpi.ai_hosts {
+                    self.ai_pinned = 0;
+                    self.cfg.dpi.ai_hosts = false;
+                    self.ai_desired = Some(false);
+                    self.drive_ai();
+                    self.save_config();
+                }
                 self.repair = Some(RepairStep::Wait(
                     Instant::now() + Duration::from_millis(1600),
                 ));
@@ -1622,6 +1713,58 @@ impl Engine {
             }
             None => {}
         }
+    }
+
+    /// Предохранитель: если интернет пропал и мы сами что-то включили, через
+    /// 20 секунд выключаем последнюю защиту. Лучше остаться без обхода, чем
+    /// без сети; Auto потом сможет попробовать другой способ.
+    async fn net_guard(&mut self) {
+        if self.online {
+            self.offline_since = None;
+            self.net_guard_done = false;
+            return;
+        }
+        let since = *self.offline_since.get_or_insert_with(Instant::now);
+        if self.net_guard_done
+            || self.repair.is_some()
+            || self.repair_check
+            || since.elapsed() < Duration::from_secs(20)
+        {
+            return;
+        }
+        let dpi = self.dpi.info.state.is_running();
+        let vpn = self.vpn.info.state.is_running();
+        let tg = self.tg.info.state.is_running();
+        if !(dpi || vpn || tg) {
+            return;
+        }
+        self.net_guard_done = true;
+        let what = if dpi {
+            self.dpi_blocked_for = Some(self.network.clone());
+            self.cfg.dpi.enabled_on_start = false;
+            self.stop_dpi().await;
+            "обход DPI"
+        } else if vpn {
+            self.cfg.vpn.enabled_on_start = false;
+            self.vpn_key = None;
+            self.stop_vpn().await;
+            "VPN"
+        } else {
+            self.cfg.tg.enabled_on_start = false;
+            self.stop_tg().await;
+            "прокси Telegram"
+        };
+        self.save_config();
+        self.log(
+            LogLevel::Warn,
+            "net",
+            format!("интернет пропал — выключил {what}, чтобы вернуть сеть"),
+        );
+        self.auto_action = Some((
+            format!("Интернет пропал — выключил {what}. Сеть должна вернуться"),
+            Instant::now(),
+        ));
+        self.offline_since = Some(Instant::now());
     }
 
     /// Пробы идут в отдельной задаче: движок не блокируется на таймаутах.
@@ -1709,7 +1852,13 @@ impl Engine {
                 if self.online {
                     "Интернет восстановлен. Auto выключен — включите его, когда нужно".into()
                 } else {
-                    "Интернет не вернулся — проверьте Wi-Fi, кабель или роутер".into()
+                    let reason = self
+                        .cause
+                        .map(|c| c.text())
+                        .unwrap_or("причина не определена");
+                    format!(
+                        "Интернет не вернулся: {reason}. Проверьте Wi-Fi, кабель или роутер"
+                    )
                 },
                 Instant::now(),
             ));
@@ -1963,6 +2112,62 @@ impl Engine {
             }
             return;
         }
+        // Отложенная проверка запуска: не спим в тике, а на следующем
+        // круге смотрим, удержался ли движок.
+        if let Some(at) = self.dpi_verify_at {
+            if Instant::now() < at {
+                return;
+            }
+            self.dpi_verify_at = None;
+            let alive = self
+                .dpi_native
+                .as_ref()
+                .map(|h| !h.is_finished())
+                .unwrap_or(false);
+            let name = self
+                .dpi_strategy
+                .as_deref()
+                .and_then(dpi_native::profile)
+                .map(|p| p.name)
+                .unwrap_or("выбранный профиль");
+            if alive {
+                self.dpi_started_at = Some(Instant::now());
+                self.dpi_fail_streak = 0;
+                self.dpi_rotations = 0;
+                self.dpi.set(SubState::Running, format!("профиль {name}"));
+                self.log(
+                    LogLevel::Info,
+                    "zapret",
+                    format!("включён встроенный обход · {name}"),
+                );
+            } else {
+                let err = self
+                    .dpi_native
+                    .as_ref()
+                    .and_then(|h| h.error())
+                    .unwrap_or_else(|| "движок не удержался".to_string());
+                if let Some(handle) = self.dpi_native.take() {
+                    handle.stop();
+                }
+                self.dpi_key = None;
+                self.dpi.set(SubState::Error, err.clone());
+                let delay = self.dpi_backoff();
+                self.log(
+                    LogLevel::Warn,
+                    "zapret",
+                    format!(
+                        "встроенный обход не удержался (попытка {}): {err} · следующая через {} с",
+                        self.dpi_fail_streak,
+                        delay.as_secs()
+                    ),
+                );
+                self.dpi.retry_at = Some(Instant::now() + delay);
+                if self.cfg.dpi.auto_strategy {
+                    self.rotate_strategy();
+                }
+            }
+            return;
+        }
         // Ключ профиля и домены считаем до проверки: если пользователь сменил
         // профиль или список, работающий движок нужно перезапустить.
         let strategy = self.choose_strategy();
@@ -1998,52 +2203,11 @@ impl Engine {
         match dpi_native::start(strategy.id, &domains) {
             Ok(handle) => {
                 self.dpi_native = Some(handle);
-                // Драйвер WinDivert поднимается за доли секунды; если поток
-                // успел умереть — сразу показываем причину, а не зелёный статус.
-                tokio::time::sleep(Duration::from_millis(900)).await;
-                let alive = self
-                    .dpi_native
-                    .as_ref()
-                    .map(|h| !h.is_finished())
-                    .unwrap_or(false);
-                if alive {
-                    self.dpi_key = Some(key);
-                    self.dpi_strategy = Some(strategy.id.to_string());
-                    self.dpi_started_at = Some(Instant::now());
-                    self.dpi_fail_streak = 0;
-                    self.dpi_rotations = 0;
-                    self.dpi.set(SubState::Running, format!("профиль {}", strategy.name));
-                    self.log(
-                        LogLevel::Info,
-                        "zapret",
-                        format!("включён встроенный обход · {}", strategy.name),
-                    );
-                } else {
-                    let err = self
-                        .dpi_native
-                        .as_ref()
-                        .and_then(|h| h.error())
-                        .unwrap_or_else(|| "движок не удержался".to_string());
-                    if let Some(handle) = self.dpi_native.take() {
-                        handle.stop();
-                    }
-                    self.dpi_key = None;
-                    self.dpi.set(SubState::Error, err.clone());
-                    let delay = self.dpi_backoff();
-                    self.log(
-                        LogLevel::Warn,
-                        "zapret",
-                        format!(
-                            "встроенный обход не удержался (попытка {}): {err} · следующая через {} с",
-                            self.dpi_fail_streak,
-                            delay.as_secs()
-                        ),
-                    );
-                    self.dpi.retry_at = Some(Instant::now() + delay);
-                    if self.cfg.dpi.auto_strategy {
-                        self.rotate_strategy();
-                    }
-                }
+                self.dpi_key = Some(key);
+                self.dpi_strategy = Some(strategy.id.to_string());
+                // Драйвер WinDivert поднимается за доли секунды; проверяем
+                // «жив ли» на следующих тиках, не блокируя обработку команд.
+                self.dpi_verify_at = Some(Instant::now() + Duration::from_millis(900));
             }
             Err(err) => {
                 self.dpi_key = None;
@@ -2241,6 +2405,7 @@ impl Engine {
         self.dpi_key = None;
         self.dpi_strategy = None;
         self.dpi_started_at = None;
+        self.dpi_verify_at = None;
         self.dpi.set(SubState::Off, "выключено");
     }
 
@@ -2253,6 +2418,50 @@ impl Engine {
                 || self.vpn.info.state != SubState::Off
             {
                 self.stop_vpn().await;
+            }
+            return;
+        }
+        // Завершение запуска sing-box на следующем тике: раньше здесь была
+        // пауза 1,1 с, из-за которой команды ждали в очереди.
+        if let Some(at) = self.vpn_verify_at {
+            if Instant::now() < at {
+                return;
+            }
+            self.vpn_verify_at = None;
+            let pending = self.vpn_pending.take();
+            self.vpn.check_alive();
+            if self.vpn.child.is_some() {
+                if let Some((key, name, mode, tunnel, local_port)) = pending {
+                    self.vpn_key = Some(key);
+                    self.vpn_engine = Some("sing-box".to_string());
+                    self.vpn.set(SubState::Running, format!("{mode} · {name}"));
+                    self.log(
+                        LogLevel::Info,
+                        "vpn",
+                        format!("sing-box запущен · {name} · {mode}"),
+                    );
+                    if !tunnel {
+                        match crate::platform::sysproxy::apply(local_port) {
+                            Ok(()) => {
+                                self.sysproxy_on = true;
+                                self.log(
+                                    LogLevel::Info,
+                                    "vpn",
+                                    format!("системный прокси включён: 127.0.0.1:{local_port}"),
+                                )
+                            }
+                            Err(err) => {
+                                self.log(LogLevel::Warn, "vpn", format!("прокси: {err}"))
+                            }
+                        }
+                    }
+                    self.direct_ok_streak = 0;
+                }
+            } else {
+                let err = self.last_child_error("sing-box");
+                self.log(LogLevel::Error, "vpn", format!("sing-box завершился: {err}"));
+                self.vpn.set(SubState::Error, err);
+                self.vpn.retry_at = Some(Instant::now() + Duration::from_secs(15));
             }
             return;
         }
@@ -2468,51 +2677,24 @@ impl Engine {
         match process::spawn(spec, self.job.as_ref(), &self.line_tx) {
             Ok(child) => {
                 self.vpn.child = Some(child);
-                tokio::time::sleep(Duration::from_millis(1100)).await;
-                self.vpn.check_alive();
-                if self.vpn.child.is_some() {
-                    self.vpn_key = Some(singbox_key.clone());
-                    self.vpn_engine = Some("sing-box".to_string());
-                    let mode = if params.tunnel {
-                        if params.full_tunnel {
-                            "полный туннель"
-                        } else {
-                            "раздельный туннель"
-                        }
+                let mode = if params.tunnel {
+                    if params.full_tunnel {
+                        "полный туннель"
                     } else {
-                        "локальный прокси (без прав администратора)"
-                    };
-                    self.vpn.set(SubState::Running, format!("{mode} · {server_name}"));
-                    self.log(
-                        LogLevel::Info,
-                        "vpn",
-                        format!("sing-box запущен · {server_name} · {mode}"),
-                    );
-                    if !params.tunnel {
-                        match crate::platform::sysproxy::apply(params.local_port) {
-                            Ok(()) => {
-                                self.sysproxy_on = true;
-                                self.log(
-                                    LogLevel::Info,
-                                    "vpn",
-                                    format!(
-                                        "системный прокси включён: 127.0.0.1:{}",
-                                        params.local_port
-                                    ),
-                                )
-                            }
-                            Err(err) => {
-                                self.log(LogLevel::Warn, "vpn", format!("прокси: {err}"))
-                            }
-                        }
+                        "раздельный туннель"
                     }
-                    self.direct_ok_streak = 0;
                 } else {
-                    let err = self.last_child_error("sing-box");
-                    self.log(LogLevel::Error, "vpn", format!("sing-box завершился: {err}"));
-                    self.vpn.set(SubState::Error, err);
-                    self.vpn.retry_at = Some(Instant::now() + Duration::from_secs(15));
-                }
+                    "локальный прокси (без прав администратора)"
+                };
+                // Не спим 1,1 с в тике: завершаем запуск на следующем круге.
+                self.vpn_pending = Some((
+                    singbox_key.clone(),
+                    server_name.clone(),
+                    mode.to_string(),
+                    params.tunnel,
+                    params.local_port,
+                ));
+                self.vpn_verify_at = Some(Instant::now() + Duration::from_millis(1100));
             }
             Err(err) => {
                 self.log(LogLevel::Error, "vpn", format!("не удалось запустить sing-box: {err}"));
@@ -2532,6 +2714,8 @@ impl Engine {
         }
         self.vpn_key = None;
         self.vpn_engine = None;
+        self.vpn_verify_at = None;
+        self.vpn_pending = None;
         self.vpn.set(SubState::Off, "выключено");
         // Без TUN браузер ходит через системный прокси — снимаем его, иначе
         // после остановки VPN интернет останется «мёртвым».
@@ -2549,6 +2733,47 @@ impl Engine {
         if !self.cfg.tg.enabled_on_start {
             if self.tg_native.is_some() || self.tg.info.state != SubState::Off {
                 self.stop_tg().await;
+            }
+            return;
+        }
+        // Отложенная проверка: слушает ли порт. Раньше здесь был цикл со
+        // сном до 4 с прямо в тике.
+        if let Some(deadline) = self.tg_verify_deadline {
+            let alive = self
+                .tg_native
+                .as_ref()
+                .map(|h| !h.is_finished())
+                .unwrap_or(false);
+            let listening = alive
+                && tgws::port_alive(&self.cfg.tg.host, self.cfg.tg.port).await;
+            if listening {
+                self.tg_verify_deadline = None;
+                self.tg.set(
+                    SubState::Running,
+                    format!("{}:{}", self.cfg.tg.host, self.cfg.tg.port),
+                );
+                self.log(
+                    LogLevel::Info,
+                    "tgws",
+                    format!("встроенный прокси Telegram слушает {}", self.cfg.tg.port),
+                );
+                return;
+            }
+            if !alive || Instant::now() >= deadline {
+                self.tg_verify_deadline = None;
+                let err = self
+                    .tg_native
+                    .as_ref()
+                    .and_then(|h| h.error())
+                    .unwrap_or_else(|| {
+                        "не слушает порт — проверьте хост, порт и секрет".to_string()
+                    });
+                if let Some(handle) = self.tg_native.take() {
+                    handle.stop().await;
+                }
+                self.tg_key = None;
+                self.tg.set(SubState::Error, err);
+                self.tg.retry_at = Some(Instant::now() + Duration::from_secs(20));
             }
             return;
         }
@@ -2586,53 +2811,10 @@ impl Engine {
         match tgws_native::start(&self.cfg.tg) {
             Ok(handle) => {
                 self.tg_native = Some(handle);
-                // Ядро занимает порт почти сразу; опрос нужен лишь чтобы не
-                // объявить «работает» до bind и поймать занятый порт.
-                let mut listening = false;
-                for _ in 0..40 {
-                    tokio::time::sleep(Duration::from_millis(100)).await;
-                    if tgws::port_alive(&self.cfg.tg.host, self.cfg.tg.port).await {
-                        listening = true;
-                        break;
-                    }
-                    if self
-                        .tg_native
-                        .as_ref()
-                        .map(|h| h.is_finished())
-                        .unwrap_or(true)
-                    {
-                        break;
-                    }
-                }
-                if listening {
-                    self.tg_key = Some(key);
-                    self.tg.set(
-                        SubState::Running,
-                        format!("{}:{}", self.cfg.tg.host, self.cfg.tg.port),
-                    );
-                    self.log(
-                        LogLevel::Info,
-                        "tgws",
-                        format!(
-                            "встроенный прокси Telegram слушает {}",
-                            self.cfg.tg.port
-                        ),
-                    );
-                } else {
-                    let err = self
-                        .tg_native
-                        .as_ref()
-                        .and_then(|h| h.error())
-                        .unwrap_or_else(|| {
-                            "не слушает порт — проверьте хост, порт и секрет".to_string()
-                        });
-                    if let Some(handle) = self.tg_native.take() {
-                        handle.stop().await;
-                    }
-                    self.tg_key = None;
-                    self.tg.set(SubState::Error, err);
-                    self.tg.retry_at = Some(Instant::now() + Duration::from_secs(20));
-                }
+                self.tg_key = Some(key);
+                // Порт занимается почти сразу; проверяем на следующих тиках,
+                // не замораживая интерфейс.
+                self.tg_verify_deadline = Some(Instant::now() + Duration::from_secs(4));
             }
             Err(err) => {
                 self.tg_key = None;
@@ -2648,6 +2830,7 @@ impl Engine {
             handle.stop().await;
         }
         self.tg_key = None;
+        self.tg_verify_deadline = None;
         self.tg.set(SubState::Off, "выключено");
     }
 
@@ -3023,6 +3206,7 @@ impl Engine {
             bench,
             auto_action: self.auto_action.as_ref().map(|(t, _)| t.clone()),
             online: self.online,
+            repairing: self.repair.is_some() || self.repair_check,
             cause: self.cause,
             warp_connected: self.warp_connected,
             warp_proxy: self.warp_proxy,
@@ -3073,9 +3257,9 @@ async fn fetch_subscription(
         .header("Accept", "*/*")
         .send()
         .await
-        .map_err(|e| format!("сеть: {e}"))?
+        .map_err(|e| format!("сеть: {}", e.without_url()))?
         .error_for_status()
-        .map_err(|e| format!("HTTP: {e}"))?;
+        .map_err(|e| format!("HTTP: {}", e.without_url()))?;
 
     let info = resp
         .headers()
@@ -3084,7 +3268,10 @@ async fn fetch_subscription(
         .map(subscription::parse_userinfo)
         .unwrap_or_default();
 
-    let body = resp.text().await.map_err(|e| format!("чтение: {e}"))?;
+    let body = resp
+        .text()
+        .await
+        .map_err(|e| format!("чтение: {}", e.without_url()))?;
     let outcome = subscription::parse_subscription(&body);
     if outcome.servers.is_empty() {
         let err = outcome

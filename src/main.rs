@@ -136,6 +136,9 @@ fn main() -> eframe::Result {
         tracing::info!("запуск из задачи Планировщика: права администратора без UAC");
     }
 
+    // Стиль оформления ставим до окна и иконки: от него зависит акцент.
+    theme::set_style(cfg.ui.theme);
+
     let start_hidden = silent || cfg.ui.start_minimized;
     // Отладочный флаг: сразу открыть нужный экран (--page zapret, --page tgws:2).
     let start_page = args

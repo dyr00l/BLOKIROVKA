@@ -78,6 +78,9 @@ pub async fn refresh() -> Result<usize, String> {
         return Err("в каталоге нет доменов ИИ-сервисов".into());
     }
     let client = reqwest::Client::builder()
+        // DoH должен идти напрямую: мёртвый системный прокси не повод
+        // остаться без резолва.
+        .no_proxy()
         .timeout(Duration::from_secs(6))
         .build()
         .map_err(|err| format!("HTTP-клиент для DoH: {err}"))?;

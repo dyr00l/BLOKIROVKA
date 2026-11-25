@@ -112,7 +112,9 @@ impl AppConfig {
         if paths.config.exists() {
             let text = std::fs::read_to_string(&paths.config)
                 .with_context(|| format!("чтение {}", paths.config.display()))?;
-            let mut cfg: Self = toml::from_str(&text).unwrap_or_else(|err| {
+            // Блокнот и PowerShell сохраняют UTF-8 с BOM — TOML его не ждёт.
+            let text = text.strip_prefix('\u{feff}').unwrap_or(&text);
+            let mut cfg: Self = toml::from_str(text).unwrap_or_else(|err| {
                 tracing::warn!("конфиг повреждён, беру значения по умолчанию: {err}");
                 Self::default()
             });
@@ -145,10 +147,55 @@ impl AppConfig {
     }
 }
 
+/// Визуальный стиль интерфейса. Тёмная и светлая сторона каждой темы
+/// по-прежнему следует системной настройке Windows.
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq, Default)]
+#[serde(rename_all = "snake_case")]
+pub enum ThemeStyle {
+    /// Текущая спокойная тема приложения.
+    #[default]
+    Standard,
+    /// Windows 11 / Microsoft Store: нейтральные поверхности, синий акцент.
+    Fluent,
+    /// Material 3: фиолетовый акцент, мягкие поверхности.
+    Material,
+    /// Apple HIG: графитовые поверхности, системный синий.
+    Apple,
+}
+
+impl ThemeStyle {
+    pub const ALL: [ThemeStyle; 4] = [
+        ThemeStyle::Standard,
+        ThemeStyle::Fluent,
+        ThemeStyle::Material,
+        ThemeStyle::Apple,
+    ];
+
+    pub fn label(self) -> &'static str {
+        match self {
+            ThemeStyle::Standard => "Стандартная",
+            ThemeStyle::Fluent => "Fluent",
+            ThemeStyle::Material => "Material",
+            ThemeStyle::Apple => "Apple",
+        }
+    }
+
+    pub fn hint(self) -> &'static str {
+        match self {
+            ThemeStyle::Standard => "как сейчас: нейтрально и тихо",
+            ThemeStyle::Fluent => "как в Microsoft Store",
+            ThemeStyle::Material => "как в Android: Material",
+            ThemeStyle::Apple => "как в macOS: HIG",
+        }
+    }
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(default)]
 pub struct UiConfig {
     pub language: Language,
+    /// Стиль оформления; светлая/тёмная сторона — из системы.
+    pub theme: ThemeStyle,
     pub start_minimized: bool,
     pub close_to_tray: bool,
     pub autostart: bool,
@@ -170,6 +217,7 @@ impl Default for UiConfig {
     fn default() -> Self {
         Self {
             language: Language::Ru,
+            theme: ThemeStyle::Standard,
             start_minimized: false,
             close_to_tray: true,
             autostart: true,
