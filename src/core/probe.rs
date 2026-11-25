@@ -238,9 +238,11 @@ pub async fn quick_online() -> bool {
     )
 }
 
-/// Замер TCP-пинга для сервера (без ICMP): минимум из нескольких попыток.
+/// Замер TCP-пинга для сервера (без ICMP): среднее по нескольким попыткам.
+/// Именно TCP-соединение, а не ICMP: так видно задержку до точки входа.
 pub async fn tcp_ping(host: &str, port: u16, attempts: usize) -> Option<u64> {
-    let mut best: Option<u64> = None;
+    let mut total = 0u64;
+    let mut ok = 0u64;
     for _ in 0..attempts.max(1) {
         let started = Instant::now();
         let addr = format!("{host}:{port}");
@@ -250,9 +252,9 @@ pub async fn tcp_ping(host: &str, port: u16, attempts: usize) -> Option<u64> {
         )
         .await
         {
-            let ms = started.elapsed().as_millis() as u64;
-            best = Some(best.map_or(ms, |b| b.min(ms)));
+            total += started.elapsed().as_millis() as u64;
+            ok += 1;
         }
     }
-    best
+    if ok == 0 { None } else { Some(total / ok) }
 }

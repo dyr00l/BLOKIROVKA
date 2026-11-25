@@ -1,4 +1,4 @@
-//! Экран VPN: подписки главным списком, серверы и пинги — внутри карточки.
+﻿//! Экран VPN: подписки главным списком, серверы и пинги — внутри карточки.
 //!
 //! Ручной режим остаётся: ссылку можно вставить без подписки, а серверы
 //! из неё появятся отдельной карточкой.
@@ -15,17 +15,12 @@ use crate::util::{clamp_text, format_bytes, format_eta_secs, now_unix, plural};
 pub fn show(ui: &mut egui::Ui, ctx: &mut UiCtx) {
     let s = ctx.snap;
 
-    page_header(
-        ui,
-        "VPN",
-        "",
-        |ui| {
-            let busy = matches!(s.vpn.state, SubState::Starting | SubState::Stopping);
-            if power_button_state(ui, s.want_vpn, busy) {
-                ctx.send(Command::SetVpn(!s.want_vpn));
-            }
-        },
-    );
+    page_header(ui, "", "", |ui| {
+        let busy = matches!(s.vpn.state, SubState::Starting | SubState::Stopping);
+        if power_button_state(ui, s.want_vpn, busy) {
+            ctx.send(Command::SetVpn(!s.want_vpn));
+        }
+    });
 
     ui.add_space(8.0);
     if let Some(engine) = &s.vpn_engine {
@@ -117,8 +112,18 @@ fn connection(ui: &mut egui::Ui, ctx: &mut UiCtx) {
                             .font(theme::semibold(15.0))
                             .color(theme::text()),
                     );
+                    // Ссылка подписки — секрет: показываем только срок и
+                    // количество серверов, а саму ссылку отдаём кнопкой
+                    // «поделиться» (в буфер обмена).
+                    let servers_text = plural(sub.servers as u64, "сервер", "сервера", "серверов");
+                    let expiry = expiry_text(sub.expire_unix);
+                    let meta = if expiry.is_empty() {
+                        servers_text
+                    } else {
+                        format!("{servers_text} · {expiry}")
+                    };
                     ui.label(
-                        egui::RichText::new(clamp_text(&sub.url, 64))
+                        egui::RichText::new(meta)
                             .size(10.5)
                             .color(theme::text_faint()),
                     );
@@ -138,18 +143,17 @@ fn connection(ui: &mut egui::Ui, ctx: &mut UiCtx) {
                     if ui.small_button("обновить").clicked() {
                         ctx.send(Command::RefreshSubscription(sub.id.clone()));
                     }
+                    if ui
+                        .small_button("поделиться")
+                        .on_hover_text("Скопировать ссылку подписки в буфер обмена")
+                        .clicked()
+                    {
+                        ui.ctx().copy_text(sub.url.clone());
+                        ctx.toast("Ссылка подписки скопирована");
+                    }
                     if has_active {
                         pill(ui, "подключено", theme::ok());
                     }
-                    pill(
-                        ui,
-                        plural(sub.servers as u64, "сервер", "сервера", "серверов"),
-                        if sub.servers > 0 {
-                            theme::text_dim()
-                        } else {
-                            theme::text_faint()
-                        },
-                    );
                 });
             });
 
@@ -219,7 +223,7 @@ fn connection(ui: &mut egui::Ui, ctx: &mut UiCtx) {
                             egui::Button::new(egui::RichText::new(label).size(12.0))
                                 .fill(theme::field())
                                 .stroke(egui::Stroke::new(1.0_f32, theme::stroke()))
-                                .corner_radius(egui::CornerRadius::same(theme::RADIUS_CONTROL)),
+                                .corner_radius(egui::CornerRadius::same(theme::radius_control())),
                         )
                         .clicked()
                     {
@@ -337,12 +341,16 @@ fn server_row(ui: &mut egui::Ui, ctx: &mut UiCtx, server: &ServerView) {
                     }
                     ui.add_space(6.0);
                     let (ping, color) = ping_text(server.ping_ms);
-                    let ping = if server.ping_ms.is_none() {
-                        "нет пинга".to_string()
+                    let label = if server.ping_ms.is_some() {
+                        format!("TCP {ping}")
                     } else {
-                        ping
+                        "—".to_string()
                     };
-                    ui.label(egui::RichText::new(ping).size(11.5).color(color));
+                    ui.label(egui::RichText::new(label).size(11.5).color(color))
+                        .on_hover_text(
+                            "Замер TCP-соединения до сервера, без VPN-туннеля. \
+                             Под TUN пинг не меряется: числа были бы одинаковыми",
+                        );
                     ui.add_space(6.0);
                     if server.active {
                         pill(ui, "активен", theme::accent());
@@ -609,4 +617,19 @@ fn banner(ui: &mut egui::Ui, text: &str, color: egui::Color32) {
         .show(ui, |ui| {
             ui.label(egui::RichText::new(text).size(12.0).color(color));
         });
+}
+
+/// Срок подписки: «до 12.03.2027» или «истекла 01.02.2026».
+fn expiry_text(unix: i64) -> String {
+    if unix <= 0 {
+        return String::new();
+    }
+    let date = chrono::DateTime::from_timestamp(unix, 0)
+        .map(|t| t.with_timezone(&chrono::Local).format("%d.%m.%Y").to_string())
+        .unwrap_or_else(|| "—".to_string());
+    if unix <= now_unix() {
+        format!("истекла {date}")
+    } else {
+        format!("до {date}")
+    }
 }

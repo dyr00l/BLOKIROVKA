@@ -1,4 +1,4 @@
-//! Журнал: события движка и вывод компонентов.
+﻿//! Журнал: события движка и вывод компонентов.
 
 use eframe::egui;
 
@@ -57,7 +57,7 @@ pub fn body(ui: &mut egui::Ui, ctx: &mut UiCtx) {
     egui::Frame::new()
         .fill(theme::bg_raised())
         .stroke(egui::Stroke::new(1.0_f32, theme::stroke()))
-        .corner_radius(egui::CornerRadius::same(theme::RADIUS_CARD))
+        .corner_radius(egui::CornerRadius::same(theme::radius_card()))
         .inner_margin(egui::Margin::symmetric(12, 10))
         .show(ui, |ui| {
             // Своя высота, а не «сколько дадут»: журнал живёт внутри общей

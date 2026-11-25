@@ -49,6 +49,21 @@ pub const PROFILES: &[ProfileInfo] = &[
         name: "Агрессивная",
         hint: "добавляет серию фейков для Discord — если обычная не берёт",
     },
+    ProfileInfo {
+        id: "native-alt1",
+        name: "Alt 1",
+        hint: "перекрытие последовательности (seqovl) — как alt 1 в Zapret",
+    },
+    ProfileInfo {
+        id: "native-alt2",
+        name: "Alt 2",
+        hint: "подмена хоста с раздроблением — как alt 2 в Zapret",
+    },
+    ProfileInfo {
+        id: "native-media",
+        name: "YouTube + Discord",
+        hint: "набор под медиа и голосовые сервисы",
+    },
 ];
 
 pub fn profile(id: &str) -> Option<ProfileInfo> {
@@ -118,6 +133,9 @@ fn build_profile(id: &str, domains: &[String]) -> Profile {
     let mut profile = match profile(id).map(|p| p.id).unwrap_or_else(default_profile_id) {
         "native-split" => Profile::builtin_multidisorder(),
         "native-aggressive" => Profile::builtin_aggressive(),
+        "native-alt1" => Profile::builtin_alt_seqovl(),
+        "native-alt2" => Profile::builtin_alt_hostfakesplit(),
+        "native-media" => Profile::builtin_youtube_discord(),
         _ => Profile::builtin_youtube_discord(),
     };
     for domain in domains {

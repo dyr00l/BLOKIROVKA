@@ -1,4 +1,4 @@
-//! TgWsProxy: локальный MTProto-прокси через WebSocket + Cloudflare.
+﻿//! TgWsProxy: локальный MTProto-прокси через WebSocket + Cloudflare.
 //!
 //! Три вкладки: готовые профили, домены и тонкая настройка с ссылкой для Telegram.
 
@@ -52,20 +52,15 @@ const PRESETS: [Preset; 3] = [
 
 pub fn show(ui: &mut egui::Ui, ctx: &mut UiCtx) {
     let s = ctx.snap;
-    page_header(
-        ui,
-        "TgWsProxy",
-        "",
-        |ui| {
-            let busy = matches!(
-                s.tg.state,
-                crate::core::runtime::SubState::Starting | crate::core::runtime::SubState::Stopping
-            );
-            if power_button_state(ui, s.want_tg, busy) {
-                ctx.send(Command::SetTg(!s.want_tg));
-            }
-        },
-    );
+    page_header(ui, "", "", |ui| {
+        let busy = matches!(
+            s.tg.state,
+            crate::core::runtime::SubState::Starting | crate::core::runtime::SubState::Stopping
+        );
+        if power_button_state(ui, s.want_tg, busy) {
+            ctx.send(Command::SetTg(!s.want_tg));
+        }
+    });
 
     ui.add_space(10.0);
     if s.tg.state == crate::core::runtime::SubState::Error {
@@ -313,7 +308,7 @@ fn banner(ui: &mut egui::Ui, text: &str) {
     egui::Frame::new()
         .fill(theme::tint(theme::danger(), 24))
         .stroke(egui::Stroke::new(1.0_f32, theme::tint(theme::danger(), 85)))
-        .corner_radius(egui::CornerRadius::same(theme::RADIUS_CARD))
+        .corner_radius(egui::CornerRadius::same(theme::radius_card()))
         .inner_margin(egui::Margin::symmetric(12, 8))
         .show(ui, |ui| {
             ui.label(egui::RichText::new(text).size(12.0).color(theme::danger()));
