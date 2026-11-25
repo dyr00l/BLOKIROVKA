@@ -71,6 +71,22 @@ pub fn format_eta_secs(secs: i64) -> String {
     }
 }
 
+/// Русское склонение: `plural(3, "сервер", "сервера", "серверов")` → «3 сервера».
+pub fn plural(n: u64, one: &str, few: &str, many: &str) -> String {
+    let tail = n % 100;
+    let last = n % 10;
+    let word = if (11..=14).contains(&tail) {
+        many
+    } else if last == 1 {
+        one
+    } else if (2..=4).contains(&last) {
+        few
+    } else {
+        many
+    };
+    format!("{n} {word}")
+}
+
 /// Маскирует секрет: оставляет первые и последние символы.
 pub fn mask_secret(s: &str) -> String {
     let n = s.chars().count();
@@ -385,5 +401,14 @@ mod tests {
     fn bytes_human() {
         assert_eq!(format_bytes(999), "999 B");
         assert_eq!(format_bytes(1536), "1.5 KB");
+    }
+
+    #[test]
+    fn russian_plural() {
+        assert_eq!(plural(1, "сервер", "сервера", "серверов"), "1 сервер");
+        assert_eq!(plural(3, "сервер", "сервера", "серверов"), "3 сервера");
+        assert_eq!(plural(5, "сервер", "сервера", "серверов"), "5 серверов");
+        assert_eq!(plural(11, "сервер", "сервера", "серверов"), "11 серверов");
+        assert_eq!(plural(21, "сервер", "сервера", "серверов"), "21 сервер");
     }
 }

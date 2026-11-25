@@ -12,7 +12,7 @@ use futures_util::future::join_all;
 use parking_lot::Mutex;
 use tokio::sync::mpsc::{UnboundedReceiver, UnboundedSender, unbounded_channel};
 
-use crate::components::{dpi_native, download, process, singbox, subscription, tgws, tgws_native};
+use crate::components::{dpi_native, download, process, singbox, subscription, tgws, tgws_native, vpn_native};
 use crate::core::config::{AppConfig, Paths, VpnMode};
 use crate::core::gamemode::{self, GameStatus};
 use crate::core::health::{HealthLevel, HealthTracker, ServiceHealth};
@@ -100,6 +100,8 @@ pub struct ServerView {
     pub ping_ms: Option<u64>,
     pub active: bool,
     pub subscription: Option<String>,
+    /// id подписки, чтобы UI мог раскрыть серверы внутри её карточки.
+    pub subscription_id: Option<String>,
 }
 
 #[derive(Debug, Clone)]
@@ -171,6 +173,8 @@ pub struct Snapshot {
     pub vpn: Subsystem,
     pub dpi: Subsystem,
     pub tg: Subsystem,
+    /// Чем поднят VPN: «Rust · VLESS» или «sing-box». `None` — выключен.
+    pub vpn_engine: Option<String>,
     pub health: HealthLevel,
     pub services: Vec<ServiceHealth>,
     pub servers: Vec<ServerView>,
@@ -290,6 +294,7 @@ fn initial_snapshot(cfg: &AppConfig) -> Snapshot {
         vpn: Subsystem::new(SubState::Off, "выключено"),
         dpi: Subsystem::new(SubState::Off, "выключено"),
         tg: Subsystem::new(SubState::Off, "выключено"),
+        vpn_engine: None,
         health: HealthLevel::Unknown,
         services: health.snapshot(),
         servers: cfg
@@ -308,6 +313,7 @@ fn initial_snapshot(cfg: &AppConfig) -> Snapshot {
                     .as_deref()
                     .and_then(|id| sub_names.get(id))
                     .map(|n| n.to_string()),
+                subscription_id: s.subscription_id.clone(),
             })
             .collect(),
         subscriptions: cfg
@@ -438,6 +444,9 @@ pub struct Engine {
     dpi_native: Option<dpi_native::Handle>,
     /// Встроенный MTProto-прокси: живёт в нашем tokio-рантайме, без .exe.
     tg_native: Option<tgws_native::Handle>,
+    /// Своё VPN-ядро: локальный SOCKS5 поверх VLESS/Trojan/Shadowsocks.
+    vpn_native: Option<vpn_native::Proxy>,
+    vpn_engine: Option<String>,
     dpi_key: Option<String>,
     dpi_strategy: Option<String>,
     /// Когда обход DPI последний раз реально поднялся: нужно, чтобы Auto не
@@ -536,6 +545,8 @@ impl Engine {
             tg: Managed::new("выключено"),
             dpi_native: None,
             tg_native: None,
+            vpn_native: None,
+            vpn_engine: None,
             paths,
             cfg,
             learned,
@@ -688,6 +699,19 @@ impl Engine {
             self.dpi.retry_at = Some(Instant::now() + Duration::from_secs(15));
         }
         self.vpn.check_alive();
+        // Rust-ядро — не процесс: следим за tokio-задачей, иначе статус
+        // останется зелёным, а SOCKS5 уже никто не слушает.
+        if self
+            .vpn_native
+            .as_ref()
+            .map(|proxy| proxy.is_finished())
+            .unwrap_or(false)
+        {
+            self.vpn_native = None;
+            self.vpn_key = None;
+            self.vpn.set(SubState::Error, "Rust-ядро завершилось");
+            self.vpn.retry_at = Some(Instant::now() + Duration::from_secs(10));
+        }
         // Встроенный прокси не процесс: следим за tokio-задачей. Если она
         // завершилась (занятый порт, битый секрет), показываем причину и
         // пробуем ещё раз с задержкой, а не молчим с зелёным статусом.
@@ -1915,7 +1939,10 @@ impl Engine {
 
     async fn ensure_vpn(&mut self) {
         if !self.cfg.vpn.enabled_on_start {
-            if self.vpn.child.is_some() || self.vpn.info.state != SubState::Off {
+            if self.vpn.child.is_some()
+                || self.vpn_native.is_some()
+                || self.vpn.info.state != SubState::Off
+            {
                 self.stop_vpn().await;
             }
             return;
@@ -1925,7 +1952,7 @@ impl Engine {
         // работает» было бы ложью. WARP сами не выключаем — приостанавливаем
         // VPN и предлагаем это сделать человеку.
         if self.warp_connected {
-            if self.vpn.child.is_some() {
+            if self.vpn.child.is_some() || self.vpn_native.is_some() {
                 self.stop_vpn().await;
                 self.log(
                     LogLevel::Info,
@@ -1941,9 +1968,9 @@ impl Engine {
             self.last_proxy.clear();
             return;
         }
-        if self.vpn.info.state == SubState::Running {
-            return;
-        }
+        // Раннего выхода по `Running` нет: ключ ниже сравнивает движок,
+        // сервер, порты и маршруты. Смена сервера или режима перезапускает
+        // VPN, а неизменённая конфигурация возвращается по совпадению ключа.
         if self
             .vpn
             .retry_at
@@ -1967,6 +1994,94 @@ impl Engine {
         let outbound = entry.parsed.outbound.clone();
         let server_name = entry.parsed.name.clone();
 
+        let mut params = singbox::ConfigParams::from_config(&self.cfg, Some(outbound.clone()));
+        // Раздельный режим без явного списка доменов: ведём через VPN все
+        // проблемные сервисы, иначе «включённый VPN» не влияет ни на что.
+        if !params.full_tunnel && params.split_domains.is_empty() {
+            params.split_domains = Self::default_split_domains();
+        }
+        if !self.admin {
+            params.tunnel = false;
+            params.full_tunnel = false;
+            params.route_local_proxy = true;
+        }
+
+        // Своё ядро умеет только локальный прокси: если нужен TUN —
+        // остаётся sing-box. Проверяем протокол до запуска внешнего процесса.
+        let native_protocol = if self.cfg.vpn.native_core && !params.tunnel {
+            vpn_native::protocol_of(&outbound)
+        } else {
+            None
+        };
+
+        let mut split = params.split_domains.clone();
+        split.sort();
+        let key_body = format!(
+            "{}|{}|{}|{}|{}|{}|{}",
+            server_id,
+            split.join(","),
+            params.local_port,
+            params.direct_port,
+            params.proxy_port,
+            params.tunnel,
+            params.full_tunnel
+        );
+        // Ключ помнит движок: после отката Rust → sing-box сравнивать нужно
+        // именно фактический движок, иначе каждый тик снова пробуем Rust.
+        let rust_key = format!("rust|{key_body}");
+        let singbox_key = format!("sing-box|{key_body}");
+
+        let alive = self.vpn.child.is_some()
+            || self
+                .vpn_native
+                .as_ref()
+                .map(|proxy| !proxy.is_finished())
+                .unwrap_or(false);
+        if alive
+            && self
+                .vpn_key
+                .as_deref()
+                .map(|k| k == rust_key || k == singbox_key)
+                .unwrap_or(false)
+        {
+            return;
+        }
+
+        if let Some(protocol) = native_protocol {
+            if self.vpn.child.is_some() || self.vpn_native.is_some() {
+                self.stop_vpn().await;
+            }
+            self.vpn.set(SubState::Starting, "запуск Rust-ядра");
+            match vpn_native::start_on(outbound, &[params.local_port, params.proxy_port]).await {
+                Ok(proxy) => {
+                    let port = proxy.port();
+                    self.vpn_native = Some(proxy);
+                    self.vpn_key = Some(rust_key.clone());
+                    self.vpn_engine = Some(format!("Rust · {protocol}"));
+                    self.vpn.set(
+                        SubState::Running,
+                        format!("локальный прокси :{port} · {server_name}"),
+                    );
+                    self.log(
+                        LogLevel::Info,
+                        "vpn",
+                        format!("Rust-ядро: {protocol} · {server_name} · SOCKS5 :{port}"),
+                    );
+                    self.direct_ok_streak = 0;
+                    return;
+                }
+                Err(err) => {
+                    // Порт занят или протокол всё же не наш — честно
+                    // откатываемся на sing-box, а не оставляем VPN мёртвым.
+                    self.log(
+                        LogLevel::Warn,
+                        "vpn",
+                        format!("Rust-ядро не поднялось ({err:#}) — пробую sing-box"),
+                    );
+                }
+            }
+        }
+
         let Some(install) = singbox::resolve(
             self.cfg.components.singbox_path.as_deref(),
             &self.paths.singbox_dir(),
@@ -1977,18 +2092,7 @@ impl Engine {
             self.vpn.retry_at = Some(Instant::now() + Duration::from_secs(30));
             return;
         };
-
-        let mut params = singbox::ConfigParams::from_config(&self.cfg, Some(outbound));
-        // Раздельный режим без явного списка доменов: ведём через VPN все
-        // проблемные сервисы, иначе «включённый VPN» не влияет ни на что.
-        if !params.full_tunnel && params.split_domains.is_empty() {
-            params.split_domains = Self::default_split_domains();
-        }
-        if !self.admin {
-            params.tunnel = false;
-            params.full_tunnel = false;
-            params.route_local_proxy = true;
-        } else if params.tunnel && install.wintun.is_none() {
+        if params.tunnel && install.wintun.is_none() {
             self.log(
                 LogLevel::Warn,
                 "vpn",
@@ -1996,22 +2100,6 @@ impl Engine {
             );
             params.tunnel = false;
             params.route_local_proxy = true;
-        }
-        let mut split = params.split_domains.clone();
-        split.sort();
-        let key = format!(
-            "{}|{}|{}|{}|{}|{}|{}",
-            server_id,
-            split.join(","),
-            params.local_port,
-            params.direct_port,
-            params.proxy_port,
-            params.tunnel,
-            params.full_tunnel
-        );
-
-        if self.vpn_key.as_deref() == Some(key.as_str()) {
-            return;
         }
         let config = singbox::build_config(&params);
         let dir = self.paths.runtime.join("singbox");
@@ -2034,7 +2122,7 @@ impl Engine {
             self.vpn.retry_at = Some(Instant::now() + Duration::from_secs(20));
             return;
         }
-        if self.vpn.child.is_some() {
+        if self.vpn.child.is_some() || self.vpn_native.is_some() {
             self.stop_vpn().await;
         }
 
@@ -2050,7 +2138,8 @@ impl Engine {
                 tokio::time::sleep(Duration::from_millis(1100)).await;
                 self.vpn.check_alive();
                 if self.vpn.child.is_some() {
-                    self.vpn_key = Some(key);
+                    self.vpn_key = Some(singbox_key.clone());
+                    self.vpn_engine = Some("sing-box".to_string());
                     let mode = if params.tunnel {
                         if params.full_tunnel {
                             "полный туннель"
@@ -2087,7 +2176,11 @@ impl Engine {
         if let Some(mut child) = self.vpn.child.take() {
             child.stop().await;
         }
+        if let Some(proxy) = self.vpn_native.take() {
+            proxy.stop();
+        }
         self.vpn_key = None;
+        self.vpn_engine = None;
         self.vpn.set(SubState::Off, "выключено");
         self.proxy_ok = None;
         self.last_proxy.clear();
@@ -2522,6 +2615,7 @@ impl Engine {
                     .subscription_id
                     .as_ref()
                     .and_then(|id| sub_names.get(id).cloned()),
+                subscription_id: s.subscription_id.clone(),
             })
             .collect();
         let subscriptions = self
@@ -2558,6 +2652,7 @@ impl Engine {
             vpn: self.vpn.info.clone(),
             dpi: self.dpi.info.clone(),
             tg: self.tg.info.clone(),
+            vpn_engine: self.vpn_engine.clone(),
             health: self.health.overall(),
             services: self.health.snapshot(),
             servers,

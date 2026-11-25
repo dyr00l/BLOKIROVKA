@@ -206,6 +206,8 @@ pub struct VpnConfig {
     pub full_tunnel: bool,
     /// Использовать TUN (иначе только локальный прокси).
     pub use_tun: bool,
+    /// Своё ядро на Rust для режима «только прокси»: VLESS, Trojan, Shadowsocks.
+    pub native_core: bool,
 }
 
 impl Default for VpnConfig {
@@ -222,6 +224,7 @@ impl Default for VpnConfig {
             split_domains: Vec::new(),
             full_tunnel: false,
             use_tun: true,
+            native_core: true,
         }
     }
 }
