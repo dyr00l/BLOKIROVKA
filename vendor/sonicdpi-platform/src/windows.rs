@@ -9,11 +9,11 @@
 //! WinDivert64.sys is bundled via the `vendored` feature of the
 //! `windivert` crate.
 //!
-//! Note on shutdown: `recv()` is blocking and there's no built-in
-//! timeout. The CLI catches Ctrl-C and the process exits, releasing
-//! the driver handle. Cooperative-stop polling between packets is
-//! good enough at v0.2 — graceful shutdown via `WinDivert::shutdown`
-//! from a side thread is a v0.3 polish item.
+//! Note on shutdown: `recv()` is blocking. The interceptor exposes its raw
+//! WinDivert handle and the owner calls `WinDivertShutdown` from another
+//! thread; `recv` then returns an error, the loop checks the stop flag and
+//! exits, and `close()` releases the driver handle. A UDP wake packet on
+//! port 55555 remains as a fallback for older drivers.
 
 use crate::{Interceptor, InterceptorConfig};
 use anyhow::{Context, Result};
@@ -86,7 +86,15 @@ impl Interceptor for WinDivertInterceptor {
             let pkt = match h.recv(Some(&mut buf)) {
                 Ok(p) => p,
                 Err(e) => {
+                    // После WinDivertShutdown recv возвращает ошибку всегда.
+                    // Раньше цикл делал `continue` и крутился вхолостую: поток
+                    // не завершался, дескриптор не закрывался, и перехватчик
+                    // продолжал держать порты 80/443 до выхода из приложения.
+                    if stop_flag() {
+                        break;
+                    }
                     tracing::warn!(error = ?e, "WinDivert recv error");
+                    std::thread::sleep(std::time::Duration::from_millis(5));
                     continue;
                 }
             };
@@ -131,6 +139,10 @@ impl Interceptor for WinDivertInterceptor {
         // Taking the Option drops the handle implicitly when scope ends.
         let _ = self.handle.take();
         Ok(())
+    }
+
+    fn raw_handle(&self) -> Option<isize> {
+        self.handle.as_ref().map(|h| h.raw_handle())
     }
 }
 

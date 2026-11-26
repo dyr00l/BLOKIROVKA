@@ -81,6 +81,10 @@ pub struct Handle {
     thread: Option<std::thread::JoinHandle<()>>,
     error: Arc<Mutex<Option<String>>>,
     profile: ProfileInfo,
+    /// Сырой дескриптор WinDivert: позволяет прервать блокирующий `recv`
+    /// даже когда сеть уже недоступна (обычный «будильник» пакетом тогда
+    /// просто не отправляется).
+    raw: Option<isize>,
 }
 
 impl Handle {
@@ -100,17 +104,33 @@ impl Handle {
         self.error.lock().clone()
     }
 
-    /// Останавливает обход и ждёт поток до 4 секунд.
+    /// Останавливает обход и ждёт поток. Сначала будим `recv` через
+    /// `WinDivertShutdown` — это работает и без сети; пакет-«будильник»
+    /// остаётся запасным вариантом для старых драйверов.
     pub fn stop(mut self) {
         self.stop.store(true, Ordering::SeqCst);
+        if let Some(raw) = self.raw {
+            let _ = sonicdpi_platform::shutdown(raw);
+        }
         wake();
-        let _ = self.finished.recv_timeout(Duration::from_secs(4));
+        if self.finished.recv_timeout(Duration::from_secs(3)).is_err() {
+            // Драйвер не ответил на первый shutdown — повторяем и ждём ещё.
+            if let Some(raw) = self.raw {
+                let _ = sonicdpi_platform::shutdown(raw);
+            }
+            wake();
+            if self.finished.recv_timeout(Duration::from_secs(2)).is_err() {
+                tracing::warn!(
+                    "встроенный обход DPI не остановился за 5 с — дескриптор останется до выхода"
+                );
+            }
+        }
         if let Some(thread) = self.thread.take() {
             if thread.is_finished() {
                 let _ = thread.join();
             }
-            // Если поток всё ещё ждёт пакет — не блокируем UI, отдаём его ОС:
-            // драйвер освободится, как только придёт следующий пакет.
+            // Поток всё ещё жив: не блокируем движок. `WinDivertShutdown` уже
+            // вызван, поэтому `recv` вернётся с ошибкой и цикл завершится.
         }
     }
 }
@@ -131,6 +151,7 @@ fn sys_path() -> Option<PathBuf> {
 /// наших сервисов и пользовательские исключения.
 fn build_profile(id: &str, domains: &[String]) -> Profile {
     let mut profile = match profile(id).map(|p| p.id).unwrap_or_else(default_profile_id) {
+        "native-default" => Profile::builtin_youtube_discord(),
         "native-split" => Profile::builtin_multidisorder(),
         "native-aggressive" => Profile::builtin_aggressive(),
         "native-alt1" => Profile::builtin_alt_seqovl(),
@@ -196,6 +217,7 @@ pub fn start(profile_id: &str, domains: &[String]) -> Result<Handle, String> {
     };
 
     let mut interceptor = DefaultInterceptor::open(&cfg).map_err(|err| format!("{err:#}"))?;
+    let raw = interceptor.raw_handle();
     let stop = Arc::new(AtomicBool::new(false));
     let stop_flag = stop.clone();
     let (done_tx, done_rx) = mpsc::channel::<()>();
@@ -224,6 +246,7 @@ pub fn start(profile_id: &str, domains: &[String]) -> Result<Handle, String> {
         thread: Some(thread),
         error,
         profile: info,
+        raw,
     })
 }
 
@@ -264,5 +287,33 @@ mod tests {
         assert_eq!(ids.len(), PROFILES.len());
         assert!(profile("native-split").is_some());
         assert!(profile("net-такого-профиля").is_none());
+    }
+
+    /// Главная проверка починки «интернет не возвращается после Zapret»:
+    /// `recv()` должен прерываться через `WinDivertShutdown`, а не ждать
+    /// пакет-будильник, который при упавшей сети никуда не уходит.
+    #[test]
+    #[ignore = "диагностика: нужны права администратора и драйвер WinDivert"]
+    fn stop_interrupts_blocked_recv() {
+        if !crate::platform::winapi::is_admin() {
+            eprintln!("нет прав администратора — пропуск");
+            return;
+        }
+        let handle = match start("native-default", &[]) {
+            Ok(handle) => handle,
+            Err(err) => {
+                eprintln!("не удалось запустить обход: {err} — пропуск");
+                return;
+            }
+        };
+        std::thread::sleep(Duration::from_millis(400));
+        let began = std::time::Instant::now();
+        handle.stop();
+        let elapsed = began.elapsed();
+        eprintln!("остановка заняла {elapsed:?}");
+        assert!(
+            elapsed < Duration::from_secs(4),
+            "остановка зависла: {elapsed:?}"
+        );
     }
 }

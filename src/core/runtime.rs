@@ -3310,6 +3310,19 @@ async fn run_benchmark(
     profiles: Vec<dpi_native::ProfileInfo>,
     domains: Vec<String>,
 ) {
+    /// Гарантированно снимает перехватчик, даже если задача отменена или
+    /// проверка запаниковала. Иначе WinDivert остаётся висеть на портах 80/443
+    /// и ломает интернет до перезапуска приложения.
+    struct StopOnDrop(Option<dpi_native::Handle>);
+
+    impl Drop for StopOnDrop {
+        fn drop(&mut self) {
+            if let Some(handle) = self.0.take() {
+                handle.stop();
+            }
+        }
+    }
+
     let prober = Prober::new(21081, 21082);
     let services = targets::benchmark();
     let mut best: Option<(String, i64)> = None;
@@ -3332,8 +3345,26 @@ async fn run_benchmark(
 
         match dpi_native::start(profile.id, &domains) {
             Ok(handle) => {
+                let mut guard = StopOnDrop(Some(handle));
                 tokio::time::sleep(Duration::from_millis(1500)).await;
-                let results = prober.probe_many(&services, ProbePath::System).await;
+                // Общий предохранитель на случай, если проба зависнет сильнее
+                // собственных таймаутов reqwest.
+                let results = match tokio::time::timeout(
+                    Duration::from_secs(15),
+                    prober.probe_many(&services, ProbePath::System),
+                )
+                .await
+                {
+                    Ok(results) => results,
+                    Err(_) => {
+                        last_error = Some("проверка профиля заняла больше 15 с".into());
+                        Vec::new()
+                    }
+                };
+                // Снимаем обход сразу после замера, до любого раннего выхода.
+                if let Some(handle) = guard.0.take() {
+                    let _ = tokio::task::spawn_blocking(move || handle.stop()).await;
+                }
                 let ok = results.iter().filter(|r| r.ok).count();
                 let latency = if ok > 0 {
                     results
@@ -3345,7 +3376,6 @@ async fn run_benchmark(
                 } else {
                     9999
                 };
-                handle.stop();
                 tokio::time::sleep(Duration::from_millis(250)).await;
 
                 if ok >= 2 {
@@ -3411,7 +3441,11 @@ fn normalize_domain(raw: &str) -> Option<String> {
 
 #[cfg(test)]
 mod tests {
-    use super::normalize_domain;
+    use super::{normalize_domain, run_benchmark, BenchShared};
+    use crate::components::dpi_native;
+    use parking_lot::Mutex;
+    use std::sync::Arc;
+    use std::time::{Duration, Instant};
 
     #[test]
     fn domains_are_normalized() {
@@ -3421,5 +3455,58 @@ mod tests {
         assert_eq!(normalize_domain("1.1.1.1"), Some("1.1.1.1".into()));
         assert_eq!(normalize_domain("не домен"), None);
         assert_eq!(normalize_domain(""), None);
+    }
+
+    /// Полный прогон подбора профилей: два варианта, затем проверка, что обход
+    /// снят и обычный TCP-коннект наружу проходит без перезапуска приложения.
+    /// Ровно та регрессия, из-за которой «Zapret ломал интернет до закрытия».
+    #[test]
+    #[ignore = "диагностика: нужны права администратора, драйвер WinDivert и сеть"]
+    fn benchmark_returns_internet() {
+        if !crate::platform::winapi::is_admin() {
+            eprintln!("нет прав администратора — пропуск");
+            return;
+        }
+        let profiles: Vec<dpi_native::ProfileInfo> = dpi_native::PROFILES
+            .iter()
+            .filter(|p| matches!(p.id, "native-default" | "native-split"))
+            .cloned()
+            .collect();
+        assert!(!profiles.is_empty(), "профили не найдены");
+
+        let shared = Arc::new(Mutex::new(BenchShared::default()));
+        {
+            let mut s = shared.lock();
+            s.view.running = true;
+            s.view.total = profiles.len();
+        }
+
+        let rt = tokio::runtime::Builder::new_multi_thread()
+            .enable_all()
+            .build()
+            .expect("tokio runtime");
+        rt.block_on(run_benchmark(shared.clone(), profiles, Vec::new()));
+
+        {
+            let s = shared.lock();
+            eprintln!(
+                "подбор завершён: running={} best={:?} error={:?}",
+                s.view.running, s.view.best, s.error
+            );
+            assert!(!s.view.running, "подбор не завершился");
+        }
+
+        let deadline = Instant::now() + Duration::from_secs(10);
+        let addr = "1.1.1.1:443".parse().unwrap();
+        loop {
+            if std::net::TcpStream::connect_timeout(&addr, Duration::from_secs(3)).is_ok() {
+                break;
+            }
+            assert!(
+                Instant::now() < deadline,
+                "интернет не вернулся после подбора профилей"
+            );
+            std::thread::sleep(Duration::from_millis(500));
+        }
     }
 }

@@ -36,7 +36,7 @@ pub fn show(ui: &mut egui::Ui, ctx: &mut UiCtx) {
                 && round_icon_button(
                     ui,
                     Icon::Add,
-                    28.0,
+                    34.0,
                     if ctx.inputs.vpn_add_open {
                         "Скрыть добавление"
                     } else {
@@ -149,7 +149,7 @@ fn connection(ui: &mut egui::Ui, ctx: &mut UiCtx) {
                     if round_icon_button(
                         ui,
                         chevron,
-                        28.0,
+                        34.0,
                         if expanded {
                             "Скрыть серверы"
                         } else {
@@ -164,17 +164,17 @@ fn connection(ui: &mut egui::Ui, ctx: &mut UiCtx) {
                     }
 
                     if ctx.inputs.confirm_delete_sub.as_deref() == Some(sub.id.as_str()) {
-                        if round_icon_button(ui, Icon::Done, 28.0, "Подтвердить удаление") {
+                        if round_icon_button(ui, Icon::Done, 34.0, "Подтвердить удаление") {
                             ctx.send(Command::RemoveSubscription(sub.id.clone()));
                             ctx.inputs.confirm_delete_sub = None;
                         }
-                        if round_icon_button(ui, Icon::Close, 28.0, "Не удалять") {
+                        if round_icon_button(ui, Icon::Close, 34.0, "Не удалять") {
                             ctx.inputs.confirm_delete_sub = None;
                         }
                     } else if round_icon_button_danger(
                         ui,
                         Icon::Delete,
-                        28.0,
+                        34.0,
                         "Удалить подписку",
                     ) {
                         ctx.inputs.confirm_delete_sub = Some(sub.id.clone());
@@ -183,13 +183,13 @@ fn connection(ui: &mut egui::Ui, ctx: &mut UiCtx) {
                     if round_icon_button(
                         ui,
                         Icon::Share,
-                        28.0,
+                        34.0,
                         "Скопировать ссылку подписки",
                     ) {
                         ui.ctx().copy_text(sub.url.clone());
                         ctx.toast("Ссылка подписки скопирована");
                     }
-                    if round_icon_button(ui, Icon::Sync, 28.0, "Обновить подписку") {
+                    if round_icon_button(ui, Icon::Sync, 34.0, "Обновить подписку") {
                         ctx.send(Command::RefreshSubscription(sub.id.clone()));
                     }
                 });
@@ -352,17 +352,17 @@ fn server_row(ui: &mut egui::Ui, ctx: &mut UiCtx, server: &ServerView) {
                     // имеет смысл только добавленные вручную.
                     if server.subscription_id.is_none() {
                         if ctx.inputs.confirm_delete_server.as_deref() == Some(server.id.as_str()) {
-                            if round_icon_button(ui, Icon::Done, 24.0, "Подтвердить удаление") {
+                            if round_icon_button(ui, Icon::Done, 34.0, "Подтвердить удаление") {
                                 ctx.send(Command::RemoveServer(server.id.clone()));
                                 ctx.inputs.confirm_delete_server = None;
                             }
-                            if round_icon_button(ui, Icon::Close, 24.0, "Не удалять") {
+                            if round_icon_button(ui, Icon::Close, 34.0, "Не удалять") {
                                 ctx.inputs.confirm_delete_server = None;
                             }
                         } else if round_icon_button_danger(
                             ui,
                             Icon::Close,
-                            24.0,
+                            34.0,
                             "Удалить сервер",
                         ) {
                             ctx.inputs.confirm_delete_server = Some(server.id.clone());
@@ -607,7 +607,7 @@ fn split_card(ui: &mut egui::Ui, ctx: &mut UiCtx) {
                             ui.with_layout(
                                 egui::Layout::right_to_left(egui::Align::Center),
                                 |ui| {
-                                    if icon_button(ui, Icon::Delete, 24.0, "Убрать домен") {
+                                    if icon_button(ui, Icon::Delete, 34.0, "Убрать домен") {
                                         ctx.send(Command::RemoveSplitDomain(domain.clone()));
                                     }
                                 },

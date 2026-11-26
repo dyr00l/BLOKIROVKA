@@ -1,7 +1,22 @@
-//! Кодовые точки Material Symbols Rounded.
+//! Кодовые точки иконок.
 //!
-//! Шрифт `assets/fonts/icons.ttf` — подмножество Material Symbols Rounded
-//! (Apache 2.0), собранное только из перечисленных ниже иконок.
+//! Основной шрифт — системный Segoe Fluent Icons (Windows 11) или Segoe MDL2
+//! Assets (Windows 10): он выглядит родным для системы. Если системного
+//! шрифта нет, используется встроенное подмножество Material Symbols Rounded
+//! (`assets/fonts/icons.ttf`, Apache 2.0) — кодовые точки ниже.
+
+use std::sync::atomic::{AtomicBool, Ordering};
+
+static SEOE: AtomicBool = AtomicBool::new(true);
+
+/// Какой набор кодовых точек сейчас активен.
+pub fn set_segoe(value: bool) {
+    SEOE.store(value, Ordering::Relaxed);
+}
+
+pub fn is_segoe() -> bool {
+    SEOE.load(Ordering::Relaxed)
+}
 
 pub const HOME: char = '\u{e9b2}';
 pub const LIST_ALT: char = '\u{e0ee}';

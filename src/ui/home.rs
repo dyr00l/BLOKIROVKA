@@ -29,10 +29,12 @@ pub fn show(ui: &mut egui::Ui, ctx: &mut UiCtx) {
         ui.add_space(10.0);
     }
 
-    if let Some(action) = &s.auto_action {
-        auto_banner(ui, action);
-        ui.add_space(10.0);
-    }
+    // Три плитки стоят по центру свободной высоты, а не липнут к заголовку:
+    // на большом окне это главный смысловой блок экрана.
+    let reserve = REPAIR_H + 10.0 + if s.install.is_some() { 140.0 } else { 0.0 };
+    let block_h = CARD_H + BRANCH_H + AUTO_H;
+    let top_pad = ((ui.available_height() - reserve - block_h) * 0.5).max(0.0);
+    ui.add_space(top_pad);
 
     overview(ui, ctx);
 
@@ -224,7 +226,6 @@ fn draw_card(ui: &mut egui::Ui, rect: egui::Rect, spec: &CardSpec, auto: bool) -
 
     // Рамка сначала реагирует на курсор и нажатие и только потом кодирует
     // состояние: целиком красная рамка — слишком громко для карточки.
-    let glass = theme::glass();
     let border = if hovered {
         theme::stroke_strong()
     } else if auto {
@@ -237,8 +238,6 @@ fn draw_card(ui: &mut egui::Ui, rect: egui::Rect, spec: &CardSpec, auto: bool) -
         theme::tint(theme::warn(), 100)
     } else if spec.active {
         theme::tint(theme::accent(), 80)
-    } else if glass {
-        theme::glass_stroke()
     } else {
         theme::stroke()
     };
@@ -250,8 +249,6 @@ fn draw_card(ui: &mut egui::Ui, rect: egui::Rect, spec: &CardSpec, auto: bool) -
         theme::bg_raised()
     } else if spec.active {
         theme::mix(theme::card(), theme::accent(), 0.04)
-    } else if glass {
-        theme::glass_fill()
     } else {
         theme::card()
     };
@@ -579,26 +576,6 @@ fn admin_banner(ui: &mut egui::Ui, ctx: &mut UiCtx) {
             );
         });
     });
-}
-
-fn auto_banner(ui: &mut egui::Ui, action: &str) {
-    egui::Frame::new()
-        .fill(theme::card())
-        .stroke(egui::Stroke::new(1.0_f32, theme::ok().gamma_multiply(0.45)))
-        .corner_radius(egui::CornerRadius::same(theme::radius_card()))
-        .inner_margin(egui::Margin::symmetric(14, 9))
-        .show(ui, |ui| {
-            ui.set_min_width(ui.available_width());
-            ui.horizontal(|ui| {
-                ui.label(
-                    egui::RichText::new("AUTO")
-                        .size(10.5)
-                        .strong()
-                        .color(theme::ok()),
-                );
-                ui.label(egui::RichText::new(action).size(12.5).color(theme::text()));
-            });
-        });
 }
 
 fn install_card(ui: &mut egui::Ui, ctx: &mut UiCtx) {

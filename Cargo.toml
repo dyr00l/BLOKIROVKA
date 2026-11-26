@@ -25,6 +25,9 @@ debug = false
 # не просит перерисовку у невидимого окна (см. docs/HANDOFF.md).
 [patch.crates-io]
 eframe = { path = "vendor/eframe" }
+# Добавлен `raw_handle`/`shutdown_raw`: без него блокирующий recv() нельзя
+# разбудить, когда сеть уже сломана, и перехватчик остаётся висеть навсегда.
+windivert = { path = "vendor/windivert" }
 
 [dependencies]
 anyhow = "1.0.105"
@@ -60,7 +63,7 @@ tracing-subscriber = { version = "0.3.23", features = ["env-filter"] }
 tray-icon = "0.26.1"
 url = "2.5.9"
 uuid = { version = "1.29.3", features = ["v4"] }
-windows-sys = { version = "0.61.2", features = ["Win32_Foundation", "Win32_System_JobObjects", "Win32_System_Threading", "Win32_UI_WindowsAndMessaging", "Win32_System_ProcessStatus", "Win32_Security", "Win32_Storage_FileSystem", "Win32_System_LibraryLoader", "Win32_System_Console", "Win32_Graphics_Gdi", "Win32_System_StationsAndDesktops", "Win32_System_Diagnostics_ToolHelp", "Win32_System_SystemInformation", "Win32_System_Performance", "Win32_System_Registry", "Win32_Networking_WinInet", "Win32_System_DataExchange", "Win32_System_Memory", "Win32_System_Ole"] }
+windows-sys = { version = "0.61.2", features = ["Win32_Foundation", "Win32_System_JobObjects", "Win32_System_Threading", "Win32_UI_WindowsAndMessaging", "Win32_System_ProcessStatus", "Win32_Security", "Win32_Storage_FileSystem", "Win32_System_LibraryLoader", "Win32_System_Console", "Win32_Graphics_Gdi", "Win32_System_StationsAndDesktops", "Win32_System_Diagnostics_ToolHelp", "Win32_System_SystemInformation", "Win32_System_Performance", "Win32_System_Registry", "Win32_Networking_WinInet", "Win32_System_DataExchange", "Win32_System_Memory", "Win32_System_Ole", "Win32_Graphics_Dwm"] }
 winreg = "0.56.0"
 zip = "9.8.2"
 
