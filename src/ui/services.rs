@@ -44,7 +44,7 @@ pub fn show(ui: &mut egui::Ui, ctx: &mut UiCtx) {
                 }
                 ctx.toast("Чиню сервисы: включаю обход и VPN");
             }
-            if action_button(ui, "Проверить все", theme::accent(), true) {
+            if action_button_busy(ui, "Проверить все", theme::accent(), true, s.probing) {
                 ctx.send(Command::ProbeNow);
             }
             ui.add_space(8.0);
@@ -79,7 +79,7 @@ pub fn body(ui: &mut egui::Ui, ctx: &mut UiCtx) {
         }
         if s.probing {
             ui.add_space(12.0);
-            ui.add(egui::Spinner::new().size(12.0));
+            spinner(ui, 13.0, theme::accent());
             small(ui, "проверяю…");
         }
         if s.game_active {

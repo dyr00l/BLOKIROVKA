@@ -211,6 +211,95 @@ pub fn display_name(name: &str) -> String {
     }
 }
 
+/// Короткое имя подписки из адреса: `shop.shukaha.stile` → «Shukaha».
+///
+/// В интерфейсе ссылку не показываем, а хост целиком выглядит технической
+/// строкой. Берём осмысленную часть домена (второй уровень), отбрасываем
+/// общие зоны вроде `co.uk` и приводим к читаемому виду.
+pub fn friendly_host(host: &str) -> String {
+    let host = host.trim().trim_end_matches('.');
+    if host.is_empty() {
+        return "Подписка".into();
+    }
+    // Имя, заданное человеком, не трогаем.
+    if host.contains(char::is_whitespace) {
+        return host.to_string();
+    }
+    if host.parse::<std::net::IpAddr>().is_ok() {
+        return host.to_string();
+    }
+
+    let labels: Vec<&str> = host.split('.').filter(|label| !label.is_empty()).collect();
+    let mut index = labels.len().saturating_sub(2);
+    const COMMON_SECOND_LEVEL: [&str; 10] = [
+        "co", "com", "net", "org", "gov", "edu", "ac", "or", "ne", "go",
+    ];
+    if index > 0
+        && labels
+            .get(index)
+            .is_some_and(|label| COMMON_SECOND_LEVEL.contains(&label.to_ascii_lowercase().as_str()))
+    {
+        index -= 1;
+    }
+
+    let label = labels.get(index).copied().unwrap_or(host);
+    let words: Vec<String> = label
+        .split(['-', '_', '.'])
+        .filter(|word| !word.is_empty())
+        .map(|word| {
+            let mut chars = word.chars();
+            match chars.next() {
+                Some(first) => first.to_uppercase().collect::<String>() + chars.as_str(),
+                None => String::new(),
+            }
+        })
+        .collect();
+
+    if words.is_empty() {
+        "Подписка".into()
+    } else {
+        words.join(" ")
+    }
+}
+
+/// Сетевая ошибка в одну строку для карточки: URL и стек не показываем.
+/// Подробности остаются в подсказке при наведении.
+pub fn short_network_error(error: &str) -> String {
+    let lower = error.to_lowercase();
+    if lower.contains("status") || lower.contains("http:") || lower.contains("http code") {
+        "Сервер ответил ошибкой".into()
+    } else if lower.contains("таймаут") || lower.contains("timeout") {
+        "Истекло время ожидания".into()
+    } else if lower.contains("dns") || lower.contains("resolve") {
+        "Не удалось найти сервер".into()
+    } else {
+        "Ошибка сети".into()
+    }
+}
+
+/// Убирает из текста ошибки ссылки: в подсказке они не нужны, а подписка —
+/// секрет, который нельзя светить даже в интерфейсе.
+pub fn without_urls(text: &str) -> String {
+    let mut out = String::with_capacity(text.len());
+    let mut wrote = false;
+    for word in text.split_whitespace() {
+        let lower = word.to_ascii_lowercase();
+        if lower.contains("http://") || lower.contains("https://") {
+            continue;
+        }
+        if wrote {
+            out.push(' ');
+        }
+        out.push_str(word);
+        wrote = true;
+    }
+    if out.is_empty() {
+        text.trim().to_string()
+    } else {
+        out
+    }
+}
+
 /// ISO-код страны из имени сервера: эмодзи-флаг, двухбуквенный токен или
 /// название страны по-русски/по-английски. Нужен, чтобы рисовать настоящий
 /// флаг вместо квадратика из шрифта.
@@ -410,5 +499,27 @@ mod tests {
         assert_eq!(plural(5, "сервер", "сервера", "серверов"), "5 серверов");
         assert_eq!(plural(11, "сервер", "сервера", "серверов"), "11 серверов");
         assert_eq!(plural(21, "сервер", "сервера", "серверов"), "21 сервер");
+    }
+
+    #[test]
+    fn friendly_subscription_name() {
+        assert_eq!(friendly_host("shop.shukaha.stile"), "Shukaha");
+        assert_eq!(friendly_host("sub.example.com"), "Example");
+        assert_eq!(friendly_host("example.co.uk"), "Example");
+        assert_eq!(friendly_host("my-vpn.example.net"), "Example");
+        assert_eq!(friendly_host("127.0.0.1"), "127.0.0.1");
+        assert_eq!(friendly_host("Моя подписка"), "Моя подписка");
+    }
+
+    #[test]
+    fn errors_are_short_and_without_urls() {
+        assert_eq!(
+            short_network_error("ошибка: error sending request for url (https://x.y/sub)"),
+            "Ошибка сети"
+        );
+        assert_eq!(
+            without_urls("connect https://secret.example/sub?token=1 failed"),
+            "connect failed"
+        );
     }
 }

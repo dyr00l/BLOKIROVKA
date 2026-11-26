@@ -10,17 +10,45 @@ use super::UiCtx;
 use crate::core::config::VpnMode;
 use crate::core::runtime::{Command, ServerView, SubState};
 use crate::theme;
-use crate::util::{clamp_text, format_bytes, format_eta_secs, now_unix, plural};
+use crate::util::{
+    clamp_text, format_bytes, format_eta_secs, friendly_host, now_unix, plural,
+    short_network_error, without_urls,
+};
 
 pub fn show(ui: &mut egui::Ui, ctx: &mut UiCtx) {
     let s = ctx.snap;
 
-    page_header(ui, "", "", |ui| {
-        let busy = matches!(s.vpn.state, SubState::Starting | SubState::Stopping);
-        if power_button_state(ui, s.want_vpn, busy) {
-            ctx.send(Command::SetVpn(!s.want_vpn));
-        }
+    // Вкладки — первая строка экрана. Кнопка питания стоит справа в той же
+    // строке, поэтому раздел не «спускается» под шапку.
+    let mut tab = ctx.inputs.vpn_tab;
+    ui.horizontal(|ui| {
+        tabs(
+            ui,
+            &mut tab,
+            &["Подключение", "Маршрутизация", "Настройка"],
+        );
+        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+            let busy = matches!(s.vpn.state, SubState::Starting | SubState::Stopping);
+            if power_button_state(ui, s.want_vpn, busy) {
+                ctx.send(Command::SetVpn(!s.want_vpn));
+            }
+            if !s.subscriptions.is_empty()
+                && round_icon_button(
+                    ui,
+                    Icon::Add,
+                    28.0,
+                    if ctx.inputs.vpn_add_open {
+                        "Скрыть добавление"
+                    } else {
+                        "Добавить подписку"
+                    },
+                )
+            {
+                ctx.inputs.vpn_add_open = !ctx.inputs.vpn_add_open;
+            }
+        });
     });
+    ctx.inputs.vpn_tab = tab;
 
     ui.add_space(8.0);
     if let Some(engine) = &s.vpn_engine {
@@ -59,14 +87,7 @@ pub fn show(ui: &mut egui::Ui, ctx: &mut UiCtx) {
         ui.add_space(8.0);
     }
 
-    tabs(
-        ui,
-        &mut ctx.inputs.vpn_tab,
-        &["Подключение", "Маршрутизация", "Настройка"],
-    );
-    ui.add_space(10.0);
-
-    match ctx.inputs.vpn_tab {
+    match tab {
         1 => {
             mode_card(ui, ctx);
             ui.add_space(10.0);
@@ -83,17 +104,7 @@ pub fn show(ui: &mut egui::Ui, ctx: &mut UiCtx) {
 
 fn connection(ui: &mut egui::Ui, ctx: &mut UiCtx) {
     let s = ctx.snap;
-
-    if s.subscriptions.is_empty() && s.servers.is_empty() {
-        card(ui, |ui| {
-            section(ui, "Пока ничего не добавлено", None);
-            small(
-                ui,
-                "Вставьте ссылку на подписку — серверы и трафик появятся здесь автоматически.",
-            );
-        });
-        ui.add_space(10.0);
-    }
+    let has_subs = !s.subscriptions.is_empty();
 
     for sub in &s.subscriptions {
         let expanded = ctx.inputs.vpn_expanded.as_deref() == Some(sub.id.as_str());
@@ -102,13 +113,14 @@ fn connection(ui: &mut egui::Ui, ctx: &mut UiCtx) {
             .iter()
             .filter(|server| server.subscription_id.as_deref() == Some(sub.id.as_str()))
             .collect();
-        let has_active = servers.iter().any(|server| server.active);
 
         card(ui, |ui| {
             ui.horizontal(|ui| {
+                icon_badge(ui, Icon::Cloud, theme::accent(), 34.0);
+                ui.add_space(10.0);
                 ui.vertical(|ui| {
                     ui.label(
-                        egui::RichText::new(&sub.name)
+                        egui::RichText::new(friendly_host(&sub.name))
                             .font(theme::semibold(15.0))
                             .color(theme::text()),
                     );
@@ -129,30 +141,56 @@ fn connection(ui: &mut egui::Ui, ctx: &mut UiCtx) {
                     );
                 });
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                    let chevron = if expanded {
+                        Icon::ExpandLess
+                    } else {
+                        Icon::ExpandMore
+                    };
+                    if round_icon_button(
+                        ui,
+                        chevron,
+                        28.0,
+                        if expanded {
+                            "Скрыть серверы"
+                        } else {
+                            "Показать серверы"
+                        },
+                    ) {
+                        ctx.inputs.vpn_expanded = if expanded {
+                            None
+                        } else {
+                            Some(sub.id.clone())
+                        };
+                    }
+
                     if ctx.inputs.confirm_delete_sub.as_deref() == Some(sub.id.as_str()) {
-                        if ui.small_button("удалить?").clicked() {
+                        if round_icon_button(ui, Icon::Done, 28.0, "Подтвердить удаление") {
                             ctx.send(Command::RemoveSubscription(sub.id.clone()));
                             ctx.inputs.confirm_delete_sub = None;
                         }
-                        if ui.small_button("нет").clicked() {
+                        if round_icon_button(ui, Icon::Close, 28.0, "Не удалять") {
                             ctx.inputs.confirm_delete_sub = None;
                         }
-                    } else if ui.small_button("×").clicked() {
+                    } else if round_icon_button_danger(
+                        ui,
+                        Icon::Delete,
+                        28.0,
+                        "Удалить подписку",
+                    ) {
                         ctx.inputs.confirm_delete_sub = Some(sub.id.clone());
                     }
-                    if ui.small_button("обновить").clicked() {
-                        ctx.send(Command::RefreshSubscription(sub.id.clone()));
-                    }
-                    if ui
-                        .small_button("поделиться")
-                        .on_hover_text("Скопировать ссылку подписки в буфер обмена")
-                        .clicked()
-                    {
+
+                    if round_icon_button(
+                        ui,
+                        Icon::Share,
+                        28.0,
+                        "Скопировать ссылку подписки",
+                    ) {
                         ui.ctx().copy_text(sub.url.clone());
                         ctx.toast("Ссылка подписки скопирована");
                     }
-                    if has_active {
-                        pill(ui, "подключено", theme::ok());
+                    if round_icon_button(ui, Icon::Sync, 28.0, "Обновить подписку") {
+                        ctx.send(Command::RefreshSubscription(sub.id.clone()));
                     }
                 });
             });
@@ -211,37 +249,18 @@ fn connection(ui: &mut egui::Ui, ctx: &mut UiCtx) {
                 if let Some(updated) = &sub.updated_at {
                     small(ui, format!("обновлено {updated}"));
                 }
-                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                    let label = if expanded {
-                        "Скрыть серверы".to_string()
-                    } else {
-                        format!("Серверы · {}", servers.len())
-                    };
-                    if ui
-                        .add_enabled(
-                            !servers.is_empty(),
-                            egui::Button::new(egui::RichText::new(label).size(12.0))
-                                .fill(theme::field())
-                                .stroke(egui::Stroke::new(1.0_f32, theme::stroke()))
-                                .corner_radius(egui::CornerRadius::same(theme::radius_control())),
-                        )
-                        .clicked()
-                    {
-                        ctx.inputs.vpn_expanded = if expanded {
-                            None
-                        } else {
-                            Some(sub.id.clone())
-                        };
-                    }
-                });
             });
 
             if let Some(err) = &sub.last_error {
-                ui.label(
-                    egui::RichText::new(format!("ошибка: {err}"))
+                let label = ui.label(
+                    egui::RichText::new(short_network_error(err))
                         .size(11.5)
                         .color(theme::danger()),
                 );
+                let detail = without_urls(err);
+                if !detail.is_empty() {
+                    label.on_hover_text(detail);
+                }
             }
 
             if expanded && !servers.is_empty() {
@@ -269,7 +288,11 @@ fn connection(ui: &mut egui::Ui, ctx: &mut UiCtx) {
         ui.add_space(8.0);
     }
 
-    add_card(ui, ctx);
+    // Пока подписок нет, форма добавления — часть пустого состояния.
+    // Когда подписки появились, её открывает «+» в правом верхнем углу.
+    if !has_subs || ctx.inputs.vpn_add_open {
+        add_card(ui, ctx, !has_subs);
+    }
 }
 
 fn server_row(ui: &mut egui::Ui, ctx: &mut UiCtx, server: &ServerView) {
@@ -292,23 +315,21 @@ fn server_row(ui: &mut egui::Ui, ctx: &mut UiCtx, server: &ServerView) {
         .inner_margin(egui::Margin::symmetric(10, 7))
         .show(ui, |ui| {
             ui.horizontal(|ui| {
-                let (rect, _) = ui.allocate_exact_size(egui::vec2(14.0, 14.0), egui::Sense::hover());
-                let painter = ui.painter();
-                painter.circle_stroke(
-                    rect.center(),
-                    6.0,
-                    egui::Stroke::new(
-                        1.5_f32,
-                        if server.active {
-                            theme::accent()
-                        } else {
-                            theme::stroke_strong()
-                        },
-                    ),
+                let (rect, _) = ui.allocate_exact_size(egui::vec2(16.0, 16.0), egui::Sense::hover());
+                draw_icon(
+                    ui.painter(),
+                    rect,
+                    if server.active {
+                        Icon::RadioOn
+                    } else {
+                        Icon::RadioOff
+                    },
+                    if server.active {
+                        theme::accent()
+                    } else {
+                        theme::text_faint()
+                    },
                 );
-                if server.active {
-                    painter.circle_filled(rect.center(), 3.2, theme::accent());
-                }
                 country_flag(ui, &server.name, 20.0, 13.0);
                 ui.vertical(|ui| {
                     ui.label(
@@ -331,11 +352,19 @@ fn server_row(ui: &mut egui::Ui, ctx: &mut UiCtx, server: &ServerView) {
                     // имеет смысл только добавленные вручную.
                     if server.subscription_id.is_none() {
                         if ctx.inputs.confirm_delete_server.as_deref() == Some(server.id.as_str()) {
-                            if ui.small_button("удалить?").clicked() {
+                            if round_icon_button(ui, Icon::Done, 24.0, "Подтвердить удаление") {
                                 ctx.send(Command::RemoveServer(server.id.clone()));
                                 ctx.inputs.confirm_delete_server = None;
                             }
-                        } else if ui.small_button("×").clicked() {
+                            if round_icon_button(ui, Icon::Close, 24.0, "Не удалять") {
+                                ctx.inputs.confirm_delete_server = None;
+                            }
+                        } else if round_icon_button_danger(
+                            ui,
+                            Icon::Close,
+                            24.0,
+                            "Удалить сервер",
+                        ) {
                             ctx.inputs.confirm_delete_server = Some(server.id.clone());
                         }
                     }
@@ -363,61 +392,140 @@ fn server_row(ui: &mut egui::Ui, ctx: &mut UiCtx, server: &ServerView) {
     ui.add_space(3.0);
 }
 
-fn add_card(ui: &mut egui::Ui, ctx: &mut UiCtx) {
+fn add_card(ui: &mut egui::Ui, ctx: &mut UiCtx, intro: bool) {
+    let has_subs = !ctx.snap.subscriptions.is_empty();
     card(ui, |ui| {
         section(
             ui,
-            "Добавить",
-            Some("подписка обновляет серверы сама, ссылка — один сервер"),
+            if intro {
+                "Добавить подключение"
+            } else {
+                "Новая подписка"
+            },
+            Some("подписка обновляет серверы сама, ключ добавляет один сервер"),
         );
-        ui.add_space(2.0);
+        if intro {
+            ui.add_space(2.0);
+            small(
+                ui,
+                "Вставьте ссылку подписки — например, из v2raytun или панели \
+                 со своим доменом. Подойдёт и отдельный ключ.",
+            );
+        }
+        ui.add_space(4.0);
         ui.horizontal(|ui| {
-            let width = (ui.available_width() - 110.0).max(180.0);
+            let width = (ui.available_width() - 110.0).max(160.0);
             ui.add(
                 egui::TextEdit::singleline(&mut ctx.inputs.sub_url)
-                    .hint_text("https://example.com/sub/…")
+                    .hint_text("https://… или vless://…")
                     .desired_width(width),
             );
-            let ready = !ctx.inputs.sub_url.trim().is_empty();
-            if ui
-                .add_enabled(
-                    ready,
-                    egui::Button::new(egui::RichText::new("Подписка").size(12.5)),
-                )
-                .clicked()
-            {
-                ctx.send(Command::AddSubscription(ctx.inputs.sub_url.clone()));
-                ctx.inputs.sub_url.clear();
-                ctx.toast("Подписка добавлена, загружаю серверы");
+            if action_button(ui, "Импорт", theme::accent(), true) {
+                import_subscription(ctx);
             }
         });
         ui.add_space(6.0);
         ui.horizontal(|ui| {
-            let width = (ui.available_width() - 110.0).max(180.0);
-            ui.add(
-                egui::TextEdit::singleline(&mut ctx.inputs.server_link)
-                    .hint_text("vless://… · vmess:// · trojan:// · ss:// · hysteria2://")
-                    .desired_width(width),
-            );
-            let ready = !ctx.inputs.server_link.trim().is_empty();
-            if ui
-                .add_enabled(
-                    ready,
-                    egui::Button::new(egui::RichText::new("Сервер").size(12.5)),
-                )
-                .clicked()
-            {
-                ctx.send(Command::AddLink(ctx.inputs.server_link.clone()));
-                ctx.inputs.server_link.clear();
-                ctx.toast("Сервер добавлен");
+            if action_button(ui, "Из буфера обмена", theme::text_dim(), false) {
+                import_clipboard(ctx);
             }
+            if action_button(ui, "Подробнее", theme::text_dim(), false) {
+                ctx.inputs.vpn_help_open = !ctx.inputs.vpn_help_open;
+            }
+            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                if action_button(ui, "Сервер по ссылке", theme::text_dim(), false) {
+                    ctx.inputs.vpn_link_open = !ctx.inputs.vpn_link_open;
+                }
+            });
         });
-        ui.add_space(2.0);
-        if action_button(ui, "Обновить все подписки", theme::text_dim(), false) {
-            ctx.send(Command::RefreshSubscriptions);
-            ctx.toast("Обновляю подписки…");
+        if ctx.inputs.vpn_help_open {
+            ui.add_space(2.0);
+            small(
+                ui,
+                "Подходит ссылка подписки (включая v2raytun и панели со своим \
+                 доменом), а также отдельные ключи vless://, vmess://, \
+                 trojan://, ss:// и hysteria2://. Ссылка хранится локально и в \
+                 интерфейсе не показывается.",
+            );
+        }
+        if ctx.inputs.vpn_link_open {
+            ui.add_space(6.0);
+            ui.horizontal(|ui| {
+                let width = (ui.available_width() - 110.0).max(160.0);
+                ui.add(
+                    egui::TextEdit::singleline(&mut ctx.inputs.server_link)
+                        .hint_text("vmess:// · trojan:// · ss:// · hysteria2://")
+                        .desired_width(width),
+                );
+                let ready = !ctx.inputs.server_link.trim().is_empty();
+                if ui
+                    .add_enabled(
+                        ready,
+                        egui::Button::new(egui::RichText::new("Добавить").size(12.5)),
+                    )
+                    .clicked()
+                {
+                    ctx.send(Command::AddLink(ctx.inputs.server_link.clone()));
+                    ctx.inputs.server_link.clear();
+                    ctx.toast("Сервер добавлен");
+                }
+            });
+        }
+        if has_subs {
+            ui.add_space(4.0);
+            if action_button(ui, "Обновить все подписки", theme::text_dim(), false) {
+                ctx.send(Command::RefreshSubscriptions);
+                ctx.toast("Обновляю подписки…");
+            }
         }
     });
+}
+
+/// Импорт из поля: http(s) — подписка, `scheme://` — отдельный сервер.
+fn import_subscription(ctx: &mut UiCtx) {
+    let raw = ctx.inputs.sub_url.trim().to_string();
+    if raw.is_empty() {
+        ctx.toast("Вставьте ссылку подписки или ключ");
+        return;
+    }
+    if raw.starts_with("http://") || raw.starts_with("https://") {
+        ctx.send(Command::AddSubscription(raw));
+        ctx.inputs.sub_url.clear();
+        ctx.inputs.vpn_add_open = false;
+        ctx.toast("Подписка добавлена, загружаю серверы");
+    } else if raw.contains("://") {
+        ctx.send(Command::AddLink(raw));
+        ctx.inputs.sub_url.clear();
+        ctx.inputs.vpn_add_open = false;
+        ctx.toast("Сервер добавлен");
+    } else {
+        ctx.toast("Нужна ссылка http(s):// или ключ vless://…");
+    }
+}
+
+/// Берём текст из системного буфера и сразу раскладываем по типу ссылки.
+fn import_clipboard(ctx: &mut UiCtx) {
+    let Some(text) = crate::platform::winapi::clipboard_text() else {
+        ctx.toast("Буфер обмена пуст или недоступен");
+        return;
+    };
+    let text = text.trim().to_string();
+    if text.is_empty() {
+        ctx.toast("Буфер обмена пуст");
+        return;
+    }
+    if text.starts_with("http://") || text.starts_with("https://") {
+        ctx.send(Command::AddSubscription(text));
+        ctx.inputs.vpn_add_open = false;
+        ctx.toast("Подписка добавлена, загружаю серверы");
+    } else if text.contains("://") {
+        ctx.send(Command::AddLink(text));
+        ctx.inputs.vpn_add_open = false;
+        ctx.toast("Сервер добавлен");
+    } else {
+        ctx.inputs.sub_url = text;
+        ctx.toast("В буфере не ссылка — текст вставлен в поле");
+    }
 }
 
 fn mode_card(ui: &mut egui::Ui, ctx: &mut UiCtx) {

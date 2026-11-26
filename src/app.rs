@@ -169,7 +169,7 @@ impl App {
         let activity = Self::activity_text(snap);
         if let Some((label, percent, error)) = activity {
             ui.add_space(12.0);
-            ui.add(egui::Spinner::new().size(13.0).color(crate::theme::accent()));
+            crate::ui::widgets::spinner(ui, 13.0, crate::theme::accent());
             ui.add_space(6.0);
             ui.label(
                 egui::RichText::new(label)
@@ -196,9 +196,8 @@ impl App {
         }
 
         // Спокойное состояние: короткая подпись, без жирного текста.
-        let (text, color) = if !snap.admin {
-            ("нужны права", crate::theme::warn())
-        } else if snap.auto {
+        // Про отсутствие прав говорит баннер на экране, а не заголовок окна.
+        let (text, color) = if snap.auto {
             // Auto управляет всем — значит, всё работает, а не «управляется».
             ("работает", crate::theme::accent())
         } else if snap.want_vpn || snap.want_dpi || snap.want_tg {
@@ -403,20 +402,13 @@ impl App {
                         );
                     });
                     ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                        if ui
-                            .add(
-                                egui::Button::new(
-                                    egui::RichText::new("Проверить снова")
-                                        .size(12.0)
-                                        .color(crate::theme::text()),
-                                )
-                                .fill(crate::theme::card_hover())
-                                .stroke(egui::Stroke::new(1.0_f32, crate::theme::stroke_strong()))
-                                .corner_radius(egui::CornerRadius::same(crate::theme::radius_control()))
-                                .min_size(egui::vec2(0.0, 28.0)),
-                            )
-                            .clicked()
-                        {
+                        if crate::ui::widgets::action_button_busy(
+                            ui,
+                            "Проверить снова",
+                            crate::theme::text_dim(),
+                            false,
+                            snap.probing,
+                        ) {
                             self.handle.send(Command::ProbeNow);
                         }
                         if cause == crate::core::runtime::NetCause::Warp {
@@ -898,64 +890,22 @@ fn window_button(ui: &mut egui::Ui, kind: Caption, maximized: bool) -> bool {
     } else {
         crate::theme::text_dim()
     };
-    let stroke = egui::Stroke::new(1.0_f32, color);
-    let c = rect.center();
-    let p = ui.painter();
-    match kind {
-        Caption::Minimize => {
-            p.line_segment(
-                [egui::pos2(c.x - 5.0, c.y), egui::pos2(c.x + 5.0, c.y)],
-                stroke,
-            );
-        }
+    let icon = match kind {
+        Caption::Minimize => crate::ui::widgets::Icon::Minimize,
         Caption::Maximize => {
             if maximized {
-                // «Восстановить»: два перекрывающихся квадрата, как в Win11.
-                let front = egui::Rect::from_min_size(
-                    egui::pos2(c.x - 5.0, c.y - 3.0),
-                    egui::vec2(8.0, 8.0),
-                );
-                let back = egui::Rect::from_min_size(
-                    egui::pos2(c.x - 2.0, c.y - 6.0),
-                    egui::vec2(8.0, 8.0),
-                );
-                p.rect_stroke(
-                    back,
-                    egui::CornerRadius::same(1),
-                    stroke,
-                    egui::StrokeKind::Inside,
-                );
-                p.rect_stroke(
-                    front,
-                    egui::CornerRadius::same(1),
-                    stroke,
-                    egui::StrokeKind::Inside,
-                );
+                crate::ui::widgets::Icon::Restore
             } else {
-                p.rect_stroke(
-                    egui::Rect::from_center_size(c, egui::vec2(10.0, 10.0)),
-                    egui::CornerRadius::same(1),
-                    stroke,
-                    egui::StrokeKind::Inside,
-                );
+                crate::ui::widgets::Icon::CropSquare
             }
         }
-        Caption::Close => {
-            p.line_segment(
-                [
-                    egui::pos2(c.x - 5.0, c.y - 5.0),
-                    egui::pos2(c.x + 5.0, c.y + 5.0),
-                ],
-                stroke,
-            );
-            p.line_segment(
-                [
-                    egui::pos2(c.x + 5.0, c.y - 5.0),
-                    egui::pos2(c.x - 5.0, c.y + 5.0),
-                ],
-                stroke,
-            );
-        }
-    }
+        Caption::Close => crate::ui::widgets::Icon::Close,
+    };
+    crate::ui::widgets::draw_icon(
+        ui.painter(),
+        egui::Rect::from_center_size(rect.center(), egui::vec2(17.0, 17.0)),
+        icon,
+        color,
+    );
     resp.on_hover_cursor(egui::CursorIcon::PointingHand).clicked()
 }

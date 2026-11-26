@@ -13,22 +13,24 @@ use crate::theme;
 
 pub fn show(ui: &mut egui::Ui, ctx: &mut UiCtx) {
     let s = ctx.snap;
-    page_header(ui, "", "", |ui| {
-        let busy = matches!(s.dpi.state, SubState::Starting | SubState::Stopping);
-        if power_button_state(ui, s.want_dpi, busy) {
-            ctx.send(Command::SetDpi(!s.want_dpi));
-        }
+    let mut tab = ctx.inputs.zapret_tab;
+    ui.horizontal(|ui| {
+        tabs(ui, &mut tab, &["Профили", "Домены", "ИИ", "Настройка"]);
+        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+            let busy = matches!(s.dpi.state, SubState::Starting | SubState::Stopping);
+            if power_button_state(ui, s.want_dpi, busy) {
+                ctx.send(Command::SetDpi(!s.want_dpi));
+            }
+        });
     });
+    ctx.inputs.zapret_tab = tab;
 
     ui.add_space(10.0);
     if s.dpi.state == SubState::Error {
         banner(ui, &s.dpi.detail, theme::danger());
+        ui.add_space(8.0);
     }
-
-    let mut tab = ctx.inputs.zapret_tab;
-    tabs(ui, &mut tab, &["Профили", "Домены", "ИИ", "Настройка"]);
-    ctx.inputs.zapret_tab = tab;
-    ui.add_space(10.0);
+    ui.add_space(2.0);
 
     let mut dirty = false;
     let mut bench = false;
@@ -468,7 +470,7 @@ fn settings(ui: &mut egui::Ui, ctx: &mut UiCtx) {
                 bench = true;
             }
             if s.bench.running {
-                ui.add(egui::Spinner::new().size(14.0).color(theme::accent()));
+                spinner(ui, 14.0, theme::accent());
             }
         });
     }

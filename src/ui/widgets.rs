@@ -20,6 +20,7 @@ pub enum Icon {
     Home,
     Compass,
     Globe,
+    Cloud,
     Bolt,
     Plane,
     Shield,
@@ -90,6 +91,16 @@ pub enum Icon {
     Monitoring,
     Minimize,
     Maximize,
+    Restore,
+    CropSquare,
+    RadioOn,
+    RadioOff,
+    Done,
+    Share,
+    Paste,
+    More,
+    ExpandLess,
+    AddCircle,
 }
 
 impl Icon {
@@ -99,6 +110,7 @@ impl Icon {
             Icon::Home => icons::HOME,
             Icon::Compass => icons::TRAVEL_EXPLORE,
             Icon::Globe => icons::PUBLIC,
+            Icon::Cloud => icons::CLOUD,
             Icon::Bolt => icons::BOLT,
             Icon::Plane => icons::SEND,
             Icon::Shield => icons::SHIELD,
@@ -169,6 +181,16 @@ impl Icon {
             Icon::Monitoring => icons::MONITORING,
             Icon::Minimize => icons::MINIMIZE,
             Icon::Maximize => icons::MAXIMIZE,
+            Icon::Restore => icons::FILTER_NONE,
+            Icon::CropSquare => icons::CROP_SQUARE,
+            Icon::RadioOn => icons::RADIO_CHECKED,
+            Icon::RadioOff => icons::RADIO_UNCHECKED,
+            Icon::Done => icons::CHECK,
+            Icon::Share => icons::SHARE,
+            Icon::Paste => icons::CONTENT_PASTE,
+            Icon::More => icons::MORE_VERT,
+            Icon::ExpandLess => icons::EXPAND_LESS,
+            Icon::AddCircle => icons::ADD_CIRCLE,
         }
     }
 }
@@ -485,6 +507,49 @@ pub fn nav_item_state(
     resp.clicked()
 }
 
+/// Красивый индикатор ожидания: дуга с закруглёнными концами и точкой,
+/// вращающаяся по часовой стрелке. egui-шный Spinner — просто тонкая дуга,
+/// на тёмном фоне он почти не читается.
+pub fn spinner(ui: &mut Ui, size: f32, color: Color32) -> Response {
+    let (rect, resp) = ui.allocate_exact_size(Vec2::splat(size), Sense::hover());
+    let time = ui.input(|i| i.time) as f32;
+    draw_spinner(ui.painter(), rect, color, time);
+    ui.ctx()
+        .request_repaint_after(std::time::Duration::from_millis(16));
+    resp
+}
+
+pub fn draw_spinner(painter: &egui::Painter, rect: Rect, color: Color32, time: f32) {
+    let radius = (rect.width().min(rect.height()) * 0.5 - 2.0).max(2.0);
+    let center = rect.center();
+    painter.circle_stroke(
+        center,
+        radius,
+        Stroke::new(2.0_f32, color.gamma_multiply(0.16)),
+    );
+    let start = time * 3.4;
+    let sweep = 4.3_f32;
+    let segments = 32;
+    let mut points = Vec::with_capacity(segments + 1);
+    for i in 0..=segments {
+        let angle = start + sweep * (i as f32 / segments as f32);
+        points.push(Pos2::new(
+            center.x + radius * angle.cos(),
+            center.y + radius * angle.sin(),
+        ));
+    }
+    painter.add(Shape::Path(egui::epaint::PathShape {
+        points: points.clone(),
+        closed: false,
+        fill: Color32::TRANSPARENT,
+        stroke: egui::epaint::PathStroke::new(2.4_f32, color),
+    }));
+    if let (Some(first), Some(last)) = (points.first(), points.last()) {
+        painter.circle_filled(*first, 1.6, color);
+        painter.circle_filled(*last, 1.6, color);
+    }
+}
+
 /// Кнопка-иконка без фона: для сворачивания панели и заголовков.
 pub fn icon_button(ui: &mut Ui, icon: Icon, size: f32, tooltip: &str) -> bool {
     let (rect, resp) = ui.allocate_exact_size(Vec2::splat(size), Sense::click());
@@ -500,6 +565,54 @@ pub fn icon_button(ui: &mut Ui, icon: Icon, size: f32, tooltip: &str) -> bool {
         rect.shrink(size * 0.24),
         icon,
         if resp.hovered() { theme::text() } else { theme::text_dim() },
+    );
+    resp.on_hover_cursor(egui::CursorIcon::PointingHand)
+        .on_hover_text(tooltip)
+        .clicked()
+}
+
+/// Круглая кнопка-иконка: обновление, «поделиться», удаление, шеврон.
+/// В отличие от `icon_button` у неё есть фон и контур, поэтому она читается
+/// как отдельное действие в строке заголовка карточки.
+pub fn round_icon_button(ui: &mut Ui, icon: Icon, size: f32, tooltip: &str) -> bool {
+    round_icon_button_impl(ui, icon, size, tooltip, theme::text_dim())
+}
+
+/// То же, но с красным акцентом при наведении — для удаления.
+pub fn round_icon_button_danger(ui: &mut Ui, icon: Icon, size: f32, tooltip: &str) -> bool {
+    round_icon_button_impl(ui, icon, size, tooltip, theme::danger())
+}
+
+fn round_icon_button_impl(
+    ui: &mut Ui,
+    icon: Icon,
+    size: f32,
+    tooltip: &str,
+    hover_color: Color32,
+) -> bool {
+    let (rect, resp) = ui.allocate_exact_size(Vec2::splat(size), Sense::click());
+    let hovered = resp.hovered();
+    let fill = if hovered {
+        hover_color.gamma_multiply(0.14)
+    } else if theme::glass() {
+        theme::glass_fill()
+    } else {
+        theme::field()
+    };
+    let stroke = if hovered {
+        Stroke::new(1.0_f32, hover_color.gamma_multiply(0.55))
+    } else if theme::glass() {
+        Stroke::new(1.0_f32, theme::glass_stroke())
+    } else {
+        Stroke::new(1.0_f32, theme::stroke())
+    };
+    let painter = ui.painter();
+    painter.circle(rect.center(), (size * 0.5 - 0.5).max(1.0), fill, stroke);
+    draw_icon(
+        painter,
+        rect.shrink(size * 0.30),
+        icon,
+        if hovered { hover_color } else { theme::text_dim() },
     );
     resp.on_hover_cursor(egui::CursorIcon::PointingHand)
         .on_hover_text(tooltip)
@@ -760,12 +873,15 @@ pub fn power_button(ui: &mut Ui, on: bool) -> bool {
 pub fn power_button_state(ui: &mut Ui, on: bool, busy: bool) -> bool {
     let (rect, resp) = ui.allocate_exact_size(Vec2::splat(32.0), Sense::click());
     if busy {
-        ui.put(
-            rect.shrink(9.0),
-            egui::Spinner::new().size(14.0).color(theme::accent()),
+        let time = ui.input(|i| i.time) as f32;
+        draw_spinner(
+            ui.painter(),
+            rect.shrink(8.0),
+            theme::accent(),
+            time,
         );
         ui.ctx()
-            .request_repaint_after(std::time::Duration::from_millis(80));
+            .request_repaint_after(std::time::Duration::from_millis(16));
         return false;
     }
     let color = if on { theme::danger() } else { theme::accent() };
@@ -870,7 +986,7 @@ pub fn action_button_busy(ui: &mut Ui, text: &str, accent: Color32, filled: bool
         Pos2::new(rect.left() + 18.0, rect.center().y),
         Vec2::splat(14.0),
     );
-    ui.put(spinner_rect, egui::Spinner::new().size(13.0).color(fg));
+    let time = ui.input(|i| i.time) as f32;
     let painter = ui.painter();
     painter.rect(
         rect,
@@ -883,13 +999,14 @@ pub fn action_button_busy(ui: &mut Ui, text: &str, accent: Color32, filled: bool
         Stroke::new(1.0_f32, if theme::glass() { theme::glass_stroke() } else { theme::stroke() }),
         StrokeKind::Inside,
     );
+    draw_spinner(painter, spinner_rect, fg, time);
     painter.galley(
         Pos2::new(rect.left() + 32.0, rect.center().y - galley.size().y / 2.0),
         galley,
         fg,
     );
     ui.ctx()
-        .request_repaint_after(std::time::Duration::from_millis(80));
+        .request_repaint_after(std::time::Duration::from_millis(16));
     false
 }
 
@@ -1550,15 +1667,12 @@ pub fn check(ui: &mut Ui, value: &mut bool, label: &str) -> Response {
             StrokeKind::Inside,
         );
         if *value {
-            let c = rect.center();
-            p.add(Shape::line(
-                vec![
-                    Pos2::new(c.x - 4.0, c.y),
-                    Pos2::new(c.x - 1.0, c.y + 3.5),
-                    Pos2::new(c.x + 4.5, c.y - 3.5),
-                ],
-                Stroke::new(1.6_f32, theme::on_accent()),
-            ));
+            draw_icon(
+                p,
+                rect.shrink(3.0),
+                Icon::Done,
+                theme::on_accent(),
+            );
         }
         resp
     })

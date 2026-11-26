@@ -265,6 +265,15 @@ $p = Get-Process blokirovka; $r = New-Object W+R
   `EnumWindows`, `GetWindowThreadProcessId`, `GetWindowTextW`; `MainWindowHandle` иногда 0).
 - Второй экземпляр проверять так: запустить `--silent`, затем обычный запуск → окно должно
   стать видимым, а процессов остаться один.
+- `--page <id>` работает только вместе с `--multi` (или `--silent`): обычный запуск
+  перезапускает себя через Планировщик с `--elevated`, и аргументы теряются. Для
+  скриншотов: `target\release\blokirovka.exe --multi --page vpn`.
+- Окно, запущенное с правами, нельзя поднять поверх других из обычного PowerShell
+  (UIPI): скриншот снимет чужое окно. Либо запускать приложение с `--multi`, либо
+  запускать сам скрипт скриншота elevated.
+- Буфер обмена читается через Win32 (`OpenClipboard` / `GetClipboardData`), потому что
+  egui умеет только копировать. Нужны фичи `windows-sys`: `Win32_System_DataExchange`,
+  `Win32_System_Memory`, `Win32_System_Ole`.
 
 ## Что уже проверено вживую
 
