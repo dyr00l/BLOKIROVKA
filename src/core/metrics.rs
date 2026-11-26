@@ -48,7 +48,9 @@ impl Default for Sampler {
             prev_cpu: None,
             prev_proc: HashMap::new(),
             prev_at: None,
-            gpu: GpuQuery::new(),
+            // PDH-запрос создаём при первом снимке: на старте он не нужен,
+            // а открытие счётчиков GPU стоит времени и дескрипторов.
+            gpu: None,
             ncpu: std::thread::available_parallelism()
                 .map(|n| n.get() as f32)
                 .unwrap_or(4.0),
@@ -66,6 +68,9 @@ impl Sampler {
 
         let (ram_used_mb, ram_total_mb) = memory();
         let cpu = self.cpu_percent();
+        if self.gpu.is_none() {
+            self.gpu = GpuQuery::new();
+        }
         let gpu = self.gpu.as_mut().and_then(|q| q.sample());
         let (processes, process_count) = self.processes(elapsed);
 

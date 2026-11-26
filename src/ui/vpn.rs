@@ -78,14 +78,6 @@ pub fn show(ui: &mut egui::Ui, ctx: &mut UiCtx) {
         banner(ui, &s.vpn.detail, theme::warn());
         ui.add_space(8.0);
     }
-    if !s.admin {
-        banner(
-            ui,
-            "Без прав администратора VPN работает только как локальный прокси (без перехвата приложений)",
-            theme::warn(),
-        );
-        ui.add_space(8.0);
-    }
 
     match tab {
         1 => {
@@ -245,9 +237,6 @@ fn connection(ui: &mut egui::Ui, ctx: &mut UiCtx) {
                         id: sub.id.clone(),
                         enabled,
                     });
-                }
-                if let Some(updated) = &sub.updated_at {
-                    small(ui, format!("обновлено {updated}"));
                 }
             });
 

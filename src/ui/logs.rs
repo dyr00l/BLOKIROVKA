@@ -73,7 +73,7 @@ pub fn body(ui: &mut egui::Ui, ctx: &mut UiCtx) {
                     // Журнал — плотный список строк, а не карточки: без этого
                     // между записями остаются «дыры» по 8 px.
                     ui.spacing_mut().item_spacing.y = 2.0;
-                    for line in &s.logs {
+                    for line in s.logs.iter() {
                         if ctx.inputs.errors_only
                             && !matches!(line.level, LogLevel::Warn | LogLevel::Error)
                         {

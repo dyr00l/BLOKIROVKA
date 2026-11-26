@@ -26,6 +26,9 @@ pub const LAUNCH_TASK: &str = r"Blokirovka\Launch";
 /// Файл-маркер: задача установлена. Нужен, чтобы не дёргать `schtasks`
 /// на каждом обычном запуске и показывать состояние в интерфейсе.
 const READY_MARKER: &str = "elevated.ready";
+/// Версия шаблона задачи. Если шаблон поменялся, маркер перестаёт совпадать
+/// и задача один раз пересоздаётся — без этого правки XML не доезжали бы.
+const TASK_REV: &str = "v2";
 
 pub fn restart() -> anyhow::Result<()> {
     let exe = std::env::current_exe()?;
@@ -106,11 +109,36 @@ fn marker_path(runtime_dir: &Path) -> PathBuf {
     runtime_dir.join(READY_MARKER)
 }
 
-fn set_ready(runtime_dir: &Path, ready: bool) {
+/// Задача уже указывает на этот exe и собрана по текущему шаблону? В маркере
+/// храним ревизию и путь, а не «1», чтобы не пересоздавать задачу (`schtasks`)
+/// на каждом запуске с правами.
+pub fn task_is_current(runtime_dir: &Path) -> bool {
+    let Ok(exe) = install_exe() else {
+        return false;
+    };
+    marker_matches(runtime_dir, &exe)
+}
+
+fn marker_text(exe: &Path) -> String {
+    format!("{TASK_REV}\n{}", exe.to_string_lossy())
+}
+
+fn marker_matches(runtime_dir: &Path, exe: &Path) -> bool {
+    std::fs::read_to_string(marker_path(runtime_dir))
+        .ok()
+        .as_deref()
+        == Some(marker_text(exe).as_str())
+}
+
+fn set_ready(runtime_dir: &Path, ready: bool, exe: Option<&Path>) {
     let path = marker_path(runtime_dir);
     if ready {
         let _ = std::fs::create_dir_all(runtime_dir);
-        let _ = std::fs::write(path, b"1");
+        let text = match exe {
+            Some(exe) => marker_text(exe),
+            None => "1".into(),
+        };
+        let _ = std::fs::write(path, text);
     } else {
         let _ = std::fs::remove_file(path);
     }
@@ -119,6 +147,9 @@ fn set_ready(runtime_dir: &Path, ready: bool) {
 /// Создать (или обновить) задачу запуска с правами. Требует прав администратора.
 pub fn install_launch_task(runtime_dir: &Path) -> anyhow::Result<()> {
     let exe = install_exe()?;
+    if marker_matches(runtime_dir, &exe) {
+        return Ok(());
+    }
     let sid = current_sid().context("не удалось определить SID пользователя")?;
     let xml = task_xml(&exe, &sid);
     let path = std::env::temp_dir().join(format!("blokirovka-launch-{}.xml", std::process::id()));
@@ -139,7 +170,7 @@ pub fn install_launch_task(runtime_dir: &Path) -> anyhow::Result<()> {
     if !output.status.success() {
         bail!("schtasks /Create: {}", error_text(&output));
     }
-    set_ready(runtime_dir, true);
+    set_ready(runtime_dir, true, Some(&exe));
     tracing::info!("постоянный запуск с правами администратора настроен");
     Ok(())
 }
@@ -153,7 +184,7 @@ pub fn remove_launch_task(runtime_dir: &Path) -> anyhow::Result<()> {
         .context("не удалось запустить schtasks")?;
     // «Задача не найдена» — это нормально, просто снимаем маркер.
     if output.status.success() {
-        set_ready(runtime_dir, false);
+        set_ready(runtime_dir, false, None);
         tracing::info!("постоянный запуск с правами администратора выключен");
         return Ok(());
     }
@@ -162,7 +193,7 @@ pub fn remove_launch_task(runtime_dir: &Path) -> anyhow::Result<()> {
     if lower.contains("отказано") || lower.contains("доступ") || lower.contains("denied") {
         bail!("schtasks /Delete: {text}");
     }
-    set_ready(runtime_dir, false);
+    set_ready(runtime_dir, false, None);
     Ok(())
 }
 

@@ -253,6 +253,8 @@ pub struct DpiConfig {
     pub game_filter: GameFilter,
     pub ipset_mode: IpsetMode,
     pub hostlist_extra: Vec<String>,
+    /// Домены, убранные из авто-списка вручную: в hostlist они не попадают.
+    pub hostlist_exclude: Vec<String>,
     /// Обход ИИ-сервисов через Zapret (домены группы AI в hostlist).
     pub ai_bypass: bool,
     /// Закреплять IP ИИ-сервисов в системном hosts (как RUnlock).
@@ -271,6 +273,7 @@ impl Default for DpiConfig {
             game_filter: GameFilter::Off,
             ipset_mode: IpsetMode::Basic,
             hostlist_extra: Vec::new(),
+            hostlist_exclude: Vec::new(),
             ai_bypass: true,
             ai_hosts: false,
             best_by_network: Default::default(),

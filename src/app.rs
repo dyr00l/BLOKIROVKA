@@ -31,6 +31,11 @@ pub struct App {
     theme_checked: Option<Instant>,
     /// Скругление и рамку окна через DWM ставим один раз, когда окно уже есть.
     frame_styled: bool,
+    /// Открыт экран диагностики — движок собирает тяжёлые метрики только тогда.
+    watching_metrics: bool,
+    /// Окно уже видели видимым. Пока это так, `FindWindow` каждый кадр не нужен:
+    /// спрятать окно можем только мы сами.
+    window_visible: bool,
 }
 
 impl App {
@@ -83,6 +88,8 @@ impl App {
             last_size: None,
             theme_checked: None,
             frame_styled: false,
+            watching_metrics: false,
+            window_visible: false,
         }
     }
 
@@ -109,13 +116,15 @@ impl App {
         }
 
         let painter = ui.painter();
+        // Знак компактный: 14 px — оптически он не крупнее строки заголовка
+        // и не спорит с подписями в шапке.
         let logo_rect = egui::Rect::from_min_size(
-            egui::pos2(full.left() + 15.0, full.center().y - 9.0),
-            egui::vec2(18.0, 18.0),
+            egui::pos2(full.left() + 14.0, full.center().y - 7.0),
+            egui::vec2(14.0, 14.0),
         );
         crate::platform::icon::draw_logo(painter, logo_rect);
         painter.text(
-            egui::pos2(full.left() + 40.0, full.center().y),
+            egui::pos2(full.left() + 35.0, full.center().y),
             egui::Align2::LEFT_CENTER,
             "BLOKIROVKA",
             crate::theme::semibold(12.5),
@@ -136,6 +145,7 @@ impl App {
             if window_button(ui, Caption::Close, self.maximized) {
                 if self.cfg.ui.close_to_tray {
                     hide_to_tray(ctx);
+                    self.window_visible = false;
                 } else {
                     self.allow_close = true;
                     self.handle.send(Command::Shutdown);
@@ -245,8 +255,11 @@ impl App {
         }
 
         // Спокойное состояние: короткая подпись, без жирного текста.
-        // Про отсутствие прав говорит баннер на экране, а не заголовок окна.
-        let (text, color) = if snap.auto {
+        // Отсутствие прав важнее режима: без администратора VPN работает
+        // только локальным прокси, а Zapret недоступен.
+        let (text, color) = if !snap.admin {
+            ("без прав администратора", crate::theme::warn())
+        } else if snap.auto {
             // Auto управляет всем — значит, всё работает, а не «управляется».
             ("работает", crate::theme::accent())
         } else if snap.want_vpn || snap.want_dpi || snap.want_tg {
@@ -510,6 +523,7 @@ impl eframe::App for App {
                 schedule_trim();
                 // Окно скрыто нами: дальше кадры не нужны.
                 self.seen_visible = true;
+                self.window_visible = false;
             }
             ctx.request_repaint();
         }
@@ -518,6 +532,7 @@ impl eframe::App for App {
             if self.cfg.ui.close_to_tray {
                 ctx.send_viewport_cmd(egui::ViewportCommand::CancelClose);
                 hide_to_tray(ctx);
+                self.window_visible = false;
             } else {
                 self.allow_close = true;
                 self.handle.send(Command::Shutdown);
@@ -526,7 +541,15 @@ impl eframe::App for App {
 
         // Окно в трее: интерфейс не рисуем. Иначе winit продолжает присылать
         // кадры, и после скрытия окно крутит одно ядро на 100% — проверено.
-        let visible = crate::platform::winapi::window_visible_by_title("BLOKIROVKA");
+        // Пока окно видимо, `FindWindow` не дёргаем на каждом кадре: спрятать
+        // его можем только мы сами, а проверка нужна после «показать из трея».
+        let visible = if self.window_visible {
+            true
+        } else {
+            let visible = crate::platform::winapi::window_visible_by_title("BLOKIROVKA");
+            self.window_visible = visible;
+            visible
+        };
         if visible {
             self.seen_visible = true;
             if !self.frame_styled {
@@ -541,6 +564,7 @@ impl eframe::App for App {
             // `ControlFlow::Poll`, а скрытому окну Windows не присылает
             // RedrawRequested, и цикл событий крутится вхолостую на 100% ядра
             // (проверено). Разбудит трей или движок своим request_repaint.
+            self.window_visible = false;
             return;
         }
 
@@ -597,8 +621,19 @@ impl eframe::App for App {
         }
 
         self.track_window(ctx);
+
+        // Экран диагностики — единственный потребитель CPU/RAM/процессов.
+        let watch = self.screen == Screen::Services;
+        if watch != self.watching_metrics {
+            self.watching_metrics = watch;
+            self.handle.send(Command::WatchMetrics(watch));
+        }
+
         self.draw_toast(ctx);
-        ctx.request_repaint_after(Duration::from_millis(500));
+        // Отдельного «тика» интерфейса нет: движок присылает снимок и сам
+        // просит перерисовку, а анимации (спиннер, тост) — каждая своя.
+        // Раньше здесь был request_repaint_after(500 мс), из-за которого
+        // открытое окно рисовалось вхолостую даже без изменений.
     }
 }
 
@@ -830,30 +865,70 @@ fn window_button(ui: &mut egui::Ui, kind: Caption, maximized: bool) -> bool {
     } else {
         crate::theme::text_dim()
     };
-    let icon = match kind {
-        Caption::Minimize => None,
-        Caption::Maximize => Some(if maximized {
-            crate::ui::widgets::Icon::Restore
-        } else {
-            crate::ui::widgets::Icon::Maximize
-        }),
-        Caption::Close => Some(crate::ui::widgets::Icon::Close),
-    };
-    match icon {
-        Some(icon) => crate::ui::widgets::draw_icon(
-            ui.painter(),
-            egui::Rect::from_center_size(rect.center(), egui::vec2(17.0, 17.0)),
-            icon,
-            color,
-        ),
-        None => {
-            let y = rect.center().y.round() + 0.5;
-            ui.painter().line_segment(
+    // Глифы рисуем линиями: у системного шрифта квадрат «развернуть» заметно
+    // крупнее тире и крестика, из-за чего кнопки выглядели разного размера.
+    let painter = ui.painter();
+    let c = rect.center();
+    let stroke = egui::Stroke::new(1.2_f32, color);
+    match kind {
+        Caption::Minimize => {
+            let y = c.y.round() + 0.5;
+            painter.line_segment(
+                [egui::pos2(c.x - 5.0, y), egui::pos2(c.x + 5.0, y)],
+                stroke,
+            );
+        }
+        Caption::Maximize if maximized => {
+            // «Восстановить»: два квадрата со смещением, как в Windows 11.
+            let size = 8.0;
+            let back = egui::Rect::from_min_size(
+                egui::pos2(c.x - 4.0, c.y - 5.0),
+                egui::vec2(size, size),
+            );
+            let front = egui::Rect::from_min_size(
+                egui::pos2(c.x - 2.0, c.y - 3.0),
+                egui::vec2(size, size),
+            );
+            painter.rect(
+                back,
+                1.0,
+                egui::Color32::TRANSPARENT,
+                stroke,
+                egui::StrokeKind::Inside,
+            );
+            painter.rect(
+                front,
+                1.0,
+                egui::Color32::TRANSPARENT,
+                stroke,
+                egui::StrokeKind::Inside,
+            );
+        }
+        Caption::Maximize => {
+            let square = egui::Rect::from_center_size(c, egui::vec2(10.0, 10.0));
+            painter.rect(
+                square,
+                1.0,
+                egui::Color32::TRANSPARENT,
+                stroke,
+                egui::StrokeKind::Inside,
+            );
+        }
+        Caption::Close => {
+            let d = 5.0;
+            painter.line_segment(
                 [
-                    egui::pos2(rect.center().x - 5.0, y),
-                    egui::pos2(rect.center().x + 5.0, y),
+                    egui::pos2(c.x - d, c.y - d),
+                    egui::pos2(c.x + d, c.y + d),
                 ],
-                egui::Stroke::new(1.2_f32, color),
+                stroke,
+            );
+            painter.line_segment(
+                [
+                    egui::pos2(c.x + d, c.y - d),
+                    egui::pos2(c.x - d, c.y + d),
+                ],
+                stroke,
             );
         }
     }

@@ -89,10 +89,6 @@ pub enum Icon {
     Dashboard,
     Insights,
     Monitoring,
-    Minimize,
-    Maximize,
-    Restore,
-    CropSquare,
     RadioOn,
     RadioOff,
     Done,
@@ -179,10 +175,6 @@ impl Icon {
             Icon::Dashboard => '\u{f246}',
             Icon::Insights => '\u{e9d2}',
             Icon::Monitoring => '\u{e95e}',
-            Icon::Minimize => '\u{e921}',
-            Icon::Maximize => '\u{e922}',
-            Icon::Restore => '\u{e923}',
-            Icon::CropSquare => '\u{e7a8}',
             Icon::RadioOn => '\u{eccb}',
             Icon::RadioOff => '\u{ecca}',
             Icon::Done => '\u{e73e}',
@@ -270,10 +262,6 @@ impl Icon {
             Icon::Dashboard => icons::DASHBOARD,
             Icon::Insights => icons::INSIGHTS,
             Icon::Monitoring => icons::MONITORING,
-            Icon::Minimize => icons::MINIMIZE,
-            Icon::Maximize => icons::MAXIMIZE,
-            Icon::Restore => icons::FILTER_NONE,
-            Icon::CropSquare => icons::CROP_SQUARE,
             Icon::RadioOn => icons::RADIO_CHECKED,
             Icon::RadioOff => icons::RADIO_UNCHECKED,
             Icon::Done => icons::CHECK,
@@ -525,8 +513,10 @@ pub fn spinner(ui: &mut Ui, size: f32, color: Color32) -> Response {
     let (rect, resp) = ui.allocate_exact_size(Vec2::splat(size), Sense::hover());
     let time = ui.input(|i| i.time) as f32;
     draw_spinner(ui.painter(), rect, color, time);
+    // 30 кадров в секунду: для вращающейся дуги этого достаточно, а лишние
+    // перерисовки всего окна на слабых GPU и в удалённом сеансе заметны.
     ui.ctx()
-        .request_repaint_after(std::time::Duration::from_millis(16));
+        .request_repaint_after(std::time::Duration::from_millis(33));
     resp
 }
 
@@ -740,7 +730,7 @@ pub fn power_button_state(ui: &mut Ui, on: bool, busy: bool) -> bool {
             time,
         );
         ui.ctx()
-            .request_repaint_after(std::time::Duration::from_millis(16));
+            .request_repaint_after(std::time::Duration::from_millis(33));
         return false;
     }
     let color = if on { theme::danger() } else { theme::accent() };
@@ -848,7 +838,7 @@ pub fn action_button_busy(ui: &mut Ui, text: &str, accent: Color32, filled: bool
         fg,
     );
     ui.ctx()
-        .request_repaint_after(std::time::Duration::from_millis(16));
+        .request_repaint_after(std::time::Duration::from_millis(33));
     false
 }
 
