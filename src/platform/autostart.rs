@@ -1,6 +1,7 @@
 //! Автозапуск: Планировщик задач (без UAC) с fallback на HKCU\Run.
 
 use std::os::windows::process::CommandExt;
+use std::path::Path;
 use std::process::Command;
 
 use winreg::RegKey;
@@ -19,14 +20,34 @@ fn exe_path() -> anyhow::Result<std::path::PathBuf> {
     crate::platform::elevate::install_exe()
 }
 
-pub fn ensure(admin: bool) {
+/// Проверяет автозапуск, но не чаще, чем меняется путь к exe или режим прав:
+/// `schtasks /Create` и `/Query` — это запуск процессов на каждом старте.
+pub fn ensure(admin: bool, runtime_dir: &Path) {
+    let stamp = runtime_dir.join("autostart.stamp");
+    let expected = match exe_path() {
+        Ok(exe) => format!(
+            "{}\n{}",
+            exe.display(),
+            if admin { "admin" } else { "user" }
+        ),
+        Err(_) => return,
+    };
+    if std::fs::read_to_string(&stamp).ok().as_deref() == Some(expected.as_str()) {
+        return;
+    }
+
     // Без прав задача с HIGHEST не создастся — остаётся HKCU\Run.
-    // С правами пересоздаём задачу каждый раз: так обновляется путь к exe,
-    // если пользователь перенёс или переустановил приложение.
-    if admin {
-        let _ = enable();
+    // С правами пересоздаём задачу, если путь к exe изменился.
+    let ok = if admin {
+        enable().is_ok()
     } else if !is_enabled() {
-        let _ = enable();
+        enable().is_ok()
+    } else {
+        true
+    };
+    if ok {
+        let _ = std::fs::create_dir_all(runtime_dir);
+        let _ = std::fs::write(stamp, expected);
     }
 }
 

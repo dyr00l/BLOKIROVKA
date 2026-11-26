@@ -185,7 +185,7 @@ pub struct Snapshot {
     pub split_domains: Vec<String>,
     pub game_active: bool,
     pub game_text: String,
-    pub logs: Vec<LogLine>,
+    pub logs: Arc<Vec<LogLine>>,
     pub install: Option<InstallView>,
     pub bench: BenchView,
     pub auto_action: Option<String>,
@@ -244,6 +244,8 @@ pub enum Command {
     RepairInternet,
     /// Очистить список журнала в памяти (файл на диске остаётся).
     ClearLogs,
+    /// Открыт/закрыт экран диагностики: включает сбор CPU/RAM/GPU и процессов.
+    WatchMetrics(bool),
     Shutdown,
 }
 
@@ -362,7 +364,7 @@ fn initial_snapshot(cfg: &AppConfig) -> Snapshot {
         split_domains: cfg.vpn.split_domains.clone(),
         game_active: false,
         game_text: "игровой режим не активен".into(),
-        logs: Vec::new(),
+        logs: Arc::new(Vec::new()),
         install: None,
         bench: BenchView::default(),
         auto_action: None,
@@ -558,6 +560,10 @@ pub struct Engine {
     warp_connected: bool,
     warp_proxy: Option<u16>,
     last_warp_check: Option<Instant>,
+    /// Собирать тяжёлую диагностику (процессы, GPU) только пока открыт её экран.
+    metrics_wanted: bool,
+    /// Кэш журнала для снимка: без него каждые 0,7 с копировались все строки.
+    logs_cache: Option<Arc<Vec<LogLine>>>,
     admin: bool,
 
     install_state: Arc<Mutex<Option<InstallView>>>,
@@ -699,6 +705,8 @@ impl Engine {
             warp_connected: false,
             warp_proxy: None,
             last_warp_check: None,
+            metrics_wanted: false,
+            logs_cache: None,
             admin,
             install_state: Arc::new(Mutex::new(None)),
             install_gen: Arc::new(AtomicU64::new(0)),
@@ -786,10 +794,14 @@ impl Engine {
         self.poll_ai();
         self.tick_repair().await;
         self.net_guard().await;
-        if self
-            .last_metrics
-            .map(|t| t.elapsed() >= Duration::from_secs(2))
-            .unwrap_or(true)
+        // Диагностика нужна только открытому экрану: перечисление всех
+        // процессов с открытием handle каждые 2 с — самая дорогая часть
+        // фонового тика, а показывается она на одном экране.
+        if self.metrics_wanted
+            && self
+                .last_metrics
+                .map(|t| t.elapsed() >= Duration::from_secs(2))
+                .unwrap_or(true)
         {
             self.last_metrics = Some(Instant::now());
             self.metrics = self.sampler.sample();
@@ -804,10 +816,19 @@ impl Engine {
 
         // WARP проверяем отдельно, не дожидаясь проб: от него зависит,
         // имеет ли смысл запускать VPN — два туннеля конфликтуют.
-        if self
-            .last_warp_check
-            .map(|t| t.elapsed() >= Duration::from_secs(8))
-            .unwrap_or(true)
+        //
+        // Каждая проверка — запуск `warp-cli` (дважды: состояние и режим),
+        // а движок живёт на одном tokio-потоке, поэтому впустую этого не
+        // делаем: WARP нужен только Auto и VPN. Раньше опрос шёл всегда,
+        // каждые 20 с, и заметно подъедал CPU в трее.
+        let warp_relevant = self.cfg.auto.enabled
+            || self.cfg.vpn.enabled_on_start
+            || self.warp_connected;
+        if warp_relevant
+            && self
+                .last_warp_check
+                .map(|t| t.elapsed() >= Duration::from_secs(30))
+                .unwrap_or(true)
         {
             self.last_warp_check = Some(Instant::now());
             self.warp_connected = matches!(
@@ -1071,7 +1092,18 @@ impl Engine {
             Command::RepairInternet => self.start_repair(),
             Command::ClearLogs => {
                 self.logs.clear();
+                self.logs_cache = None;
                 tracing::info!("журнал в интерфейсе очищен");
+            }
+            Command::WatchMetrics(on) => {
+                self.metrics_wanted = on;
+                if on {
+                    // Первый снимок сразу, не ожидая двухсекундного интервала.
+                    self.last_metrics = None;
+                } else {
+                    // Экран закрыт — не держим список процессов в памяти.
+                    self.metrics = Default::default();
+                }
             }
             Command::Shutdown => {
                 self.shutting_down = true;
@@ -1085,6 +1117,8 @@ impl Engine {
         self.cfg.auto.enabled = on;
         self.last_probe = None;
         self.cooldown_until = None;
+        // Auto смотрит на WARP — при включении спрашиваем его сразу.
+        self.last_warp_check = None;
         self.save_config();
         self.log(
             LogLevel::Info,
@@ -1097,6 +1131,10 @@ impl Engine {
         self.cfg.vpn.enabled_on_start = on;
         self.auto_vpn_active = false;
         self.vpn_key = None;
+        // Перед запуском VPN важно знать, не забрал ли маршруты WARP.
+        if on {
+            self.last_warp_check = None;
+        }
         if !on {
             // Auto — независимый режим: выключение VPN не должно его сбрасывать,
             // иначе следующая же проверка снова включит нужный обход.
@@ -1172,6 +1210,7 @@ impl Engine {
         if incoming.dpi.strategy != old.dpi.strategy
             || incoming.dpi.custom_args != old.dpi.custom_args
             || incoming.dpi.hostlist_extra != old.dpi.hostlist_extra
+            || incoming.dpi.hostlist_exclude != old.dpi.hostlist_exclude
             || incoming.dpi.ai_bypass != old.dpi.ai_bypass
             || incoming.dpi.ipset_mode != old.dpi.ipset_mode
             || incoming.dpi.game_filter != old.dpi.game_filter
@@ -1224,7 +1263,8 @@ impl Engine {
             return;
         }
         let admin = self.admin;
-        std::thread::spawn(move || crate::platform::autostart::ensure(admin));
+        let runtime = self.paths.runtime.clone();
+        std::thread::spawn(move || crate::platform::autostart::ensure(admin, &runtime));
     }
 
     /// Одноразовая настройка: при запуске с правами создаём задачу
@@ -1235,11 +1275,15 @@ impl Engine {
         let runtime = self.paths.runtime.clone();
         let ready = crate::platform::elevate::is_ready(&runtime);
         if admin && enabled {
-            std::thread::spawn(move || {
-                if let Err(err) = crate::platform::elevate::install_launch_task(&runtime) {
-                    tracing::warn!("постоянный запуск с правами: {err:#}");
-                }
-            });
+            // Если задача уже указывает на этот exe, `schtasks` не трогаем:
+            // иначе каждый запуск с правами — лишний процесс и запись задачи.
+            if !crate::platform::elevate::task_is_current(&runtime) {
+                std::thread::spawn(move || {
+                    if let Err(err) = crate::platform::elevate::install_launch_task(&runtime) {
+                        tracing::warn!("постоянный запуск с правами: {err:#}");
+                    }
+                });
+            }
         } else if !enabled && ready {
             std::thread::spawn(move || {
                 if let Err(err) = crate::platform::elevate::remove_launch_task(&runtime) {
@@ -2380,20 +2424,17 @@ impl Engine {
     }
 
     fn dpi_domains(&self) -> Vec<String> {
-        let ai_on = self.cfg.dpi.ai_bypass;
-        let mut domains: Vec<String> = targets::services()
-            .iter()
-            .filter(|s| ai_on || s.group != targets::Group::Ai)
-            .flat_map(|s| s.domains.iter().map(|d| d.to_string()))
-            .filter(|d| d.parse::<std::net::IpAddr>().is_err())
-            .collect();
-        domains.extend(self.cfg.dpi.hostlist_extra.iter().cloned());
-        if let Some(net) = self.learned.network(&self.network) {
-            domains.extend(net.vpn_domains.iter().cloned());
-        }
-        domains.sort();
-        domains.dedup();
-        domains
+        let learned: &[String] = self
+            .learned
+            .network(&self.network)
+            .map(|net| net.vpn_domains.as_slice())
+            .unwrap_or(&[]);
+        collect_dpi_domains(
+            self.cfg.dpi.ai_bypass,
+            &self.cfg.dpi.hostlist_extra,
+            &self.cfg.dpi.hostlist_exclude,
+            learned,
+        )
     }
 
     async fn stop_dpi(&mut self) {
@@ -3121,6 +3162,7 @@ impl Engine {
         while self.logs.len() > LOG_LIMIT {
             self.logs.pop_front();
         }
+        self.logs_cache = None;
     }
 
     fn publish(&mut self) {
@@ -3181,6 +3223,15 @@ impl Engine {
             .collect();
         let bench = self.bench.lock().view.clone();
         let install = self.install_state.lock().clone();
+        // Журнал меняется редко: пересобираем кэш только после новой строки,
+        // иначе в снимок уходит дешёвая ссылка вместо копии 400 строк.
+        let logs = if let Some(cache) = &self.logs_cache {
+            cache.clone()
+        } else {
+            let cache: Arc<Vec<LogLine>> = Arc::new(self.logs.iter().cloned().collect());
+            self.logs_cache = Some(cache.clone());
+            cache
+        };
 
         let snapshot = Snapshot {
             auto: self.cfg.auto.enabled,
@@ -3201,7 +3252,7 @@ impl Engine {
             split_domains: self.cfg.vpn.split_domains.clone(),
             game_active: self.game.active,
             game_text: self.game.describe(),
-            logs: self.logs.iter().cloned().collect(),
+            logs,
             install,
             bench,
             auto_action: self.auto_action.as_ref().map(|(t, _)| t.clone()),
@@ -3413,6 +3464,29 @@ async fn run_benchmark(
     s.generation = s.generation.wrapping_add(1);
 }
 
+/// Собирает домены для hostlist: каталог сервисов (с учётом ИИ), свои домены
+/// и выученные маршруты. `exclude` убирает домены из авто-списка и выученных,
+/// но не отменяет явно добавленный свой домен.
+fn collect_dpi_domains(
+    ai_on: bool,
+    extra: &[String],
+    exclude: &[String],
+    learned: &[String],
+) -> Vec<String> {
+    let is_excluded = |domain: &str| exclude.iter().any(|d| d == domain);
+    let mut domains: Vec<String> = targets::services()
+        .iter()
+        .filter(|s| ai_on || s.group != targets::Group::Ai)
+        .flat_map(|s| s.domains.iter().map(|d| d.to_string()))
+        .filter(|d| !is_excluded(d) && d.parse::<std::net::IpAddr>().is_err())
+        .collect();
+    domains.extend(extra.iter().cloned());
+    domains.extend(learned.iter().filter(|d| !is_excluded(d)).cloned());
+    domains.sort();
+    domains.dedup();
+    domains
+}
+
 /// Приводит ввод к домену: убирает схему, путь, порт и звёздочки.
 /// Возвращает `None`, если это не похоже на домен или IP.
 fn normalize_domain(raw: &str) -> Option<String> {
@@ -3441,7 +3515,7 @@ fn normalize_domain(raw: &str) -> Option<String> {
 
 #[cfg(test)]
 mod tests {
-    use super::{normalize_domain, run_benchmark, BenchShared};
+    use super::{collect_dpi_domains, normalize_domain, run_benchmark, BenchShared};
     use crate::components::dpi_native;
     use parking_lot::Mutex;
     use std::sync::Arc;
@@ -3455,6 +3529,30 @@ mod tests {
         assert_eq!(normalize_domain("1.1.1.1"), Some("1.1.1.1".into()));
         assert_eq!(normalize_domain("не домен"), None);
         assert_eq!(normalize_domain(""), None);
+    }
+
+    #[test]
+    fn excluded_auto_domains_leave_hostlist() {
+        let auto = crate::core::targets::services()[0].domains[0].to_string();
+        let domains = collect_dpi_domains(true, &[], &[auto.clone()], &[]);
+        assert!(
+            !domains.contains(&auto),
+            "удалённый авто-домен не должен попадать в hostlist"
+        );
+
+        // Свой домен важнее исключения: пользователь добавил его вручную.
+        let domains = collect_dpi_domains(true, &[auto.clone()], &[auto.clone()], &[]);
+        assert!(domains.contains(&auto), "свой домен не должен теряться");
+
+        // Выученные маршруты тоже уважают исключения.
+        let learned = vec!["learned.example".to_string()];
+        let domains = collect_dpi_domains(
+            true,
+            &[],
+            &["learned.example".to_string()],
+            &learned,
+        );
+        assert!(!domains.iter().any(|d| d == "learned.example"));
     }
 
     /// Полный прогон подбора профилей: два варианта, затем проверка, что обход

@@ -325,6 +325,8 @@ fn ai_card(ui: &mut egui::Ui, ctx: &mut UiCtx, dirty: &mut bool) {
 
 fn domains(ui: &mut egui::Ui, ctx: &mut UiCtx, dirty: &mut bool) {
     let cfg = &mut *ctx.cfg;
+    let excluded = cfg.dpi.hostlist_exclude.clone();
+    let is_excluded = |domain: &str| excluded.iter().any(|d| d == domain);
 
     card(ui, |ui| {
         section(ui, "Свои домены для обхода", Some("добавляются к авто-списку"));
@@ -350,6 +352,7 @@ fn domains(ui: &mut egui::Ui, ctx: &mut UiCtx, dirty: &mut bool) {
                     .trim_start_matches("*.")
                     .to_ascii_lowercase();
                 if domain.contains('.') && !cfg.dpi.hostlist_extra.contains(&domain) {
+                    cfg.dpi.hostlist_exclude.retain(|d| d != &domain);
                     cfg.dpi.hostlist_extra.push(domain);
                     ctx.inputs.zapret_domain.clear();
                     *dirty = true;
@@ -393,28 +396,118 @@ fn domains(ui: &mut egui::Ui, ctx: &mut UiCtx, dirty: &mut bool) {
     ui.add_space(10.0);
 
     let services = crate::core::targets::services();
-    let domains_total: usize = services.iter().map(|s| s.domains.len()).sum();
+    let ai_on = cfg.dpi.ai_bypass;
+    let mut hide = None;
+
     card(ui, |ui| {
         section(
             ui,
             "Автоматически",
-            Some("эти сервисы обходятся без настройки"),
+            Some("уберите лишнее — домен не попадёт в обход"),
         );
-        ui.horizontal_wrapped(|ui| {
-            for service in &services {
-                pill(ui, service.title, theme::text_dim());
+        let mut visible_total = 0usize;
+        let mut visible_services = 0usize;
+        egui::ScrollArea::vertical()
+            .id_salt("zapret_auto_domains")
+            .max_height(260.0)
+            .auto_shrink([false, true])
+            .show(ui, |ui| {
+                for service in &services {
+                    if !ai_on && service.group == crate::core::targets::Group::Ai {
+                        continue;
+                    }
+                    let visible: Vec<&str> = service
+                        .domains
+                        .iter()
+                        .copied()
+                        .filter(|d| !is_excluded(d))
+                        .filter(|d| d.parse::<std::net::IpAddr>().is_err())
+                        .collect();
+                    if visible.is_empty() {
+                        continue;
+                    }
+                    visible_services += 1;
+                    visible_total += visible.len();
+                    ui.add_space(4.0);
+                    ui.label(
+                        egui::RichText::new(service.title)
+                            .font(theme::semibold(12.5))
+                            .color(theme::text()),
+                    );
+                    for domain in visible {
+                        ui.horizontal(|ui| {
+                            ui.label(
+                                egui::RichText::new(domain)
+                                    .size(12.0)
+                                    .color(theme::text_dim()),
+                            );
+                            ui.with_layout(
+                                egui::Layout::right_to_left(egui::Align::Center),
+                                |ui| {
+                                    if icon_button(ui, Icon::Delete, 24.0, "Убрать из обхода") {
+                                        hide = Some(domain.to_string());
+                                    }
+                                },
+                            );
+                        });
+                    }
+                }
+            });
+        if visible_total == 0 {
+            dim(ui, "Все авто-домены скрыты — верните нужные ниже");
+        } else {
+            small(
+                ui,
+                format!(
+                    "{visible_services} сервисов, {visible_total} доменов — профиль применяет обход к ним сразу."
+                ),
+            );
+        }
+    });
+    if let Some(domain) = hide {
+        if !cfg.dpi.hostlist_exclude.contains(&domain) {
+            cfg.dpi.hostlist_exclude.push(domain);
+            *dirty = true;
+        }
+    }
+
+    if !cfg.dpi.hostlist_exclude.is_empty() {
+        ui.add_space(10.0);
+        let mut restore = None;
+        let mut restore_all = false;
+        card(ui, |ui| {
+            section(ui, "Скрытые домены", Some("не попадают в обход"));
+            for domain in &cfg.dpi.hostlist_exclude {
+                ui.horizontal(|ui| {
+                    ui.label(
+                        egui::RichText::new(domain)
+                            .size(12.0)
+                            .color(theme::text_faint()),
+                    );
+                    ui.with_layout(
+                        egui::Layout::right_to_left(egui::Align::Center),
+                        |ui| {
+                            if icon_button(ui, Icon::Add, 24.0, "Вернуть в обход") {
+                                restore = Some(domain.clone());
+                            }
+                        },
+                    );
+                });
+            }
+            ui.add_space(4.0);
+            if action_button(ui, "Вернуть все", theme::accent(), false) {
+                restore_all = true;
             }
         });
-        ui.add_space(6.0);
-        small(
-            ui,
-            format!(
-                "{} сервисов, {} доменов — профиль применяет обход к ним сразу.",
-                services.len(),
-                domains_total
-            ),
-        );
-    });
+        if let Some(domain) = restore {
+            cfg.dpi.hostlist_exclude.retain(|d| d != &domain);
+            *dirty = true;
+        }
+        if restore_all {
+            cfg.dpi.hostlist_exclude.clear();
+            *dirty = true;
+        }
+    }
 }
 
 /// Настройка: профиль обхода, автоподбор и проверка. Всё здесь реально
