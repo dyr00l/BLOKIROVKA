@@ -209,20 +209,31 @@ fn empty_to_none(value: &str) -> Option<String> {
 }
 
 pub fn show(ui: &mut egui::Ui, ctx: &mut UiCtx) {
-    // Журнал и диагностика — вкладки внутри настроек, а не отдельные разделы.
-    if ctx.inputs.settings_tab != 0 {
-        let tab = ctx.inputs.settings_tab;
-        let mut current = tab;
-        tabs(
-            ui,
-            &mut current,
-            &["Параметры", "Журнал", "Диагностика"],
-        );
-        ctx.inputs.settings_tab = current;
-        ui.add_space(8.0);
-        if current == 1 {
+    // Вкладки — первая строка. «Сохранить»/«Отмена» относятся только к
+    // параметрам и стоят справа в той же строке.
+    let mut tab = ctx.inputs.settings_tab;
+    let mut save_clicked = false;
+    let mut cancel_clicked = false;
+    ui.horizontal(|ui| {
+        tabs(ui, &mut tab, &["Параметры", "Журнал", "Диагностика"]);
+        if tab == 0 {
+            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                if action_button(ui, "Сохранить", theme::ok(), true) {
+                    save_clicked = true;
+                }
+                if action_button(ui, "Отмена", theme::text_dim(), false) {
+                    cancel_clicked = true;
+                }
+            });
+        }
+    });
+    ctx.inputs.settings_tab = tab;
+    ui.add_space(10.0);
+
+    if tab != 0 {
+        if tab == 1 {
             crate::ui::logs::body(ui, ctx);
-        } else if current == 2 {
+        } else {
             crate::ui::services::body(ui, ctx);
         }
         return;
@@ -239,24 +250,6 @@ pub fn show(ui: &mut egui::Ui, ctx: &mut UiCtx) {
         inputs.settings = Some(SettingsDraft::from_config(cfg));
     }
 
-    let mut save_clicked = false;
-    let mut cancel_clicked = false;
-
-    page_header(
-        ui,
-        "",
-        "",
-        |ui| {
-            if action_button(ui, "Сохранить", theme::ok(), true) {
-                save_clicked = true;
-            }
-            if action_button(ui, "Отмена", theme::text_dim(), false) {
-                cancel_clicked = true;
-            }
-        },
-    );
-
-    ui.add_space(12.0);
     if let Some(err) = &inputs.settings_error {
         egui::Frame::new()
             .fill(theme::danger().gamma_multiply(0.10))
@@ -268,11 +261,6 @@ pub fn show(ui: &mut egui::Ui, ctx: &mut UiCtx) {
             });
         ui.add_space(8.0);
     }
-
-    let mut tab = inputs.settings_tab;
-    tabs(ui, &mut tab, &["Параметры", "Журнал", "Диагностика"]);
-    inputs.settings_tab = tab;
-    ui.add_space(10.0);
 
     {
             let draft = inputs.settings.as_mut().expect("draft");

@@ -81,6 +81,12 @@ pub struct Inputs {
     pub vpn_tab: usize,
     /// Какая подписка раскрыта: id или `None`.
     pub vpn_expanded: Option<String>,
+    /// Карточка добавления подписки открыта кнопкой «+».
+    pub vpn_add_open: bool,
+    /// Раскрыта подсказка «Подробнее» в карточке добавления.
+    pub vpn_help_open: bool,
+    /// Раскрыто поле для отдельного ключа (vmess/trojan/ss).
+    pub vpn_link_open: bool,
     /// Вкладка Zapret: 0 — профили, 1 — домены, 2 — настройка.
     pub zapret_tab: usize,
     /// Вкладка TgWsProxy: 0 — профили, 1 — домены, 2 — настройка.

@@ -52,25 +52,28 @@ const PRESETS: [Preset; 3] = [
 
 pub fn show(ui: &mut egui::Ui, ctx: &mut UiCtx) {
     let s = ctx.snap;
-    page_header(ui, "", "", |ui| {
-        let busy = matches!(
-            s.tg.state,
-            crate::core::runtime::SubState::Starting | crate::core::runtime::SubState::Stopping
-        );
-        if power_button_state(ui, s.want_tg, busy) {
-            ctx.send(Command::SetTg(!s.want_tg));
-        }
+    let mut tab = ctx.inputs.tg_tab;
+    ui.horizontal(|ui| {
+        tabs(ui, &mut tab, &["Профили", "Домены", "Настройка"]);
+        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+            let busy = matches!(
+                s.tg.state,
+                crate::core::runtime::SubState::Starting
+                    | crate::core::runtime::SubState::Stopping
+            );
+            if power_button_state(ui, s.want_tg, busy) {
+                ctx.send(Command::SetTg(!s.want_tg));
+            }
+        });
     });
+    ctx.inputs.tg_tab = tab;
 
     ui.add_space(10.0);
     if s.tg.state == crate::core::runtime::SubState::Error {
         banner(ui, &s.tg.detail);
+        ui.add_space(8.0);
     }
-
-    let mut tab = ctx.inputs.tg_tab;
-    tabs(ui, &mut tab, &["Профили", "Домены", "Настройка"]);
-    ctx.inputs.tg_tab = tab;
-    ui.add_space(10.0);
+    ui.add_space(2.0);
 
     let mut dirty = false;
     match tab {
