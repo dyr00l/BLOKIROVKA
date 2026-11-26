@@ -44,21 +44,61 @@ pub fn tray_icon(size: u32, status: Option<[u8; 3]>) -> tray_icon::Icon {
     tray_icon::Icon::from_rgba(rgba, size, size).expect("valid tray icon")
 }
 
-/// Рисует логотип в интерфейсе: скруглённый квадрат и белый разомкнутый замок.
+/// Рисует логотип в интерфейсе: скруглённый квадрат и разомкнутый замок.
+///
+/// Знак собран из примитивов, а не из глифа: одинаково выглядит и на Windows 10,
+/// где нет Segoe Fluent Icons, и совпадает с `.ico` и иконкой трея.
 pub fn draw_logo(painter: &egui::Painter, rect: egui::Rect) {
     let radius = (rect.width() * 0.26).round() as u8;
+    painter.rect_filled(rect, egui::CornerRadius::same(radius), crate::theme::accent());
+
+    let w = rect.width().min(rect.height());
+    let at = |x: f32, y: f32| {
+        egui::pos2(
+            rect.left() + rect.width() * x,
+            rect.top() + rect.height() * y,
+        )
+    };
+    // Белый знак на акценте — как в .ico и трее. Логотип декоративный:
+    // название приложения написано рядом, поэтому важен силуэт, а не контраст
+    // мелкого глифа; на 18 px белый читается заметно лучше тёмного.
+    let fg = egui::Color32::WHITE;
+    let accent = crate::theme::accent();
+
+    // Дужка: дуга над корпусом с разрывом справа — замок разомкнут.
+    let center = at(0.5, 0.46);
+    let r = w * 0.17;
+    let steps = 18;
+    let mut arc = Vec::with_capacity(steps + 1);
+    for i in 0..=steps {
+        let t = std::f32::consts::PI + std::f32::consts::PI * 0.86 * i as f32 / steps as f32;
+        arc.push(egui::pos2(center.x + r * t.cos(), center.y + r * t.sin()));
+    }
+    painter.add(egui::Shape::line(
+        arc,
+        egui::Stroke::new((w * 0.11).max(1.2), fg),
+    ));
+
+    // Корпус.
+    let body = egui::Rect::from_min_max(at(0.27, 0.46), at(0.73, 0.79));
     painter.rect_filled(
-        rect,
-        egui::CornerRadius::same(radius),
-        crate::theme::accent(),
+        body,
+        egui::CornerRadius::same((w * 0.07).round().max(1.0) as u8),
+        fg,
     );
-    // Глиф Unlock из системного набора иконок: тот же знак, что и в .ico.
-    painter.text(
-        rect.center(),
-        egui::Align2::CENTER_CENTER,
-        '\u{e785}',
-        crate::theme::icon_font(rect.height() * 0.66),
-        egui::Color32::WHITE,
+
+    // Замочная скважина.
+    let key = at(0.5, 0.58);
+    painter.circle_filled(key, (w * 0.055).max(0.9), accent);
+    painter.line_segment(
+        [key, at(0.5, 0.70)],
+        egui::Stroke::new((w * 0.04).max(0.8), accent),
+    );
+
+    // Трещина — вторая половина знака «блокировки сняты».
+    painter.line_segment(
+        [at(0.63, 0.46), at(0.52, 0.79)],
+        egui::Stroke::new((w * 0.045).max(0.8), accent),
     );
 }
 
