@@ -104,7 +104,98 @@ pub enum Icon {
 }
 
 impl Icon {
-    fn glyph(self) -> char {
+    /// Кодовые точки Segoe Fluent Icons (Windows 11) / Segoe MDL2 Assets.
+    fn segoe(self) -> char {
+        match self {
+            Icon::Home => '\u{e80f}',
+            Icon::Compass => '\u{e80f}',
+            Icon::Globe => '\u{e774}',
+            Icon::Cloud => '\u{e753}',
+            Icon::Bolt => '\u{e945}',
+            Icon::Plane => '\u{e709}',
+            Icon::Shield => '\u{ea18}',
+            Icon::Server => '\u{e83b}',
+            Icon::Spark => '\u{e734}',
+            Icon::List => '\u{e8fd}',
+            Icon::Grid => '\u{f0e2}',
+            Icon::Gear => '\u{e713}',
+            Icon::Wifi => '\u{e701}',
+            Icon::WifiOff => '\u{f384}',
+            Icon::Dns => '\u{ec05}',
+            Icon::Speed => '\u{ec4a}',
+            Icon::Build => '\u{e90f}',
+            Icon::Sync => '\u{e895}',
+            Icon::Key => '\u{e8d7}',
+            Icon::Power => '\u{e7e8}',
+            Icon::Add => '\u{e710}',
+            Icon::Delete => '\u{e74d}',
+            Icon::Edit => '\u{e70f}',
+            Icon::Check => '\u{e73e}',
+            Icon::Close => '\u{e711}',
+            Icon::ChevronRight => '\u{e76c}',
+            Icon::ChevronLeft => '\u{e76b}',
+            Icon::ExpandMore => '\u{e70d}',
+            Icon::Search => '\u{e721}',
+            Icon::Tune => '\u{e9e9}',
+            Icon::Rule => '\u{e9d5}',
+            Icon::Terminal => '\u{e756}',
+            Icon::Article => '\u{e7c3}',
+            Icon::History => '\u{e81c}',
+            Icon::ArrowBack => '\u{e72b}',
+            Icon::ArrowForward => '\u{e72a}',
+            Icon::Download => '\u{e896}',
+            Icon::Upload => '\u{e898}',
+            Icon::Link => '\u{e71b}',
+            Icon::Lan => '\u{e839}',
+            Icon::SwapVert => '\u{e8cb}',
+            Icon::Filter => '\u{e71c}',
+            Icon::Play => '\u{e768}',
+            Icon::Stop => '\u{e71a}',
+            Icon::Restart => '\u{e72c}',
+            Icon::Help => '\u{e897}',
+            Icon::Verified => '\u{e930}',
+            Icon::Location => '\u{e707}',
+            Icon::Rocket => '\u{f42f}',
+            Icon::Language => '\u{e774}',
+            Icon::Devices => '\u{e772}',
+            Icon::DataUsage => '\u{e791}',
+            Icon::Timer => '\u{e916}',
+            Icon::Security => '\u{f5b4}',
+            Icon::Bug => '\u{ebe8}',
+            Icon::Construction => '\u{e822}',
+            Icon::Healing => '\u{e90f}',
+            Icon::SmartToy => '\u{e99a}',
+            Icon::Folder => '\u{e8b7}',
+            Icon::Description => '\u{e8a5}',
+            Icon::Block => '\u{e733}',
+            Icon::Person => '\u{e77b}',
+            Icon::Notifications => '\u{e7e7}',
+            Icon::Schedule => '\u{e787}',
+            Icon::CloudDownload => '\u{ebd3}',
+            Icon::CloudOff => '\u{ec9c}',
+            Icon::InstallDesktop => '\u{e896}',
+            Icon::AdminPanel => '\u{e7ef}',
+            Icon::ManageAccounts => '\u{e910}',
+            Icon::Dashboard => '\u{f246}',
+            Icon::Insights => '\u{e9d2}',
+            Icon::Monitoring => '\u{e95e}',
+            Icon::Minimize => '\u{e921}',
+            Icon::Maximize => '\u{e922}',
+            Icon::Restore => '\u{e923}',
+            Icon::CropSquare => '\u{e7a8}',
+            Icon::RadioOn => '\u{eccb}',
+            Icon::RadioOff => '\u{ecca}',
+            Icon::Done => '\u{e73e}',
+            Icon::Share => '\u{e72d}',
+            Icon::Paste => '\u{e77f}',
+            Icon::More => '\u{e712}',
+            Icon::ExpandLess => '\u{e70e}',
+            Icon::AddCircle => '\u{e710}',
+        }
+    }
+
+    /// Запасной набор Material Symbols Rounded (встроенный шрифт).
+    fn material(self) -> char {
         use super::icons;
         match self {
             Icon::Home => icons::HOME,
@@ -193,6 +284,14 @@ impl Icon {
             Icon::AddCircle => icons::ADD_CIRCLE,
         }
     }
+
+    fn glyph(self) -> char {
+        if super::icons::is_segoe() {
+            self.segoe()
+        } else {
+            self.material()
+        }
+    }
 }
 
 pub fn mix(a: Color32, b: Color32, t: f32) -> Color32 {
@@ -224,23 +323,16 @@ pub fn state_color(state: SubState) -> Color32 {
     }
 }
 
-/// Базовая карточка: форма, отступы, рамка и тень зависят от стиля.
+/// Базовая карточка: форма, отступы и рамка — из общей геометрии.
 pub fn card_frame() -> egui::Frame {
     let shape = theme::shape();
-    let fill = if shape.glass {
-        theme::glass_fill()
-    } else {
-        theme::card()
-    };
-    let stroke = if shape.glass {
-        Stroke::new(1.0_f32, theme::glass_stroke())
-    } else if shape.border > 0.0 {
+    let stroke = if shape.border > 0.0 {
         Stroke::new(shape.border, theme::stroke())
     } else {
         Stroke::NONE
     };
     let mut frame = egui::Frame::new()
-        .fill(fill)
+        .fill(theme::card())
         .stroke(stroke)
         .corner_radius(CornerRadius::same(shape.radius_card))
         .inner_margin(egui::Margin::symmetric(shape.pad_x, shape.pad_y));
@@ -252,21 +344,10 @@ pub fn card_frame() -> egui::Frame {
 
 /// Карточка на всю ширину колонки — одинаковая ширина у всех блоков экрана.
 pub fn card(ui: &mut Ui, add: impl FnOnce(&mut Ui)) -> egui::InnerResponse<()> {
-    let resp = card_frame().show(ui, |ui| {
+    card_frame().show(ui, |ui| {
         ui.set_min_width(ui.available_width());
         add(ui);
-    });
-    if theme::glass() {
-        let rect = resp.response.rect;
-        ui.painter().line_segment(
-            [
-                Pos2::new(rect.left() + 18.0, rect.top() + 1.0),
-                Pos2::new(rect.right() - 18.0, rect.top() + 1.0),
-            ],
-            Stroke::new(1.0_f32, theme::glass_highlight()),
-        );
-    }
-    resp
+    })
 }
 
 /// Заголовок экрана: компактная строка вместо крупной надписи.
@@ -299,15 +380,14 @@ pub fn page_header(ui: &mut Ui, title: &str, subtitle: &str, right: impl FnOnce(
     });
 }
 
-/// Заголовок раздела внутри карточки: размер и начертание зависят от стиля.
+/// Заголовок раздела внутри карточки.
 pub fn section(ui: &mut Ui, title: &str, subtitle: Option<&str>) {
     let shape = theme::shape();
-    let font = if shape.section_medium {
-        theme::medium(shape.section_size)
-    } else {
-        theme::semibold(shape.section_size)
-    };
-    ui.label(egui::RichText::new(title).font(font).color(theme::text()));
+    ui.label(
+        egui::RichText::new(title)
+            .font(theme::semibold(shape.section_size))
+            .color(theme::text()),
+    );
     if let Some(s) = subtitle {
         ui.label(egui::RichText::new(s).size(12.0).color(theme::text_faint()));
     }
@@ -394,91 +474,22 @@ pub fn nav_item_state(
     let height = theme::nav_height();
     let (rect, resp) = ui.allocate_exact_size(Vec2::new(width, height), Sense::click());
     let painter = ui.painter();
-    let shape = theme::shape();
     let (fg, icon_color) = if selected {
-        match shape.nav {
-            theme::NavMark::Solid => (theme::on_accent(), theme::on_accent()),
-            theme::NavMark::Pill => (theme::accent(), theme::accent()),
-            _ => (theme::text(), theme::accent()),
-        }
+        (theme::text(), theme::accent())
     } else {
         (theme::text_dim(), theme::text_faint())
     };
     if selected {
-        match shape.nav {
-            theme::NavMark::Tint => {
-                painter.rect_filled(
-                    rect,
-                    CornerRadius::same(theme::radius_control()),
-                    theme::accent().gamma_multiply(0.14),
-                );
-            }
-            theme::NavMark::Bar => {
-                painter.rect_filled(
-                    rect,
-                    CornerRadius::same(theme::radius_control()),
-                    theme::accent().gamma_multiply(0.14),
-                );
-                if !collapsed {
-                    let bar = Rect::from_min_size(
-                        Pos2::new(rect.left() + 2.0, rect.center().y - 9.0),
-                        Vec2::new(3.0, 18.0),
-                    );
-                    painter.rect_filled(bar, CornerRadius::same(2), theme::accent());
-                }
-            }
-            theme::NavMark::Underline => {
-                painter.rect_filled(
-                    rect,
-                    CornerRadius::same(theme::radius_control()),
-                    theme::card_hover(),
-                );
-                if !collapsed {
-                    let bar = Rect::from_min_size(
-                        Pos2::new(rect.left() + 14.0, rect.bottom() - 3.0),
-                        Vec2::new(rect.width() - 28.0, 2.0),
-                    );
-                    painter.rect_filled(bar, CornerRadius::same(1), theme::accent());
-                }
-            }
-            theme::NavMark::Pill => {
-                painter.rect_filled(
-                    rect,
-                    CornerRadius::same(255),
-                    theme::accent().gamma_multiply(0.16),
-                );
-            }
-            theme::NavMark::Solid => {
-                painter.rect_filled(
-                    rect,
-                    CornerRadius::same(theme::radius_control()),
-                    theme::accent(),
-                );
-            }
-            theme::NavMark::Glass => {
-                // Liquid Glass: полупрозрачная капсула с бликом сверху.
-                let pill = rect.shrink2(Vec2::new(2.0, 2.0));
-                painter.rect(
-                    pill,
-                    CornerRadius::same(255),
-                    theme::glass_highlight(),
-                    Stroke::new(1.0_f32, theme::glass_stroke()),
-                    StrokeKind::Inside,
-                );
-                let glint = Rect::from_min_size(
-                    Pos2::new(pill.left() + 12.0, pill.top() + 2.0),
-                    Vec2::new((pill.width() - 24.0).max(4.0), 1.0),
-                );
-                painter.rect_filled(glint, CornerRadius::same(1), theme::glass_highlight());
-            }
-        }
-    } else if resp.hovered() {
-        painter.rect(
+        painter.rect_filled(
             rect,
             CornerRadius::same(theme::radius_control()),
-            theme::glass_fill(),
-            Stroke::NONE,
-            StrokeKind::Inside,
+            theme::accent().gamma_multiply(0.14),
+        );
+    } else if resp.hovered() {
+        painter.rect_filled(
+            rect,
+            CornerRadius::same(theme::radius_control()),
+            theme::card_hover(),
         );
     }
     let icon_x = if collapsed {
@@ -590,19 +601,18 @@ fn round_icon_button_impl(
     tooltip: &str,
     hover_color: Color32,
 ) -> bool {
+    // Круглые кнопки — заметные: 34 px минимум, иначе на VPN-экране они
+    // теряются рядом с крупными карточками.
+    let size = size.max(34.0);
     let (rect, resp) = ui.allocate_exact_size(Vec2::splat(size), Sense::click());
     let hovered = resp.hovered();
     let fill = if hovered {
         hover_color.gamma_multiply(0.14)
-    } else if theme::glass() {
-        theme::glass_fill()
     } else {
         theme::field()
     };
     let stroke = if hovered {
         Stroke::new(1.0_f32, hover_color.gamma_multiply(0.55))
-    } else if theme::glass() {
-        Stroke::new(1.0_f32, theme::glass_stroke())
     } else {
         Stroke::new(1.0_f32, theme::stroke())
     };
@@ -619,101 +629,8 @@ fn round_icon_button_impl(
         .clicked()
 }
 
-/// Группа вкладок внутри раздела. Форма зависит от стиля: сегменты,
-/// подчёркивание (Fluent) или овальные пилюли (Material).
+/// Группа вкладок внутри раздела: сегментированный переключатель.
 pub fn tabs(ui: &mut Ui, current: &mut usize, labels: &[&str]) {
-    match theme::shape().tabs {
-        theme::TabsKind::Underline => {
-            ui.horizontal(|ui| {
-                ui.spacing_mut().item_spacing.x = 4.0;
-                for (index, label) in labels.iter().enumerate() {
-                    let selected = *current == index;
-                    let galley = ui.painter().layout_no_wrap(
-                        (*label).to_owned(),
-                        egui::FontId::proportional(13.0),
-                        if selected { theme::text() } else { theme::text_dim() },
-                    );
-                    let size = Vec2::new(galley.size().x + 20.0, 34.0);
-                    let (rect, resp) = ui.allocate_exact_size(size, Sense::click());
-                    if resp.hovered() && !selected {
-                        ui.painter().rect_filled(
-                            rect,
-                            CornerRadius::same(theme::radius_control()),
-                            theme::card_hover(),
-                        );
-                    }
-                    ui.painter().galley(
-                        Pos2::new(rect.center().x - galley.size().x / 2.0, rect.top() + 8.0),
-                        galley,
-                        if selected { theme::text() } else { theme::text_dim() },
-                    );
-                    if selected {
-                        ui.painter().rect_filled(
-                            Rect::from_min_size(
-                                Pos2::new(rect.left() + 8.0, rect.bottom() - 3.0),
-                                Vec2::new(rect.width() - 16.0, 2.0),
-                            ),
-                            CornerRadius::same(1),
-                            theme::accent(),
-                        );
-                    }
-                    if resp.clicked() {
-                        *current = index;
-                    }
-                }
-            });
-            return;
-        }
-        theme::TabsKind::Pill => {
-            let glass = theme::glass();
-            egui::Frame::new()
-                .fill(if glass {
-                    theme::glass_fill()
-                } else {
-                    theme::field()
-                })
-                .stroke(if glass {
-                    Stroke::new(1.0_f32, theme::glass_stroke())
-                } else {
-                    Stroke::NONE
-                })
-                .corner_radius(CornerRadius::same(255))
-                .inner_margin(egui::Margin::same(4))
-                .show(ui, |ui| {
-                    ui.spacing_mut().item_spacing.x = 4.0;
-                    ui.horizontal(|ui| {
-                        for (index, label) in labels.iter().enumerate() {
-                            let selected = *current == index;
-                            let button = egui::Button::new(
-                                egui::RichText::new(*label).size(12.5).color(if selected {
-                                    if glass { theme::text() } else { theme::accent() }
-                                } else {
-                                    theme::text_dim()
-                                }),
-                            )
-                            .fill(if selected {
-                                if glass {
-                                    theme::glass_highlight()
-                                } else {
-                                    theme::accent().gamma_multiply(0.16)
-                                }
-                            } else {
-                                Color32::TRANSPARENT
-                            })
-                            .stroke(Stroke::NONE)
-                            .corner_radius(CornerRadius::same(255))
-                            .min_size(Vec2::new(0.0, 30.0));
-                            if ui.add(button).clicked() {
-                                *current = index;
-                            }
-                        }
-                    });
-                });
-            return;
-        }
-        theme::TabsKind::Segmented => {}
-    }
-
     egui::Frame::new()
         .fill(theme::field())
         .stroke(Stroke::new(1.0_f32, theme::stroke()))
@@ -749,14 +666,10 @@ pub fn tabs(ui: &mut Ui, current: &mut usize, labels: &[&str]) {
         });
 }
 
-/// Переключатель: форма и размеры зависят от стиля (Windows, Material, iOS).
+/// Переключатель в стиле Windows: дорожка 40×22, круглый бегунок.
 pub fn switch(ui: &mut Ui, value: &mut bool, label: &str) -> Response {
     let enabled = ui.is_enabled();
-    let (track_w, track_h, knob_r, travel) = match theme::shape().switch {
-        theme::SwitchKind::Windows => (40.0, 22.0, 7.5, 11.0),
-        theme::SwitchKind::Material => (52.0, 32.0, 11.0, 16.0),
-        theme::SwitchKind::Ios => (46.0, 28.0, 10.0, 14.0),
-    };
+    let (track_w, track_h, knob_r, travel) = (40.0, 22.0, 7.5, 11.0);
     ui.horizontal(|ui| {
         ui.spacing_mut().item_spacing.x = 10.0;
         let (rect, track_resp) =
@@ -785,78 +698,24 @@ pub fn switch(ui: &mut Ui, value: &mut bool, label: &str) -> Response {
             t,
         );
         let p = ui.painter();
-        match theme::shape().switch {
-            theme::SwitchKind::Material => {
-                // Material 3: выключен — контур, включён — заливка.
-                let border = if *value {
-                    Stroke::NONE
-                } else {
-                    Stroke::new(2.0_f32, theme::stroke_strong())
-                };
-                p.rect(
-                    rect,
-                    CornerRadius::same(255),
-                    bg,
-                    border,
-                    StrokeKind::Inside,
-                );
-                let r = if *value { 11.0 } else { 8.0 };
-                let x = if *value {
-                    rect.right() - travel
-                } else {
-                    rect.left() + travel
-                };
-                p.circle_filled(
-                    Pos2::new(x, rect.center().y),
-                    r,
-                    if *value { theme::on_accent() } else { theme::text_faint() },
-                );
-            }
-            theme::SwitchKind::Ios => {
-                // iOS: белая «таблетка» с мягкой тенью.
-                p.rect(
-                    rect,
-                    CornerRadius::same(255),
-                    bg,
-                    Stroke::NONE,
-                    StrokeKind::Inside,
-                );
-                let x = if *value {
-                    rect.right() - travel
-                } else {
-                    rect.left() + travel
-                };
-                let knob = Rect::from_center_size(
-                    Pos2::new(x, rect.center().y),
-                    Vec2::splat(knob_r * 2.0),
-                );
-                p.circle_filled(
-                    knob.center(),
-                    knob_r,
-                    if *value { Color32::WHITE } else { theme::text_faint() },
-                );
-            }
-            theme::SwitchKind::Windows => {
-                let border = if *value { theme::accent() } else { theme::stroke_strong() };
-                p.rect(
-                    rect,
-                    CornerRadius::same(255),
-                    bg,
-                    Stroke::new(1.0_f32, border),
-                    StrokeKind::Inside,
-                );
-                let x = if *value {
-                    rect.right() - travel
-                } else {
-                    rect.left() + travel
-                };
-                p.circle_filled(
-                    Pos2::new(x, rect.center().y),
-                    knob_r,
-                    if *value { theme::on_accent() } else { theme::text_faint() },
-                );
-            }
-        }
+        let border = if *value { theme::accent() } else { theme::stroke_strong() };
+        p.rect(
+            rect,
+            CornerRadius::same(255),
+            bg,
+            Stroke::new(1.0_f32, border),
+            StrokeKind::Inside,
+        );
+        let x = if *value {
+            rect.right() - travel
+        } else {
+            rect.left() + travel
+        };
+        p.circle_filled(
+            Pos2::new(x, rect.center().y),
+            knob_r,
+            if *value { theme::on_accent() } else { theme::text_faint() },
+        );
         resp
     })
     .inner
@@ -871,12 +730,12 @@ pub fn power_button(ui: &mut Ui, on: bool) -> bool {
 /// То же, но пока подсистема запускается/останавливается — спиннер и никаких
 /// повторных кликов. Так нажатие видно сразу, а не через тик движка.
 pub fn power_button_state(ui: &mut Ui, on: bool, busy: bool) -> bool {
-    let (rect, resp) = ui.allocate_exact_size(Vec2::splat(32.0), Sense::click());
+    let (rect, resp) = ui.allocate_exact_size(Vec2::splat(48.0), Sense::click());
     if busy {
         let time = ui.input(|i| i.time) as f32;
         draw_spinner(
             ui.painter(),
-            rect.shrink(8.0),
+            rect.shrink(12.0),
             theme::accent(),
             time,
         );
@@ -887,9 +746,9 @@ pub fn power_button_state(ui: &mut Ui, on: bool, busy: bool) -> bool {
     let color = if on { theme::danger() } else { theme::accent() };
     if resp.hovered() {
         ui.painter()
-            .rect_filled(rect, CornerRadius::same(6), color.gamma_multiply(0.16));
+            .rect_filled(rect, CornerRadius::same(12), color.gamma_multiply(0.16));
     }
-    draw_icon(ui.painter(), rect.shrink(7.0), Icon::Power, color);
+    draw_icon(ui.painter(), rect.shrink(11.0), Icon::Power, color);
     resp.on_hover_cursor(egui::CursorIcon::PointingHand)
         .on_hover_text(if on { "Выключить" } else { "Включить" })
         .clicked()
@@ -925,8 +784,6 @@ pub fn action_button(ui: &mut Ui, text: &str, accent: Color32, filled: bool) -> 
         accent
     } else if hovered {
         theme::card_hover()
-    } else if theme::glass() {
-        theme::glass_fill()
     } else {
         theme::card()
     };
@@ -937,11 +794,8 @@ pub fn action_button(ui: &mut Ui, text: &str, accent: Color32, filled: bool) -> 
     } else {
         base
     };
-    let glass = theme::glass();
     let stroke = if filled {
         Stroke::NONE
-    } else if glass {
-        Stroke::new(1.0_f32, theme::glass_stroke())
     } else if hovered {
         Stroke::new(1.0_f32, theme::stroke_strong())
     } else {
@@ -950,14 +804,6 @@ pub fn action_button(ui: &mut Ui, text: &str, accent: Color32, filled: bool) -> 
     let radius = theme::button_radius();
     let painter = ui.painter();
     painter.rect(rect, CornerRadius::same(radius), fill, stroke, StrokeKind::Inside);
-    if glass && !filled {
-        // Блик по верхней кромке капсулы — главная примета Liquid Glass.
-        let glint = Rect::from_min_size(
-            Pos2::new(rect.left() + radius.min(18) as f32, rect.top() + 1.5),
-            Vec2::new((rect.width() - 2.0 * radius.min(18) as f32).max(6.0), 1.0),
-        );
-        painter.rect_filled(glint, CornerRadius::same(1), theme::glass_highlight());
-    }
     let shift = if pressed { 1.0 } else { 0.0 };
     painter.galley(
         rect.center() - galley.size() / 2.0 + Vec2::new(0.0, shift),
@@ -991,12 +837,8 @@ pub fn action_button_busy(ui: &mut Ui, text: &str, accent: Color32, filled: bool
     painter.rect(
         rect,
         CornerRadius::same(theme::button_radius()),
-        if filled { accent.gamma_multiply(0.75) } else if theme::glass() {
-            theme::glass_fill()
-        } else {
-            theme::card()
-        },
-        Stroke::new(1.0_f32, if theme::glass() { theme::glass_stroke() } else { theme::stroke() }),
+        if filled { accent.gamma_multiply(0.75) } else { theme::card() },
+        Stroke::new(1.0_f32, theme::stroke()),
         StrokeKind::Inside,
     );
     draw_spinner(painter, spinner_rect, fg, time);
@@ -1124,6 +966,13 @@ pub fn action_card(ui: &mut Ui, width: f32, data: &CardData<'_>) -> Response {
 
 pub fn draw_icon(painter: &egui::Painter, rect: Rect, icon: Icon, color: Color32) {
     let size = rect.width().min(rect.height()).max(1.0);
+    // Segoe Fluent Icons рисует глиф меньше кегля (примерно 0,8 em), поэтому
+    // при том же размере он выглядел мельче прежнего Material.
+    let size = if super::icons::is_segoe() {
+        size * 1.15
+    } else {
+        size
+    };
     painter.text(
         rect.center(),
         Align2::CENTER_CENTER,

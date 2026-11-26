@@ -186,8 +186,6 @@ pub fn connect() -> Result<(), String> {
 
 #[cfg(test)]
 mod tests {
-    use super::*;
-
     #[test]
     fn parses_proxy_mode_line() {
         // Проверяем сам разбор строки без запуска warp-cli.

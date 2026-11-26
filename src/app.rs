@@ -29,6 +29,8 @@ pub struct App {
     last_size: Option<egui::Vec2>,
     /// Когда последний раз читали системную тему (реестр — не на каждый кадр).
     theme_checked: Option<Instant>,
+    /// Скругление и рамку окна через DWM ставим один раз, когда окно уже есть.
+    frame_styled: bool,
 }
 
 impl App {
@@ -80,6 +82,7 @@ impl App {
             size_dirty: None,
             last_size: None,
             theme_checked: None,
+            frame_styled: false,
         }
     }
 
@@ -106,29 +109,18 @@ impl App {
         }
 
         let painter = ui.painter();
-        if crate::theme::shape().title_centered {
-            // Apple HIG: заголовок по центру, без логотипа слева.
-            painter.text(
-                full.center(),
-                egui::Align2::CENTER_CENTER,
-                "BLOKIROVKA",
-                crate::theme::semibold(12.5),
-                crate::theme::text(),
-            );
-        } else {
-            let logo_rect = egui::Rect::from_min_size(
-                egui::pos2(full.left() + 15.0, full.center().y - 9.0),
-                egui::vec2(18.0, 18.0),
-            );
-            crate::platform::icon::draw_logo(painter, logo_rect);
-            painter.text(
-                egui::pos2(full.left() + 40.0, full.center().y),
-                egui::Align2::LEFT_CENTER,
-                "BLOKIROVKA",
-                crate::theme::semibold(12.5),
-                crate::theme::text(),
-            );
-        }
+        let logo_rect = egui::Rect::from_min_size(
+            egui::pos2(full.left() + 15.0, full.center().y - 9.0),
+            egui::vec2(18.0, 18.0),
+        );
+        crate::platform::icon::draw_logo(painter, logo_rect);
+        painter.text(
+            egui::pos2(full.left() + 40.0, full.center().y),
+            egui::Align2::LEFT_CENTER,
+            "BLOKIROVKA",
+            crate::theme::semibold(12.5),
+            crate::theme::text(),
+        );
 
         // Линия-разделитель под заголовком окна (Fluent).
         painter.line_segment(
@@ -166,6 +158,63 @@ impl App {
     /// Состояние и текущая операция в заголовке: нижней полосы больше нет,
     /// поэтому всё, что раньше жило внизу, показывается здесь.
     fn titlebar_status(&self, ui: &mut egui::Ui, snap: &Snapshot) {
+        // Пропал интернет — это важнее любой текущей операции: пишем прямо в
+        // заголовок, а не отдельной полосой, которая съедает высоту экрана.
+        // Причина появляется только после реальной пробы: до неё `online`
+        // ещё false, и красная плашка на старте была бы ложной тревогой.
+        if !snap.online {
+            let Some(cause) = snap.cause else {
+                if snap.probing {
+                    ui.add_space(12.0);
+                    crate::ui::widgets::spinner(ui, 13.0, crate::theme::text_faint());
+                    ui.add_space(6.0);
+                    ui.label(
+                        egui::RichText::new("проверяю сеть…")
+                            .size(11.5)
+                            .color(crate::theme::text_faint()),
+                    );
+                }
+                return;
+            };
+            let danger = crate::theme::danger();
+            ui.add_space(12.0);
+            if snap.probing {
+                crate::ui::widgets::spinner(ui, 13.0, danger);
+                ui.add_space(6.0);
+            }
+            let button = egui::Button::new(
+                egui::RichText::new(format!("Интернет недоступен · {}", cause.text()))
+                    .size(11.5)
+                    .color(danger),
+            )
+            .fill(crate::theme::tint(danger, 20))
+            .stroke(egui::Stroke::new(1.0_f32, crate::theme::tint(danger, 80)))
+            .corner_radius(egui::CornerRadius::same(crate::theme::radius_control()))
+            .min_size(egui::vec2(0.0, 24.0));
+            let resp = ui
+                .add(button)
+                .on_hover_cursor(egui::CursorIcon::PointingHand)
+                .on_hover_text(match cause {
+                    crate::core::runtime::NetCause::Warp => {
+                        "WARP забирает трафик или DNS. Выключите его — остальные сервисы продолжат работать."
+                    }
+                    crate::core::runtime::NetCause::Cable => "Проверьте кабель, Wi-Fi и роутер.",
+                    crate::core::runtime::NetCause::Vpn => {
+                        "Попробуйте другой сервер или выключите VPN."
+                    }
+                    crate::core::runtime::NetCause::Dns => {
+                        "Проверьте DNS или выключите WARP/VPN и повторите проверку."
+                    }
+                    crate::core::runtime::NetCause::Unknown => {
+                        "Нажмите, чтобы проверить сеть ещё раз."
+                    }
+                });
+            if resp.clicked() {
+                self.handle.send(Command::ProbeNow);
+            }
+            return;
+        }
+
         let activity = Self::activity_text(snap);
         if let Some((label, percent, error)) = activity {
             ui.add_space(12.0);
@@ -212,29 +261,7 @@ impl App {
     fn sidebar(&mut self, ui: &mut egui::Ui) {
         // Панель имеет ровно два состояния: открытая и свёрнутая до иконок.
         let collapsed = self.nav_width < 150.0;
-        if crate::theme::glass() {
-            // Liquid Glass: панель — отдельный плавающий стеклянный слой,
-            // а не полоса во всю высоту окна.
-            let rect = ui.max_rect();
-            let painter = ui.painter();
-            painter.rect(
-                rect,
-                egui::CornerRadius::same(22),
-                crate::theme::glass_fill(),
-                egui::Stroke::new(1.0_f32, crate::theme::glass_stroke()),
-                egui::StrokeKind::Inside,
-            );
-            painter.line_segment(
-                [
-                    egui::pos2(rect.left() + 20.0, rect.top() + 1.0),
-                    egui::pos2(rect.right() - 20.0, rect.top() + 1.0),
-                ],
-                egui::Stroke::new(1.0_f32, crate::theme::glass_highlight()),
-            );
-            ui.add_space(8.0);
-        } else {
-            ui.add_space(6.0);
-        }
+        ui.add_space(6.0);
 
         ui.spacing_mut().item_spacing.y = 2.0;
         for screen in Screen::ALL {
@@ -348,93 +375,6 @@ impl App {
         }
     }
 
-    /// Баннер «пропал интернет»: называет причину и предлагает одно действие.
-    fn net_banner(&self, ui: &mut egui::Ui) {
-        let snap = self.handle.snapshot();
-        if snap.online {
-            return;
-        }
-        let cause = snap.cause.unwrap_or(crate::core::runtime::NetCause::Unknown);
-        let danger = crate::theme::danger();
-        egui::Frame::new()
-            .fill(crate::theme::tint(danger, 26))
-            .stroke(egui::Stroke::new(1.0_f32, crate::theme::tint(danger, 90)))
-            .corner_radius(egui::CornerRadius::same(crate::theme::radius_card()))
-            .inner_margin(egui::Margin::symmetric(14, 9))
-            .show(ui, |ui| {
-                ui.horizontal(|ui| {
-                    crate::ui::widgets::draw_icon(
-                        ui.painter(),
-                        egui::Rect::from_min_size(ui.cursor().min, egui::vec2(16.0, 16.0)),
-                        crate::ui::widgets::Icon::Globe,
-                        danger,
-                    );
-                    ui.add_space(22.0);
-                    ui.vertical(|ui| {
-                        ui.label(
-                            egui::RichText::new(format!(
-                                "Интернет недоступен · {}",
-                                cause.text()
-                            ))
-                            .size(12.5)
-                            .color(crate::theme::text()),
-                        );
-                        ui.label(
-                            egui::RichText::new(match cause {
-                                crate::core::runtime::NetCause::Warp => {
-                                    "WARP забирает трафик или DNS. Выключите его — остальные сервисы продолжат работать."
-                                }
-                                crate::core::runtime::NetCause::Cable => {
-                                    "Проверьте кабель, Wi-Fi и роутер."
-                                }
-                                crate::core::runtime::NetCause::Vpn => {
-                                    "Попробуйте другой сервер или выключите VPN."
-                                }
-                                crate::core::runtime::NetCause::Dns => {
-                                    "Проверьте DNS или выключите WARP/VPN и повторите проверку."
-                                }
-                                crate::core::runtime::NetCause::Unknown => {
-                                    "Запустите проверку ещё раз или перезапустите роутер."
-                                }
-                            })
-                            .size(11.0)
-                            .color(crate::theme::text_faint()),
-                        );
-                    });
-                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                        if crate::ui::widgets::action_button_busy(
-                            ui,
-                            "Проверить снова",
-                            crate::theme::text_dim(),
-                            false,
-                            snap.probing,
-                        ) {
-                            self.handle.send(Command::ProbeNow);
-                        }
-                        if cause == crate::core::runtime::NetCause::Warp {
-                            if ui
-                                .add(
-                                    egui::Button::new(
-                                        egui::RichText::new("Выключить WARP")
-                                            .size(12.0)
-                                            .color(crate::theme::on_accent()),
-                                    )
-                                    .fill(danger)
-                                    .stroke(egui::Stroke::NONE)
-                                    .corner_radius(egui::CornerRadius::same(crate::theme::radius_control()))
-                                    .min_size(egui::vec2(0.0, 28.0)),
-                                )
-                                .clicked()
-                            {
-                                self.handle.send(Command::SetWarp(false));
-                            }
-                        }
-                    });
-                });
-            });
-        ui.add_space(10.0);
-    }
-
     /// Баннер конфликта с WARP: VPN включён, но приостановлен, пока чужой
     /// туннель забирает маршруты. WARP сами не выключаем — только предлагаем.
     /// В режиме локального прокси WARP не конфликтует и баннера нет.
@@ -544,6 +484,8 @@ impl eframe::App for App {
             self.theme_checked = Some(Instant::now());
             if crate::theme::refresh_theme() {
                 crate::theme::reapply(ctx);
+                // Рамка и режим DWM тоже зависят от светлой/тёмной стороны.
+                self.frame_styled = false;
             }
         }
 
@@ -587,6 +529,12 @@ impl eframe::App for App {
         let visible = crate::platform::winapi::window_visible_by_title("BLOKIROVKA");
         if visible {
             self.seen_visible = true;
+            if !self.frame_styled {
+                // Windows 11 сам скругляет окно и рисует тонкую рамку, если
+                // попросить; на Windows 10 вызов просто ничего не делает.
+                crate::platform::winapi::apply_window_frame(crate::theme::is_light());
+                self.frame_styled = true;
+            }
         } else if self.seen_visible && self.hide_frames == 0 {
             // В трее кадры не нужны. Важно: не ставим здесь
             // `request_repaint_after` — eframe под ближайший дедлайн включает
@@ -597,17 +545,11 @@ impl eframe::App for App {
         }
 
         let shape = crate::theme::shape();
-        let glass = shape.glass;
-        crate::theme::paint_window_backdrop(ctx);
         egui::TopBottomPanel::top("titlebar")
             .exact_height(shape.title_h)
             .frame(
                 egui::Frame::new()
-                    .fill(if glass {
-                        egui::Color32::TRANSPARENT
-                    } else {
-                        crate::theme::bg_raised()
-                    })
+                    .fill(crate::theme::bg_raised())
                     .inner_margin(egui::Margin::symmetric(0, 0)),
             )
             .show(ctx, |ui| self.titlebar(ui, ctx));
@@ -617,11 +559,7 @@ impl eframe::App for App {
             .resizable(false)
             .frame(
                 egui::Frame::new()
-                    .fill(if glass {
-                        egui::Color32::TRANSPARENT
-                    } else {
-                        crate::theme::bg_raised()
-                    })
+                    .fill(crate::theme::bg_raised())
                     .inner_margin(egui::Margin::symmetric(shape.nav_pad_x, shape.nav_pad_y)),
             )
             .show(ctx, |ui| self.sidebar(ui));
@@ -630,11 +568,7 @@ impl eframe::App for App {
         egui::CentralPanel::default()
             .frame(
                 egui::Frame::new()
-                    .fill(if glass {
-                        egui::Color32::TRANSPARENT
-                    } else {
-                        crate::theme::bg()
-                    })
+                    .fill(crate::theme::bg())
                     .inner_margin(egui::Margin {
                         left: shape.content_pad_x,
                         right: 4,
@@ -643,8 +577,6 @@ impl eframe::App for App {
                     }),
             )
             .show(ctx, |ui| {
-                crate::theme::paint_backdrop(ui);
-                self.net_banner(ui);
                 self.warp_banner(ui);
                 // Полоса прокрутки появляется только когда содержимое не
                 // помещается: на «Обзоре» её быть не должно.
@@ -871,19 +803,27 @@ enum Caption {
     Close,
 }
 
-/// Кнопки заголовка Fluent: 46×32, скругление 4, красный ховер у «закрыть».
+/// Кнопки заголовка: одинаковые 46×32, скруглённая подложка при наведении,
+/// красный ховер у «закрыть». Минимизация рисуется линией по центру: глиф
+/// шрифта в Segoe Fluent сидит ниже середины и выглядел съехавшим вниз.
 fn window_button(ui: &mut egui::Ui, kind: Caption, maximized: bool) -> bool {
     let (rect, resp) = ui.allocate_exact_size(egui::vec2(46.0, 32.0), egui::Sense::click());
     let hovered = resp.hovered();
+    let pressed = resp.is_pointer_button_down_on();
     let is_close = matches!(kind, Caption::Close);
-    if hovered {
+    if hovered || pressed {
         let bg = if is_close {
             egui::Color32::from_rgb(0xC4, 0x2B, 0x1C)
+        } else if pressed {
+            crate::theme::overlay(28)
         } else {
             crate::theme::overlay(18)
         };
-        ui.painter()
-            .rect_filled(rect, egui::CornerRadius::same(4), bg);
+        ui.painter().rect_filled(
+            rect.shrink2(egui::vec2(2.0, 3.0)),
+            egui::CornerRadius::same(6),
+            bg,
+        );
     }
     let color = if hovered && is_close {
         egui::Color32::WHITE
@@ -891,21 +831,31 @@ fn window_button(ui: &mut egui::Ui, kind: Caption, maximized: bool) -> bool {
         crate::theme::text_dim()
     };
     let icon = match kind {
-        Caption::Minimize => crate::ui::widgets::Icon::Minimize,
-        Caption::Maximize => {
-            if maximized {
-                crate::ui::widgets::Icon::Restore
-            } else {
-                crate::ui::widgets::Icon::CropSquare
-            }
-        }
-        Caption::Close => crate::ui::widgets::Icon::Close,
+        Caption::Minimize => None,
+        Caption::Maximize => Some(if maximized {
+            crate::ui::widgets::Icon::Restore
+        } else {
+            crate::ui::widgets::Icon::Maximize
+        }),
+        Caption::Close => Some(crate::ui::widgets::Icon::Close),
     };
-    crate::ui::widgets::draw_icon(
-        ui.painter(),
-        egui::Rect::from_center_size(rect.center(), egui::vec2(17.0, 17.0)),
-        icon,
-        color,
-    );
+    match icon {
+        Some(icon) => crate::ui::widgets::draw_icon(
+            ui.painter(),
+            egui::Rect::from_center_size(rect.center(), egui::vec2(17.0, 17.0)),
+            icon,
+            color,
+        ),
+        None => {
+            let y = rect.center().y.round() + 0.5;
+            ui.painter().line_segment(
+                [
+                    egui::pos2(rect.center().x - 5.0, y),
+                    egui::pos2(rect.center().x + 5.0, y),
+                ],
+                egui::Stroke::new(1.2_f32, color),
+            );
+        }
+    }
     resp.on_hover_cursor(egui::CursorIcon::PointingHand).clicked()
 }

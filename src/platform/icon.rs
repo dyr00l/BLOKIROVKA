@@ -1,6 +1,6 @@
 //! Логотип и иконки приложения без внешних ассетов.
 //!
-//! Знак — монограмма «B» на скруглённом квадрате с фирменным градиентом.
+//! Знак — разомкнутый замок на скруглённом квадрате: блокировки сняты.
 //! Тот же знак рисуется в заголовке окна, поэтому иконка приложения, трей и
 //! интерфейс выглядят одинаково.
 
@@ -44,7 +44,7 @@ pub fn tray_icon(size: u32, status: Option<[u8; 3]>) -> tray_icon::Icon {
     tray_icon::Icon::from_rgba(rgba, size, size).expect("valid tray icon")
 }
 
-/// Рисует логотип в интерфейсе: скруглённый квадрат и белая «B».
+/// Рисует логотип в интерфейсе: скруглённый квадрат и белый разомкнутый замок.
 pub fn draw_logo(painter: &egui::Painter, rect: egui::Rect) {
     let radius = (rect.width() * 0.26).round() as u8;
     painter.rect_filled(
@@ -52,11 +52,12 @@ pub fn draw_logo(painter: &egui::Painter, rect: egui::Rect) {
         egui::CornerRadius::same(radius),
         crate::theme::accent(),
     );
+    // Глиф Unlock из системного набора иконок: тот же знак, что и в .ico.
     painter.text(
         rect.center(),
         egui::Align2::CENTER_CENTER,
-        "B",
-        crate::theme::semibold(rect.height() * 0.72),
+        '\u{e785}',
+        crate::theme::icon_font(rect.height() * 0.66),
         egui::Color32::WHITE,
     );
 }
@@ -114,8 +115,8 @@ fn render_logo(
                 ];
             }
 
-            // Монограмма B.
-            let glyph_dist = b_sdf(px / n, py / n) * n;
+            // Разомкнутый замок: корпус, скважина и трещина.
+            let glyph_dist = lock_sdf(px / n, py / n) * n;
             let glyph_alpha = smooth_alpha(-glyph_dist, 1.0);
             let mut alpha = bg_alpha;
             if glyph_alpha > 0.0 {
@@ -159,29 +160,43 @@ fn smooth_alpha(d: f32, soft: f32) -> f32 {
     (d / soft).clamp(0.0, 1.0)
 }
 
-/// SDF монограммы B в координатах [0, 1].
-fn b_sdf(x: f32, y: f32) -> f32 {
-    // Стойка.
-    let stem = rounded_rect(x, y, 0.37, 0.46, 0.25, 0.75, 0.035);
-    // Две «чаши»: правая половина кольца, примыкающая к стойке.
-    let top = bowl(x, y, 0.385, 0.135, 0.055);
-    let bottom = bowl(x, y, 0.615, 0.135, 0.055);
-    stem.min(top).min(bottom)
+/// SDF разомкнутого замка в координатах [0, 1]: корпус с трещиной,
+/// скважина и дуга, разорванная справа сверху.
+fn lock_sdf(x: f32, y: f32) -> f32 {
+    // Корпус.
+    let body = rounded_rect(x, y, 0.255, 0.745, 0.525, 0.845, 0.075);
+    // Скважина: круг + короткий книзу.
+    let hole = circle_sdf(x, y, 0.5, 0.635, 0.052)
+        .min(rounded_rect(x, y, 0.482, 0.518, 0.635, 0.745, 0.012));
+    let body = body.max(-hole);
+    // Трещина от верхнего края к правому нижнему углу: замок расколот.
+    let crack = segment_sdf(x, y, 0.552, 0.525, 0.617, 0.845);
+    let body = body.max(0.011 - crack);
+
+    // Дуга: верхняя половина и левая ножка, которая держится за корпус.
+    let d = ((x - 0.5).powi(2) + (y - 0.5).powi(2)).sqrt();
+    let ring = (d - 0.205).max(0.140 - d);
+    let upper = ring.max(y - 0.5);
+    let left_leg = ring.max(y - 0.56).max(x - 0.43);
+    let shackle = upper.min(left_leg);
+    // Разрыв справа сверху — вторая половина дужки «отломалась».
+    let gap = circle_sdf(x, y, 0.648, 0.328, 0.05);
+    let shackle = shackle.max(-gap);
+
+    body.min(shackle)
 }
 
-/// Правая половина кольца: левая часть обрезана и спрятана в стойке.
-fn bowl(x: f32, y: f32, cy: f32, outer: f32, inner: f32) -> f32 {
-    const STEM_RIGHT: f32 = 0.455;
-    if x < STEM_RIGHT {
-        return 1.0e9;
-    }
-    ring(x, y, STEM_RIGHT, cy, outer, inner)
+/// SDF круга.
+fn circle_sdf(x: f32, y: f32, cx: f32, cy: f32, r: f32) -> f32 {
+    ((x - cx).powi(2) + (y - cy).powi(2)).sqrt() - r
 }
 
-/// SDF кольца: отрицательно внутри полосы.
-fn ring(x: f32, y: f32, cx: f32, cy: f32, outer: f32, inner: f32) -> f32 {
-    let d = ((x - cx).powi(2) + (y - cy).powi(2)).sqrt();
-    (d - outer).max(inner - d)
+/// SDF отрезка.
+fn segment_sdf(x: f32, y: f32, ax: f32, ay: f32, bx: f32, by: f32) -> f32 {
+    let (px, py) = (x - ax, y - ay);
+    let (dx, dy) = (bx - ax, by - ay);
+    let t = ((px * dx + py * dy) / (dx * dx + dy * dy)).clamp(0.0, 1.0);
+    ((px - dx * t).powi(2) + (py - dy * t).powi(2)).sqrt()
 }
 
 /// SDF скруглённого прямоугольника.

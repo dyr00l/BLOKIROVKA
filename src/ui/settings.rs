@@ -5,12 +5,11 @@ use eframe::egui;
 use super::widgets::*;
 use super::UiCtx;
 use crate::components::download::Component;
-use crate::core::config::{AppConfig, GameFilter, IpsetMode, ThemeStyle, VpnMode};
+use crate::core::config::{AppConfig, GameFilter, IpsetMode, VpnMode};
 use crate::core::runtime::{Command, SubState};
 use crate::theme;
 
 pub struct SettingsDraft {
-    pub theme: ThemeStyle,
     pub autostart: bool,
     pub start_minimized: bool,
     pub close_to_tray: bool,
@@ -56,7 +55,6 @@ pub struct SettingsDraft {
 impl SettingsDraft {
     pub fn from_config(cfg: &AppConfig) -> Self {
         Self {
-            theme: cfg.ui.theme,
             autostart: cfg.ui.autostart,
             start_minimized: cfg.ui.start_minimized,
             close_to_tray: cfg.ui.close_to_tray,
@@ -112,7 +110,6 @@ impl SettingsDraft {
         cfg.ui.start_minimized = self.start_minimized;
         cfg.ui.close_to_tray = self.close_to_tray;
         cfg.ui.always_admin = self.always_admin;
-        cfg.ui.theme = self.theme;
 
         cfg.vpn.mode = self.mode;
         cfg.vpn.local_port = local_port;
@@ -218,7 +215,7 @@ pub fn show(ui: &mut egui::Ui, ctx: &mut UiCtx) {
         tabs(ui, &mut tab, &["Параметры", "Журнал", "Диагностика"]);
         if tab == 0 {
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                if action_button(ui, "Сохранить", theme::ok(), true) {
+                if action_button(ui, "Сохранить", theme::accent(), true) {
                     save_clicked = true;
                 }
                 if action_button(ui, "Отмена", theme::text_dim(), false) {
@@ -264,59 +261,6 @@ pub fn show(ui: &mut egui::Ui, ctx: &mut UiCtx) {
 
     {
             let draft = inputs.settings.as_mut().expect("draft");
-
-            card(ui, |ui| {
-                section(
-                    ui,
-                    "Оформление",
-                    Some("как выглядит приложение; светлая или тёмная сторона — из Windows"),
-                );
-                let mut chosen = draft.theme;
-                ui.horizontal_wrapped(|ui| {
-                    for style in ThemeStyle::ALL {
-                        let selected = chosen == style;
-                        let fill = if selected {
-                            theme::accent().gamma_multiply(0.16)
-                        } else {
-                            theme::field()
-                        };
-                        let stroke = if selected {
-                            theme::accent()
-                        } else {
-                            theme::stroke()
-                        };
-                        let button = egui::Button::new(
-                            egui::RichText::new(style.label())
-                                .size(12.5)
-                                .color(if selected {
-                                    theme::text()
-                                } else {
-                                    theme::text_dim()
-                                }),
-                        )
-                        .fill(fill)
-                        .stroke(egui::Stroke::new(1.0_f32, stroke))
-                        .corner_radius(egui::CornerRadius::same(theme::radius_control()))
-                        .min_size(egui::vec2(124.0, 34.0));
-                        if ui.add(button).clicked() {
-                            chosen = style;
-                        }
-                    }
-                });
-                if chosen != draft.theme {
-                    draft.theme = chosen;
-                    cfg.ui.theme = chosen;
-                    crate::theme::set_style(chosen);
-                    crate::theme::reapply(ui.ctx());
-                    handle.send(Command::SaveConfig(Box::new(cfg.clone())));
-                    *toast = Some((
-                        format!("Тема: {}", chosen.label()),
-                        std::time::Instant::now(),
-                    ));
-                }
-                small(ui, draft.theme.hint());
-            });
-            ui.add_space(12.0);
 
             card(ui, |ui| {
                 section(

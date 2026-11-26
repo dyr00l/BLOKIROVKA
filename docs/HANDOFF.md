@@ -2,28 +2,28 @@
 
 Документ для следующей модели/разработчика. Здесь только то, что нельзя быстро понять из кода.
 
-## Свежее: четыре стиля оформления
+## Свежее: один стиль и системные иконки
 
-Оформление — это не только палитра. `ThemeStyle` (`Standard`, `Fluent`, `Material`,
-`Apple`) выбирает `Shape` в `src/theme.rs`: радиусы карточек и контролов, высоту
-контролов/навигации/шапки, отступы контента и сайдбара, шаг сетки, тень, вид выбранного
-пункта навигации (`Tint`/`Bar`/`Pill`/`Glass`), вкладок (`Segmented`/`Underline`/`Pill`)
-и переключателя (`Windows`/`Material`/`Ios`). Экраны ничего из этого не задают.
+Тем больше нет: `ThemeStyle` и переключатель «Оформление» удалены. Осталась одна
+палитра (`Palette`) и одна геометрия (`Shape`) в `src/theme.rs` — тёмная и светлая
+версии стандартного стиля. Экраны по-прежнему ничего не задают вручную.
 
-- **Fluent** — как Microsoft Store: Mica-слои, полоска у выбранного пункта, вкладки с
-  подчёркиванием, радиусы 8/4, компактные отступы.
-- **Material 3** — тональные поверхности, овальная навигация и вкладки, капсульные
-  кнопки, радиусы 16/20, крупные отступы, переключатель Material.
-- **Apple HIG Liquid Glass** — градиентный фон окна, плавающий стеклянный сайдбар,
-  полупрозрачные карточки с бликом и тенью, капсульные кнопки, овальные вкладки,
-  переключатель iOS, заголовок окна по центру. Размытия нет: glow-рендерер, эффект
-  собран из слоёв, бликов и градиента (`glass_fill/glass_stroke/glass_highlight`,
-  `paint_window_backdrop`).
-- Переключение в «Настройки → Оформление» применяется сразу (`set_style` + `reapply`)
-  и сохраняется в `UiConfig.theme`. При старте стиль ставит `main.rs`.
-- Шрифт — Inter 400/500/600 (`assets/fonts`, генератор `tools/make_fonts.py`), иконки —
-  подмножество Material Symbols. Иконка exe встроена `build.rs` через `windres`
-  (`assets/blokirovka.ico`, генератор `tools/make_ico.py`).
+- Иконки — родные **Segoe Fluent Icons** (`C:\Windows\Fonts\SegoeIcons.ttf`), стиль
+  Windows 11. Если файла нет (Windows 10), `theme.rs` подставляет встроенное
+  подмножество Material Symbols, а `Icon::glyph()` выбирает кодовую точку по флагу
+  `icons::is_segoe()`. Добавляя иконку, заводите обе точки — `segoe()` и `material()`.
+- Знак приложения — разомкнутый замок: экранный логотип рисуется глифом `E785`
+  (`platform::icon::draw_logo`), exe/трей — тем же знаком в SDF-рендере
+  (`platform/icon.rs`, `lock_sdf`), `assets/blokirovka.ico` — `tools/make_ico.py`.
+- Круглые кнопки — минимум 34 px (`round_icon_button_impl`), питание — 48 px.
+- Шапка окна: кнопки 46×32, минус нарисован по центру, наведение — скруглённый
+  прямоугольник 6 px, закрытие — Win11-красный `#C42B1C`. Скругление окна и тонкая
+  рамка — DWM (`platform::winapi::apply_window_frame`): `DWMWA_WINDOW_CORNER_PREFERENCE`,
+  `DWMWA_BORDER_COLOR`, `DWMWA_USE_IMMERSIVE_DARK_MODE`.
+- «Обзор»: три карточки центрируются по вертикали в свободной высоте
+  (`home.rs::top_pad`). Верхней плашки «Auto: выбран профиль…» больше нет.
+- Ошибка сети живёт в шапке окна (`app.rs::titlebar_status`) и кликабельна
+  («Проверить снова»), отдельной полосы нет.
 
 **Поправка к пункту 1 ниже:** сайдбар больше не тянется мышью. У него ровно два
 состояния — 220 и 64 px, переключатель «Свернуть» внизу; `SidePanel::resizable(false)`.
@@ -144,7 +144,7 @@ Renderer wgpu не поможет: замер выше — 275 МБ.
 
 ### Проверено 26.11
 
-- `cargo check` без предупреждений, `cargo test` — 45 passed / 2 ignored,
+- `cargo check` без предупреждений, `cargo test` — 49 passed / 3 ignored,
   `--check` — exit 0, `check-report.txt` без ошибок.
 - Память (private WS, Task Manager): видимое окно — **74 МБ**, в трее —
   **2,6–3,6 МБ**, CPU в трее ~0,8% ядра; старт с `--silent` — 2,6 МБ.
@@ -152,6 +152,16 @@ Renderer wgpu не поможет: замер выше — 275 МБ.
 - Снимки экранов: Обзор, VPN (Подключение/Маршрутизация), Zapret
   (Профили/Домены), TgWsProxy (Профили/Настройка), Настройки (Настройки/Журнал/
   Диагностика), Сервисы. Вёрстка без наездов, сайдбар, полоса прокрутки справа.
+- Единый стиль и иконки: снимки всех семи экранов на Segoe Fluent Icons; логотип
+  в шапке — разомкнутый замок; углы окна скруглены DWM (проверено пикселями).
+- Остановка обхода DPI проверена отдельным elevated-тестом
+  `components::dpi_native::tests::stop_interrupts_blocked_recv`: `Handle::stop`
+  возвращается за ~1,5 мс через `WinDivertShutdown`, интернет после теста
+  отвечает 204 — регрессия «интернет не вернулся после Zapret» закрыта.
+- Полный подбор профилей проверен elevated-тестом
+  `core::runtime::tests::benchmark_returns_internet`: два профиля, лучший
+  `native-split`, после прогона TCP-коннект наружу проходит без перезапуска
+  приложения (7,9 с).
 - Список процессов в «Диагностике» — топ-8 без вложенной прокрутки: раньше
   последняя строка обрезалась краем карточки.
 - На этой сети `chatgpt.com` отдаёт **403** даже с браузерным User-Agent, при
@@ -206,14 +216,14 @@ vendor/sonicdpi-engine/src/tls.rs:70:71`: разбор SNI читал `payload[p
   **не режутся** (baseline без обхода — 200 OK), поэтому эффективность обхода DPI здесь
   доказать нельзя: проверяется только то, что профили не ломают трафик. Для реальной
   проверки Auto нужна сеть с блокировками.
-- `cargo build` ≈ 8 с инкрементально, `cargo test` — 43 теста, проходят.
+- `cargo build` ≈ 8 с инкрементально, `cargo test` — 49 тестов, проходят.
 
 ## Быстрые команды
 
 ```powershell
 cd D:\BLOKIROVKA
 cargo check                     # быстрая проверка типов
-cargo test                      # 43 теста
+cargo test                      # 49 тестов
 cargo build                     # debug, с консолью (удобно видеть логи)
 cargo build --release           # целевой бинарник: target\release\blokirovka.exe
 .\target\debug\blokirovka.exe --check    # самодиагностика, пишет check-report.txt
@@ -360,8 +370,12 @@ $p = Get-Process blokirovka; $r = New-Object W+R
 - tray-icon 0.26: иконка должна жить в потоке с циклом сообщений Windows. В `App` её держать
   нельзя — окно может быть скрыто, и сообщения не прокачиваются.
 - Встроенный обход DPI живёт в `components::dpi_native`: WinDivert открывается на потоке
-  `dpi-native`, `recv()` блокирующий. Остановка будится UDP-пакетом на `WAKE_PORT` (55555) —
-  этот порт обязан остаться в `udp_ports` фильтра, иначе `Handle::stop` будет ждать таймаут.
+  `dpi-native`, `recv()` блокирующий. Остановка — через `WinDivertShutdown` по сырому
+  дескриптору (`vendor/windivert` + `sonicdpi_platform::shutdown`): это работает, даже
+  когда сеть уже недоступна. UDP-пакет на `WAKE_PORT` (55555) остаётся запасным путём,
+  поэтому порт обязан быть в `udp_ports` фильтра. В цикле `recv` ошибка после shutdown
+  проверяет флаг `stop` и выходит — раньше был `continue`, поток не завершался и держал
+  порты 80/443, из-за чего интернет не возвращался до закрытия приложения.
 - `build.rs` копирует `WinDivert.dll` и `WinDivert64.sys` из `vendor/windivert/x64` в
   `target/<profile>`; драйвер грузится из каталога exe. `build.ps1 -Dist` копирует их в `dist`.
   Без этих двух файлов встроенный обход не стартует (в `--check` будет ошибка).
@@ -409,8 +423,9 @@ $p = Get-Process blokirovka; $r = New-Object W+R
 - `with_decorations(false)` убирает системные зоны resize — они нарисованы вручную в
   `app.rs::handle_resize` (6 px, `ViewportCommand::BeginResize`). Не уменьшать зоны и не
   перекрывать их интерактивными виджетами у краёв.
-- В `CentralPanel` полоса прокрутки — `ScrollBarVisibility::AlwaysVisible`: иначе её
-  появление меняет ширину контента, и экран «дёргается» влево-вправо.
+- В `CentralPanel` полоса прокрутки — `ScrollBarVisibility::VisibleWhenNeeded`, но
+  `auto_shrink([false, false])` держит ширину контента постоянной: скроллбар
+  накладывается справа и не «дёргает» экран. На «Обзоре» его быть не должно.
 - Полный автоподбор профилей на несколько секунд снимает обход и выглядит как «Zapret сам
   выключился». Auto его больше не запускает; перебор — только вручную, а при падениях
   движка профиль меняется по кругу в `ensure_dpi`.
@@ -476,12 +491,19 @@ $p = Get-Process blokirovka; $r = New-Object W+R
 
 ## Иконочный шрифт
 
-- `assets/fonts/icons.ttf` — подмножество Material Symbols Rounded (Apache 2.0),
-  собирается `python tools/make_icons.py <статический MaterialSymbolsRounded.ttf>`
-  (нужен `fonttools`). Кодовые точки берутся из `src/ui/icons.rs`.
+- Основной набор — **Segoe Fluent Icons** из `C:\Windows\Fonts\SegoeIcons.ttf`
+  (Windows 11). Это обычный системный шрифт, в репозиторий не кладётся.
+  `theme::install_fonts` ставит его в семейство `icons` и включает флаг
+  `icons::set_segoe(true)`.
+- Запасной вариант — встроенное подмножество Material Symbols Rounded (Apache 2.0),
+  `assets/fonts/icons.ttf`, генератор `python tools/make_icons.py
+  <статический MaterialSymbolsRounded.ttf>` (нужен `fonttools`). Кодовые точки
+  берутся из `src/ui/icons.rs`; для каждой иконки нужны обе — `segoe()` и `material()`.
 - epaint ищет символ-замену `◻` (U+25FB), а в Material Symbols его нет. Без пустого глифа
   каждый старт пишет в журнал пять `WARN Failed to find replacement characters`. Скрипт
   добавляет пустой `uni25FB` — не убирать этот шаг при пересборке.
+- Иконка exe/трея рисуется кодом (`platform/icon.rs`), `.ico` генерируется
+  `python tools/make_ico.py` и встраивается `build.rs` через `windres`.
 
 ## Следующие шаги (по приоритету)
 

@@ -227,6 +227,62 @@ pub fn window_visible_by_title(title: &str) -> bool {
     }
 }
 
+/// Скругление и тонкая рамка окна средствами DWM (Windows 11).
+///
+/// На Windows 10 атрибуты неизвестны и вызовы просто возвращают ошибку —
+/// окно остаётся прямоугольным, как и было. Цвет рамки — наш `stroke`,
+/// чтобы окно не спорило с палитрой приложения.
+pub fn apply_window_frame(light: bool) {
+    use windows_sys::Win32::Graphics::Dwm::{
+        DWMWA_BORDER_COLOR, DWMWA_USE_IMMERSIVE_DARK_MODE, DWMWA_WINDOW_CORNER_PREFERENCE,
+        DWMWCP_ROUND, DwmSetWindowAttribute,
+    };
+    unsafe {
+        let mut hwnd = FindWindowW(std::ptr::null(), wide("BLOKIROVKA").as_ptr());
+        while !hwnd.is_null() {
+            let mut pid = 0u32;
+            GetWindowThreadProcessId(hwnd, &mut pid);
+            if pid == std::process::id() {
+                break;
+            }
+            hwnd = FindWindowExW(
+                std::ptr::null_mut(),
+                hwnd,
+                std::ptr::null(),
+                wide("BLOKIROVKA").as_ptr(),
+            );
+        }
+        if hwnd.is_null() {
+            return;
+        }
+        let corner: i32 = DWMWCP_ROUND;
+        let _ = DwmSetWindowAttribute(
+            hwnd,
+            DWMWA_WINDOW_CORNER_PREFERENCE as u32,
+            &corner as *const i32 as *const core::ffi::c_void,
+            std::mem::size_of::<i32>() as u32,
+        );
+        let dark: i32 = if light { 0 } else { 1 };
+        let _ = DwmSetWindowAttribute(
+            hwnd,
+            DWMWA_USE_IMMERSIVE_DARK_MODE as u32,
+            &dark as *const i32 as *const core::ffi::c_void,
+            std::mem::size_of::<i32>() as u32,
+        );
+        // COLORREF: 0x00BBGGRR.
+        let stroke = crate::theme::stroke_strong();
+        let color: u32 = stroke.r() as u32
+            | ((stroke.g() as u32) << 8)
+            | ((stroke.b() as u32) << 16);
+        let _ = DwmSetWindowAttribute(
+            hwnd,
+            DWMWA_BORDER_COLOR as u32,
+            &color as *const u32 as *const core::ffi::c_void,
+            std::mem::size_of::<u32>() as u32,
+        );
+    }
+}
+
 /// Прячет все окна процесса, не завершая его.
 ///
 /// Резервный вариант для GUI-бинарников без headless-режима; сейчас не

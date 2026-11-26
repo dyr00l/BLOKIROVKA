@@ -52,8 +52,20 @@ pub trait Interceptor: Send {
         stop_flag: Arc<dyn Fn() -> bool + Send + Sync>,
     ) -> Result<()>;
 
+    /// Сырой дескриптор перехватчика, если бэкенд умеет его отдавать.
+    /// Нужен, чтобы прервать блокирующий приём пакетов из другого потока.
+    fn raw_handle(&self) -> Option<isize> {
+        None
+    }
+
     /// Закрыть дескрипторы и освободить драйвер.
     fn close(&mut self) -> Result<()>;
+}
+
+/// Прерывает блокирующий приём пакетов по сырому дескриптору.
+#[cfg(target_os = "windows")]
+pub fn shutdown(handle: isize) -> bool {
+    windivert::shutdown_raw(handle)
 }
 
 /// Превращает пакет из ОС в решение движка.
