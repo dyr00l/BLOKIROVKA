@@ -13,7 +13,7 @@
 //! score as "junk decoy". Real captured `.bin` decoys give us a real
 //! browser JA3 and pass DPI's "looks like a real browser" gate.
 
-use crate::embedded_fakes::QUIC_INITIAL_GOOGLE;
+use crate::embedded_fakes::ACTIVE_DISCORD_UDP;
 use crate::fakes::{build_fake_clienthello, build_fake_quic_initial};
 use crate::strategy::{
     DiscordVoicePrime, FakeMultidisorder, FakeMultisplit, Fooling, HostFakeSplit, QuicFakeInitial,
@@ -286,9 +286,9 @@ impl Profile {
             // paths override; pass `fake_stun_path` / `fake_discord_path`
             // in the profile to opt out.
             let fake_stun =
-                load_or_build(c.fake_stun_path.as_deref(), || QUIC_INITIAL_GOOGLE.to_vec());
+                load_or_build(c.fake_stun_path.as_deref(), || ACTIVE_DISCORD_UDP.to_vec());
             let fake_discord = load_or_build(c.fake_discord_path.as_deref(), || {
-                QUIC_INITIAL_GOOGLE.to_vec()
+                ACTIVE_DISCORD_UDP.to_vec()
             });
             p.push(DiscordVoicePrime {
                 repeats: c.repeats,
@@ -320,11 +320,10 @@ impl Profile {
     ///   - **YouTube QUIC/UDP/443**: `fake` repeats=11 (bumped from
     ///     6 in v4.4, 24.12.2025; current TSPU drops short bursts)
     ///     with embedded `quic_initial_www_google_com.bin`.
-    ///   - **Discord voice (UDP 19294-19344, 50000-50032)**:
+    ///   - **Discord voice (UDP 19294-19344, 50000-50100)**:
     ///     fake-stun + fake-discord both = embedded
-    ///     `quic_initial_www_google_com.bin`. The dbankcloud-QUIC
-    ///     decoy (used through autumn 2025) stopped passing — TSPU
-    ///     no longer whitelists RU-bank QUIC the way it used to.
+    ///     `ACTIVE_DISCORD_UDP.bin` (Flowseal ALT11). The Google-QUIC
+    ///     decoy used earlier stopped passing TSPU on many ISPs.
     ///
     /// MSS-clamp / kill-rst / ALT11 fake_multisplit are NOT in default —
     /// they live in alt profiles.

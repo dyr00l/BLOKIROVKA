@@ -179,7 +179,10 @@ fn build_client(socks_port: Option<u16>) -> Client {
         .connect_timeout(Duration::from_secs(4))
         .user_agent("Blokirovka/0.1 (network probe)")
         .redirect(reqwest::redirect::Policy::limited(3))
-        .pool_max_idle_per_host(2);
+        .pool_max_idle_per_host(2)
+        // Пробы должны идти тем путём, который задаёт приложение, а не через
+        // HTTP_PROXY/HTTPS_PROXY из окружения: иначе «системный» путь врёт.
+        .no_proxy();
     if let Some(port) = socks_port {
         if let Ok(proxy) = reqwest::Proxy::all(format!("socks5h://127.0.0.1:{port}")) {
             builder = builder.proxy(proxy);

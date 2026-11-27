@@ -22,10 +22,11 @@ pub fn show(ui: &mut egui::Ui, ctx: &mut UiCtx) {
         .filter(|s| s.level == HealthLevel::Ok)
         .count();
 
-    page_header(
+    screen_header(
         ui,
+        "СИСТЕМА",
         "Сервисы",
-        "",
+        "Доступность сервисов и нагрузка на машину",
         |ui| {
             if down > 0
                 && action_button(

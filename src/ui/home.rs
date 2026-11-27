@@ -1,12 +1,14 @@
-﻿//! Главный экран: три подсистемы, режим Auto и «Починить интернет».
+﻿//! Главный экран: состояние сети, три подсистемы, Auto и «Починить интернет».
 //!
-//! Раскладка фиксированная: карточки, ветви Auto и кнопки занимают одно и то
-//! же место при любом состоянии, поэтому экран не «дышит» при переключениях.
+//! Композиция — как на студийном сайте: крупная строка состояния, под ней три
+//! карточки с номерами и мягкое свечение вместо фона. Раскладка фиксированная,
+//! поэтому экран не «дышит» при переключениях.
 
 use eframe::egui;
 
 use super::widgets::*;
 use super::UiCtx;
+use crate::core::health::HealthLevel;
 use crate::core::runtime::{Command, SubState};
 use crate::theme;
 
@@ -21,60 +23,166 @@ pub fn show(ui: &mut egui::Ui, ctx: &mut UiCtx) {
             .size(11.5)
             .color(theme::warn()),
         );
-        ui.add_space(8.0);
+        ui.add_space(10.0);
     }
 
     if !s.admin {
         admin_banner(ui, ctx);
-        ui.add_space(10.0);
+        ui.add_space(14.0);
     }
 
-    // Три плитки стоят по центру свободной высоты, а не липнут к заголовку:
-    // на большом окне это главный смысловой блок экрана.
-    let reserve = REPAIR_H + 10.0 + if s.install.is_some() { 140.0 } else { 0.0 };
-    let block_h = CARD_H + BRANCH_H + AUTO_H;
-    let top_pad = ((ui.available_height() - reserve - block_h) * 0.5).max(0.0);
-    ui.add_space(top_pad);
-
+    hero(ui, ctx);
+    ui.add_space(22.0);
     overview(ui, ctx);
 
     if s.install.is_some() {
-        ui.add_space(12.0);
+        ui.add_space(14.0);
         install_card(ui, ctx);
     }
 
-    // «Починить интернет» — внизу экрана: это последнее действие, когда
-    // ничего не работает. Если содержимое выше не помещается, кнопка идёт
-    // сразу за ним, а не уезжает за край.
-    let reserve = REPAIR_H + 10.0;
-    let gap = (ui.available_height() - reserve).max(14.0);
-    ui.add_space(gap);
+    ui.add_space(24.0);
     repair_footer(ui, ctx);
 }
 
-// ─────────────────────────────────────── основной блок
+// ─────────────────────────────────────── заголовок
 
-const CARD_H: f32 = 150.0;
-const AUTO_H: f32 = 38.0;
-const BRANCH_H: f32 = 30.0;
-const REPAIR_H: f32 = 38.0;
-/// На широком окне три плитки не растягиваются на весь экран: группа
-/// ограничена по ширине и центрируется. На узком окне предел не мешает —
-/// карточки делят доступную ширину поровну.
-const CARD_MAX_W: f32 = 320.0;
+fn hero(ui: &mut egui::Ui, ctx: &mut UiCtx) {
+    let s = ctx.snap;
+    let width = ui.available_width();
+    let height = 126.0;
+    let (rect, _) = ui.allocate_exact_size(egui::vec2(width, height), egui::Sense::hover());
+    let painter = ui.painter().with_clip_rect(rect.expand2(egui::vec2(0.0, 12.0)));
+
+    // Свечение сцены уже нарисовано под содержимым (см. `app.rs`), здесь
+    // только едва заметный тёплый акцент за заголовком.
+    aura(
+        &painter,
+        egui::pos2(rect.right() - width * 0.18, rect.top() + 8.0),
+        260.0,
+        theme::accent(),
+    );
+
+    painter.text(
+        egui::pos2(rect.left(), rect.top() + 1.0),
+        egui::Align2::LEFT_TOP,
+        "СОСТОЯНИЕ СЕТИ",
+        theme::medium(10.5),
+        theme::text_faint(),
+    );
+
+    // Режим — маленькая пилюля справа от надзаголовка.
+    let pill_rect = egui::Rect::from_min_size(
+        egui::pos2(rect.right() - 116.0, rect.top() - 5.0),
+        egui::vec2(116.0, 26.0),
+    );
+    draw_mode_pill(&painter, pill_rect, s.auto);
+
+    let danger = !s.online && s.cause.is_some();
+    let headline = if danger {
+        "Нет доступа к сети"
+    } else if s.probing && s.cause.is_none() {
+        "Проверяю сеть"
+    } else if s.auto {
+        "Интернет под контролем"
+    } else if !s.want_vpn && !s.want_dpi && !s.want_tg {
+        "Всё выключено"
+    } else if s.health == HealthLevel::Down {
+        "Нужна помощь"
+    } else {
+        "Работает вручную"
+    };
+    painter.text(
+        egui::pos2(rect.left(), rect.top() + 24.0),
+        egui::Align2::LEFT_TOP,
+        headline,
+        theme::display(40.0),
+        theme::text(),
+    );
+
+    let active = [s.want_vpn, s.want_dpi, s.want_tg]
+        .iter()
+        .filter(|v| **v)
+        .count();
+    let sub = if let Some(cause) = s.cause.filter(|_| !s.online) {
+        cause.text().to_string()
+    } else if let Some(action) = &s.auto_action {
+        action.clone()
+    } else {
+        let checked = match s.last_probe_secs {
+            Some(secs) if secs < 60 => format!("проверено {secs} с назад"),
+            Some(secs) => format!("проверено {} мин назад", secs / 60),
+            None => "проверка ещё не проходила".to_string(),
+        };
+        let network = if s.network.is_empty() {
+            "сеть неизвестна"
+        } else {
+            &s.network
+        };
+        format!("{network} · включено {active} из 3 · {checked}")
+    };
+    let sub_color = if danger {
+        theme::danger()
+    } else {
+        theme::text_faint()
+    };
+    painter.text(
+        egui::pos2(rect.left(), rect.top() + 82.0),
+        egui::Align2::LEFT_TOP,
+        crate::util::clamp_text(&sub, 110),
+        egui::FontId::proportional(12.5),
+        sub_color,
+    );
+}
+
+fn draw_mode_pill(painter: &egui::Painter, rect: egui::Rect, auto: bool) {
+    painter.rect(
+        rect,
+        egui::CornerRadius::same(theme::RADIUS_PILL),
+        theme::overlay(4),
+        egui::Stroke::new(1.0_f32, theme::stroke()),
+        egui::StrokeKind::Inside,
+    );
+    let color = if auto {
+        theme::accent()
+    } else {
+        theme::text_faint()
+    };
+    painter.circle_filled(
+        egui::pos2(rect.left() + 16.0, rect.center().y),
+        3.0,
+        color,
+    );
+    painter.text(
+        egui::pos2(rect.left() + 28.0, rect.center().y),
+        egui::Align2::LEFT_CENTER,
+        if auto { "Auto включён" } else { "Ручной режим" },
+        egui::FontId::proportional(11.0),
+        if auto { theme::text_dim() } else { theme::text_faint() },
+    );
+}
+
+// ─────────────────────────────────────── карточки подсистем
+
+const CARD_H: f32 = 158.0;
+const AUTO_H: f32 = 40.0;
+const BRANCH_H: f32 = 38.0;
+const REPAIR_H: f32 = 56.0;
+/// На широком окне три карточки не растягиваются на весь экран: группа
+/// ограничена по ширине и центрируется.
+const CARD_MAX_W: f32 = 318.0;
 
 fn overview(ui: &mut egui::Ui, ctx: &mut UiCtx) {
     let width = ui.available_width();
     let total_h = CARD_H + BRANCH_H + AUTO_H;
     let (area, _) = ui.allocate_exact_size(egui::vec2(width, total_h), egui::Sense::hover());
 
-    let gap = 12.0;
-    let card_w = ((width - gap * 2.0) / 3.0).clamp(140.0, CARD_MAX_W);
+    let gap = 16.0;
+    let card_w = ((width - gap * 2.0) / 3.0).clamp(180.0, CARD_MAX_W);
     let group_w = card_w * 3.0 + gap * 2.0;
     let cards_left = area.left() + ((width - group_w) * 0.5).max(0.0);
     let cards_top = area.top();
     let auto_top = cards_top + CARD_H + BRANCH_H;
-    let auto_w = 168.0_f32.min(width * 0.5);
+    let auto_w = 182.0_f32.min(width * 0.6);
     let auto_rect = egui::Rect::from_center_size(
         egui::pos2(area.center().x, auto_top + AUTO_H * 0.5),
         egui::vec2(auto_w, AUTO_H),
@@ -84,18 +192,21 @@ fn overview(ui: &mut egui::Ui, ctx: &mut UiCtx) {
     let auto = s.auto;
     let entries = [
         CardSpec {
+            index: "01",
             active: s.want_vpn,
             state: if s.want_vpn { s.vpn.state } else { SubState::Off },
             icon: Icon::Globe,
             title: "VPN",
         },
         CardSpec {
+            index: "02",
             active: s.want_dpi,
             state: if s.want_dpi { s.dpi.state } else { SubState::Off },
             icon: Icon::Shield,
             title: "Zapret",
         },
         CardSpec {
+            index: "03",
             active: s.want_tg,
             state: if s.want_tg { s.tg.state } else { SubState::Off },
             icon: Icon::Link,
@@ -126,23 +237,41 @@ fn overview(ui: &mut egui::Ui, ctx: &mut UiCtx) {
         }
     }
 
-    // Три статичные линии от Auto к карточкам: раньше по ним бегали точки,
-    // но анимация каждые 33 мс тратила кадры и выглядела случайной.
-    if auto {
-        let painter = ui.painter().with_clip_rect(area.expand(4.0));
-        for card in rects.iter() {
-            let start = egui::pos2(auto_rect.center().x, auto_rect.top() + 3.0);
-            let end = egui::pos2(card.center().x, card.bottom() - 2.0);
-            let c1 = egui::pos2(start.x, start.y - BRANCH_H * 0.55);
-            let c2 = egui::pos2(end.x, end.y + BRANCH_H * 0.75);
-            painter.add(egui::epaint::CubicBezierShape::from_points_stroke(
-                [start, c1, c2, end],
-                false,
-                egui::Color32::TRANSPARENT,
-                egui::Stroke::new(1.2_f32, theme::accent().gamma_multiply(0.35)),
-            ));
-        }
+    // Ветви от карточек к Auto: горизонтальная линия и три вертикальных
+    // штриха. Включённый Auto подсвечивает их акцентом.
+    let branch_y = cards_top + CARD_H + 15.0;
+    let color = if auto {
+        theme::tint(theme::accent(), 130)
+    } else {
+        theme::stroke()
+    };
+    let painter = ui.painter().with_clip_rect(area.expand(4.0));
+    let stroke = egui::Stroke::new(1.0_f32, color);
+    if let (Some(first), Some(last)) = (rects.first(), rects.last()) {
+        painter.line_segment(
+            [
+                egui::pos2(first.center().x, branch_y),
+                egui::pos2(last.center().x, branch_y),
+            ],
+            stroke,
+        );
     }
+    for card in rects.iter() {
+        painter.line_segment(
+            [
+                egui::pos2(card.center().x, card.bottom() + 2.0),
+                egui::pos2(card.center().x, branch_y),
+            ],
+            stroke,
+        );
+    }
+    painter.line_segment(
+        [
+            egui::pos2(area.center().x, branch_y),
+            egui::pos2(area.center().x, auto_rect.top() - 2.0),
+        ],
+        stroke,
+    );
 
     // Кнопка Auto.
     let auto_resp = ui.interact(
@@ -169,37 +298,8 @@ fn overview(ui: &mut egui::Ui, ctx: &mut UiCtx) {
         });
 }
 
-/// «Починить интернет» внизу экрана — отдельно от плиток, чтобы не путалась
-/// с переключателями подсистем.
-fn repair_footer(ui: &mut egui::Ui, ctx: &mut UiCtx) {
-    let s = ctx.snap;
-    let width = ui.available_width();
-    let (area, _) = ui.allocate_exact_size(egui::vec2(width, REPAIR_H), egui::Sense::hover());
-    let rect = egui::Rect::from_center_size(
-        area.center(),
-        egui::vec2(214.0_f32.min(width * 0.6), REPAIR_H),
-    );
-    let resp = ui.interact(
-        rect,
-        ui.id().with("repair_internet"),
-        egui::Sense::click(),
-    );
-    draw_repair_button(
-        ui,
-        rect,
-        resp.hovered(),
-        resp.is_pointer_button_down_on(),
-        s.online,
-        s.repairing,
-    );
-    if resp.clicked() && !s.repairing {
-        repair_internet(ctx);
-    }
-    resp.on_hover_cursor(egui::CursorIcon::PointingHand)
-        .on_hover_text("Проверит причину и включит всё, что нужно для доступа в сеть");
-}
-
 struct CardSpec {
+    index: &'static str,
     active: bool,
     state: SubState,
     icon: Icon,
@@ -211,6 +311,7 @@ fn draw_card(ui: &mut egui::Ui, rect: egui::Rect, spec: &CardSpec, auto: bool) -
     // в Auto — выключает Auto и переключает вручную.
     let resp = ui.interact(rect, ui.id().with(("sub_card", spec.title)), egui::Sense::click());
     let hovered = resp.hovered();
+    let pressed = resp.is_pointer_button_down_on();
     let painter = ui.painter().with_clip_rect(rect.expand(2.0));
     let radius = egui::CornerRadius::same(theme::radius_card());
 
@@ -222,43 +323,47 @@ fn draw_card(ui: &mut egui::Ui, rect: egui::Rect, spec: &CardSpec, auto: bool) -
     let loading = matches!(spec.state, SubState::Starting | SubState::Stopping);
     let error = matches!(spec.state, SubState::Error);
     let missing = matches!(spec.state, SubState::NotInstalled);
-    let pressed = resp.is_pointer_button_down_on();
 
-    // Рамка сначала реагирует на курсор и нажатие и только потом кодирует
-    // состояние: целиком красная рамка — слишком громко для карточки.
     let border = if hovered {
         theme::stroke_strong()
-    } else if auto {
-        theme::stroke()
     } else if error {
-        theme::tint(theme::danger(), 130)
+        theme::tint(theme::danger(), 140)
     } else if loading {
         theme::tint(theme::warn(), 140)
     } else if missing {
-        theme::tint(theme::warn(), 100)
-    } else if spec.active {
-        theme::tint(theme::accent(), 80)
+        theme::tint(theme::warn(), 110)
+    } else if spec.active && !auto {
+        theme::tint(theme::accent(), 90)
     } else {
         theme::stroke()
     };
-    let bg = if pressed {
-        theme::mix(theme::card(), theme::text(), 0.05)
+    let top = if pressed {
+        theme::mix(theme::card(), theme::text(), 0.06)
     } else if hovered {
         theme::card_hover()
-    } else if auto {
-        theme::bg_raised()
     } else if spec.active {
-        theme::mix(theme::card(), theme::accent(), 0.04)
+        theme::mix(theme::card_hover(), color, 0.05)
     } else {
         theme::card()
     };
-    let border_width = theme::card_border();
-    let stroke = if border_width > 0.0 {
-        egui::Stroke::new(border_width, border)
+    if hovered || spec.active {
+        vertical_gradient(&painter, rect, radius.nw as f32, top, theme::card());
+        painter.rect_stroke(
+            rect,
+            radius,
+            egui::Stroke::new(1.0_f32, border),
+            egui::StrokeKind::Inside,
+        );
+        top_highlight(&painter, rect, radius.nw as f32);
     } else {
-        egui::Stroke::NONE
-    };
-    painter.rect(rect, radius, bg, stroke, egui::StrokeKind::Inside);
+        painter.rect(
+            rect,
+            radius,
+            top,
+            egui::Stroke::new(1.0_f32, border),
+            egui::StrokeKind::Inside,
+        );
+    }
 
     // Загрузка идёт по периметру карточки, а не мигает внутри.
     if loading {
@@ -267,54 +372,71 @@ fn draw_card(ui: &mut egui::Ui, rect: egui::Rect, spec: &CardSpec, auto: bool) -
         ui.ctx().request_repaint_after(std::time::Duration::from_millis(33));
     }
 
-    // Подложка иконки — мягкий тон состояния, а глиф остаётся ярким: карточку
-    // видно по цвету, но она не превращается в светофор.
-    let icon_color = if spec.active {
-        color
-    } else {
-        theme::text_dim()
-    };
-    let icon_rect = egui::Rect::from_center_size(
-        egui::pos2(rect.center().x, rect.top() + 42.0),
-        egui::vec2(36.0, 36.0),
-    );
-    painter.rect_filled(
-        icon_rect.expand(8.0),
-        egui::CornerRadius::same(10),
+    // Иконка в квадрате с волосяной рамкой — как строка в Raycast.
+    let icon_box = egui::Rect::from_min_size(rect.min + egui::vec2(18.0, 16.0), egui::vec2(44.0, 44.0));
+    painter.rect(
+        icon_box,
+        egui::CornerRadius::same(14),
         if spec.active {
-            theme::tint(color, 24)
+            color.gamma_multiply(0.10)
         } else {
-            theme::overlay(12)
+            egui::Color32::TRANSPARENT
         },
+        egui::Stroke::new(1.0_f32, theme::stroke()),
+        egui::StrokeKind::Inside,
     );
-    draw_icon(&painter, icon_rect, spec.icon, icon_color);
+    draw_icon(
+        &painter,
+        icon_box.shrink(12.0),
+        spec.icon,
+        if spec.active { color } else { theme::text_dim() },
+    );
+
+    // Номер карточки — справа сверху, почти невидимый: он держит ритм.
+    painter.text(
+        egui::pos2(rect.right() - 18.0, rect.top() + 20.0),
+        egui::Align2::RIGHT_TOP,
+        spec.index,
+        theme::medium(10.0),
+        theme::text_faint().gamma_multiply(0.75),
+    );
 
     painter.text(
-        egui::pos2(rect.center().x, rect.top() + 82.0),
-        egui::Align2::CENTER_CENTER,
+        egui::pos2(rect.left() + 18.0, rect.top() + 78.0),
+        egui::Align2::LEFT_TOP,
         spec.title,
-        theme::semibold(14.5),
+        theme::semibold(17.0),
         theme::text(),
     );
 
-    // Состояние: точка и подпись по центру карточки. В Auto показываем
-    // настоящее состояние — «работает» на ошибке было бы неправдой.
     let (label, label_color) = if !spec.active {
         ("выключен", theme::text_faint())
     } else {
         (spec.state.label(), color)
     };
-    let font = egui::FontId::proportional(12.0);
-    let galley = painter.layout_no_wrap(label.to_owned(), font, label_color);
-    let group_w = 7.0 + 7.0 + galley.size().x;
-    let start_x = rect.center().x - group_w * 0.5;
-    let y = rect.top() + 110.0;
-    painter.circle_filled(egui::pos2(start_x + 3.5, y), 3.5, label_color);
-    painter.galley(
-        egui::pos2(start_x + 14.0, y - galley.size().y * 0.5),
-        galley,
+    painter.circle_filled(
+        egui::pos2(rect.left() + 22.0, rect.top() + 112.0),
+        3.2,
         label_color,
     );
+    painter.text(
+        egui::pos2(rect.left() + 34.0, rect.top() + 104.0),
+        egui::Align2::LEFT_TOP,
+        label,
+        egui::FontId::proportional(12.0),
+        label_color,
+    );
+
+    if spec.active {
+        painter.rect_filled(
+            egui::Rect::from_min_size(
+                egui::pos2(rect.left() + 18.0, rect.bottom() - 18.0),
+                egui::vec2(26.0, 2.0),
+            ),
+            egui::CornerRadius::same(2),
+            color,
+        );
+    }
 
     resp.on_hover_cursor(egui::CursorIcon::PointingHand)
         .on_hover_text(if auto {
@@ -374,84 +496,105 @@ fn rounded_path(rect: egui::Rect, radius: f32, steps: usize) -> Vec<egui::Pos2> 
 
 fn draw_auto_button(ui: &mut egui::Ui, rect: egui::Rect, on: bool, hovered: bool, pressed: bool) {
     let painter = ui.painter().with_clip_rect(rect.expand(2.0));
-    let radius = egui::CornerRadius::same(theme::RADIUS_PILL);
-    let border = if on {
-        theme::accent()
-    } else if hovered {
-        theme::stroke_strong()
+    if on {
+        let top = if pressed {
+            theme::mix(theme::accent(), egui::Color32::BLACK, 0.10)
+        } else if hovered {
+            theme::mix(theme::accent(), egui::Color32::WHITE, 0.08)
+        } else {
+            theme::accent()
+        };
+        gradient_pill(
+            &painter,
+            rect,
+            top,
+            theme::mix(top, egui::Color32::BLACK, 0.18),
+        );
     } else {
-        theme::stroke()
-    };
-    let bg = if on && pressed {
-        theme::mix(theme::accent(), egui::Color32::BLACK, 0.12)
-    } else if on {
-        theme::accent()
-    } else if pressed {
-        theme::mix(theme::card(), theme::text(), 0.06)
-    } else if hovered {
-        theme::card_hover()
-    } else {
-        theme::card()
-    };
-    painter.rect(
-        rect,
-        radius,
-        bg,
-        egui::Stroke::new(1.0_f32, border),
-        egui::StrokeKind::Inside,
-    );
+        painter.rect(
+            rect,
+            egui::CornerRadius::same(theme::RADIUS_PILL),
+            if hovered {
+                theme::overlay(6)
+            } else {
+                egui::Color32::TRANSPARENT
+            },
+            egui::Stroke::new(
+                1.0_f32,
+                if hovered {
+                    theme::stroke_strong()
+                } else {
+                    theme::stroke()
+                },
+            ),
+            egui::StrokeKind::Inside,
+        );
+    }
     let fg = if on { theme::on_accent() } else { theme::text() };
-    let icon_rect = egui::Rect::from_center_size(
-        egui::pos2(rect.left() + 30.0, rect.center().y),
-        egui::vec2(18.0, 18.0),
+    draw_icon(
+        &painter,
+        egui::Rect::from_center_size(
+            egui::pos2(rect.left() + 30.0, rect.center().y),
+            egui::vec2(16.0, 16.0),
+        ),
+        Icon::Spark,
+        fg,
     );
-    draw_icon(&painter, icon_rect, Icon::Spark, fg);
     painter.text(
         egui::pos2(rect.left() + 46.0, rect.center().y),
         egui::Align2::LEFT_CENTER,
-        if on { "Авто включено" } else { "Авто" },
-        theme::semibold(13.5),
+        if on { "Авто включено" } else { "Включить авто" },
+        theme::medium(12.5),
         fg,
     );
     if on {
         painter.circle_filled(
-            egui::pos2(rect.right() - 18.0, rect.center().y),
-            4.0,
+            egui::pos2(rect.right() - 20.0, rect.center().y),
+            3.5,
             fg,
         );
     }
 }
 
-fn draw_repair_button(
-    ui: &mut egui::Ui,
-    rect: egui::Rect,
-    hovered: bool,
-    pressed: bool,
-    online: bool,
-    repairing: bool,
-) {
-    let painter = ui.painter().with_clip_rect(rect.expand(2.0));
-    let color = if repairing {
+/// «Починить интернет» — широкая строка внизу, последнее действие.
+fn repair_footer(ui: &mut egui::Ui, ctx: &mut UiCtx) {
+    let s = ctx.snap;
+    let width = ui.available_width();
+    let (area, _) = ui.allocate_exact_size(egui::vec2(width, REPAIR_H), egui::Sense::hover());
+    let rect = egui::Rect::from_center_size(
+        area.center(),
+        egui::vec2(360.0_f32.min(width), REPAIR_H),
+    );
+    let resp = ui.interact(
+        rect,
+        ui.id().with("repair_internet"),
+        egui::Sense::click(),
+    );
+    let hovered = resp.hovered();
+    let pressed = resp.is_pointer_button_down_on();
+    let color = if s.repairing {
         theme::accent()
-    } else if online {
+    } else if s.online {
         theme::text()
     } else {
         theme::warn()
     };
-    let bg = if pressed {
-        theme::mix(theme::card(), theme::text(), 0.06)
-    } else if hovered {
-        theme::card_hover()
-    } else {
-        theme::card()
-    };
+    let painter = ui.painter().with_clip_rect(rect.expand(2.0));
+    let radius = egui::CornerRadius::same(16);
+    if hovered || s.repairing {
+        painter.rect_filled(rect, radius, theme::overlay(4));
+    }
     painter.rect(
         rect,
-        egui::CornerRadius::same(theme::radius_control()),
-        bg,
+        radius,
+        if pressed {
+            theme::overlay(8)
+        } else {
+            egui::Color32::TRANSPARENT
+        },
         egui::Stroke::new(
             1.0_f32,
-            if repairing {
+            if s.repairing {
                 theme::accent()
             } else if hovered {
                 theme::stroke_strong()
@@ -462,66 +605,71 @@ fn draw_repair_button(
         egui::StrokeKind::Inside,
     );
     let icon_rect = egui::Rect::from_center_size(
-        egui::pos2(rect.left() + 28.0, rect.center().y),
-        egui::vec2(18.0, 18.0),
+        egui::pos2(rect.left() + 30.0, rect.center().y),
+        egui::vec2(20.0, 20.0),
     );
-    draw_icon(
-        &painter,
-        icon_rect,
-        if repairing { Icon::Sync } else { Icon::Healing },
-        color,
-    );
+    if s.repairing {
+        spiner_at(&painter, icon_rect, ui.input(|i| i.time) as f32, color);
+        ui.ctx()
+            .request_repaint_after(std::time::Duration::from_millis(33));
+    } else {
+        draw_icon(&painter, icon_rect, Icon::Healing, color);
+    }
     painter.text(
-        egui::pos2(rect.left() + 44.0, rect.center().y),
+        egui::pos2(rect.left() + 50.0, rect.center().y),
         egui::Align2::LEFT_CENTER,
-        if repairing {
+        if s.repairing {
             "Чиню интернет…"
         } else {
             "Починить интернет"
         },
-        egui::FontId::proportional(13.0),
+        theme::medium(13.0),
         color,
     );
-}
-
-// ─────────────────────────────────────── действия
-
-/// «Починить интернет»: полностью сбрасывает сеть, снимает прокси и DNS-кэш,
-/// затем проверяет доступ. Движок делает это по шагам, UI не блокируется.
-fn repair_internet(ctx: &mut UiCtx) {
-    ctx.send(Command::RepairInternet);
-    ctx.toast("Чиню интернет: выключаю всё, сбрасываю DNS и прокси");
-}
-
-fn action_link(ui: &mut egui::Ui, text: &str, icon: Icon) -> bool {
-    // Иконка слева, текст справа: иначе глиф наезжает на последние буквы.
-    let galley = ui.painter().layout_no_wrap(
-        text.to_owned(),
-        egui::FontId::proportional(12.0),
-        theme::accent(),
-    );
-    let size = egui::vec2(14.0 + 6.0 + galley.size().x + 4.0, 24.0);
-    let (rect, resp) = ui.allocate_exact_size(size, egui::Sense::click());
-    let color = if resp.hovered() {
-        theme::accent()
-    } else {
-        theme::text_dim()
-    };
     draw_icon(
-        ui.painter(),
-        egui::Rect::from_min_size(
-            egui::pos2(rect.left() + 2.0, rect.center().y - 7.0),
-            egui::vec2(14.0, 14.0),
+        &painter,
+        egui::Rect::from_center_size(
+            egui::pos2(rect.right() - 28.0, rect.center().y),
+            egui::vec2(16.0, 16.0),
         ),
-        icon,
-        color,
+        Icon::ArrowForward,
+        if hovered { color } else { theme::text_faint() },
     );
-    ui.painter().galley(
-        egui::pos2(rect.left() + 22.0, rect.center().y - galley.size().y / 2.0),
-        galley,
-        theme::accent(),
+    if resp.clicked() && !s.repairing {
+        ctx.send(Command::RepairInternet);
+        ctx.toast("Чиню интернет: выключаю всё, сбрасываю DNS и прокси");
+    }
+    resp.on_hover_cursor(egui::CursorIcon::PointingHand)
+        .on_hover_text("Проверит причину и включит всё, что нужно для доступа в сеть");
+}
+
+/// Спиннер внутри уже выделенного прямоугольника.
+fn spiner_at(
+    painter: &egui::Painter,
+    rect: egui::Rect,
+    time: f32,
+    color: egui::Color32,
+) {
+    let radius = (rect.width().min(rect.height()) * 0.5 - 1.0).max(2.0);
+    let center = rect.center();
+    painter.circle_stroke(
+        center,
+        radius,
+        egui::Stroke::new(1.6_f32, color.gamma_multiply(0.18)),
     );
-    resp.on_hover_cursor(egui::CursorIcon::PointingHand).clicked()
+    let start = time * 3.4;
+    let sweep = 4.3_f32;
+    let segments = 24;
+    let points: Vec<egui::Pos2> = (0..=segments)
+        .map(|i| {
+            let angle = start + sweep * (i as f32 / segments as f32);
+            egui::pos2(center.x + radius * angle.cos(), center.y + radius * angle.sin())
+        })
+        .collect();
+    painter.add(egui::epaint::Shape::line(
+        points,
+        egui::Stroke::new(1.8_f32, color),
+    ));
 }
 
 // ─────────────────────────────────────── баннеры
@@ -530,18 +678,18 @@ fn action_link(ui: &mut egui::Ui, text: &str, icon: Icon) -> bool {
 fn admin_banner(ui: &mut egui::Ui, ctx: &mut UiCtx) {
     card(ui, |ui| {
         ui.horizontal(|ui| {
-            icon_badge(ui, Icon::Shield, theme::warn(), 32.0);
+            icon_badge(ui, Icon::Shield, theme::warn(), 36.0);
             ui.add_space(12.0);
-            let actions = 200.0;
+            let actions = 210.0;
             let text_w = (ui.available_width() - actions - 8.0).max(120.0);
             ui.allocate_ui_with_layout(
-                egui::vec2(text_w, 36.0),
+                egui::vec2(text_w, 38.0),
                 egui::Layout::top_down(egui::Align::Min),
                 |ui| {
-                    ui.spacing_mut().item_spacing.y = 1.0;
+                    ui.spacing_mut().item_spacing.y = 2.0;
                     ui.label(
                         egui::RichText::new("Ограниченный режим")
-                            .font(theme::semibold(14.0))
+                            .font(theme::medium(13.5))
                             .color(theme::warn()),
                     );
                     ui.add(
@@ -549,7 +697,7 @@ fn admin_banner(ui: &mut egui::Ui, ctx: &mut UiCtx) {
                             egui::RichText::new(
                                 "Дайте права один раз — Auto включит Zapret, а UAC больше не появится.",
                             )
-                            .size(12.0)
+                            .size(11.5)
                             .color(theme::text_dim()),
                         )
                         .truncate(),
@@ -557,7 +705,7 @@ fn admin_banner(ui: &mut egui::Ui, ctx: &mut UiCtx) {
                 },
             );
             ui.allocate_ui_with_layout(
-                egui::vec2(ui.available_width(), 32.0),
+                egui::vec2(ui.available_width(), 34.0),
                 egui::Layout::right_to_left(egui::Align::Center),
                 |ui| {
                     if action_button(ui, "Перезапустить с правами", theme::warn(), false) {
@@ -587,39 +735,40 @@ fn install_card(ui: &mut egui::Ui, ctx: &mut UiCtx) {
     } else {
         theme::accent()
     };
-    egui::Frame::new()
-        .fill(theme::card())
-        .stroke(egui::Stroke::new(1.0_f32, theme::stroke()))
-        .corner_radius(egui::CornerRadius::same(theme::radius_card()))
-        .inner_margin(egui::Margin::symmetric(16, 9))
-        .show(ui, |ui| {
-            ui.set_min_width(ui.available_width());
-            ui.horizontal(|ui| {
-                ui.label(
-                    egui::RichText::new(format!("Установка · {}", install.component))
-                        .size(12.5)
-                        .color(theme::text()),
-                );
-                ui.add(
-                    egui::ProgressBar::new(install.percent)
-                        .fill(color)
-                        .desired_width(120.0)
-                        .desired_height(4.0),
-                );
-                ui.allocate_ui_with_layout(
-                    egui::vec2(ui.available_width(), 18.0),
-                    egui::Layout::right_to_left(egui::Align::Center),
-                    |ui| {
-                        ui.label(
-                            egui::RichText::new(&install.message)
-                                .size(11.0)
-                                .color(theme::text_faint()),
-                        );
-                    },
-                );
-            });
-            if let Some(err) = &install.error {
-                ui.label(egui::RichText::new(err).size(11.0).color(theme::danger()));
-            }
+    card(ui, |ui| {
+        ui.horizontal(|ui| {
+            spiner_at(
+                ui.painter(),
+                egui::Rect::from_min_size(ui.cursor().min, egui::vec2(18.0, 18.0)),
+                ui.input(|i| i.time) as f32,
+                color,
+            );
+            ui.add_space(10.0);
+            ui.label(
+                egui::RichText::new(format!("Установка · {}", install.component))
+                    .font(theme::medium(13.0))
+                    .color(theme::text()),
+            );
+            ui.add(
+                egui::ProgressBar::new(install.percent)
+                    .fill(color)
+                    .desired_width(140.0)
+                    .desired_height(3.0),
+            );
+            ui.allocate_ui_with_layout(
+                egui::vec2(ui.available_width(), 18.0),
+                egui::Layout::right_to_left(egui::Align::Center),
+                |ui| {
+                    ui.label(
+                        egui::RichText::new(&install.message)
+                            .size(11.0)
+                            .color(theme::text_faint()),
+                    );
+                },
+            );
         });
+        if let Some(err) = &install.error {
+            ui.label(egui::RichText::new(err).size(11.0).color(theme::danger()));
+        }
+    });
 }

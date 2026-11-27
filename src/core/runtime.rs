@@ -498,6 +498,12 @@ pub struct Engine {
     dpi_fail_streak: u32,
     /// Сколько профилей уже перебрали на этой сети.
     dpi_rotations: u32,
+    /// Сколько смен профиля подряд случилось именно из-за жалоб на трафик
+    /// (а не из-за падения движка). Когда проба снова зелёная — сбрасываем.
+    dpi_recovery_streak: u32,
+    /// Пауза между сменами профиля по жалобе: проба успевает пройти заново,
+    /// поэтому мы не крутим профили быстрее, чем видим результат.
+    dpi_recovery_at: Option<Instant>,
     vpn_key: Option<String>,
     tg_key: Option<String>,
     /// Дефер-проверка после запуска: тик не спит 0,9–1,1 с, а возвращается
@@ -661,6 +667,8 @@ impl Engine {
             dpi_started_at: None,
             dpi_fail_streak: 0,
             dpi_rotations: 0,
+            dpi_recovery_streak: 0,
+            dpi_recovery_at: None,
             vpn_key: None,
             tg_key: None,
             dpi_verify_at: None,
@@ -2006,6 +2014,10 @@ impl Engine {
             .collect();
 
         if failing.is_empty() {
+            // Проба снова зелёная — счётчик аварийных смен профиля обнуляем:
+            // следующий сбой снова получит полный круг.
+            self.dpi_recovery_streak = 0;
+            self.dpi_recovery_at = None;
             // Прямой путь снова работает — можно убрать авто-VPN.
             if self.auto_vpn_active
                 && self.vpn.info.state.is_running()
@@ -2099,6 +2111,15 @@ impl Engine {
                 return;
             }
         }
+        // 3. Обход уже работает, но трафик не идёт: меняем профиль сразу,
+        // не дожидаясь, пока это заметит человек. Раньше в такой ситуации
+        // приложение просто ждало и выглядело «включённым без интернета».
+        if self.cfg.dpi.enabled_on_start
+            && self.dpi.info.state == SubState::Running
+            && self.try_dpi_recovery(&names)
+        {
+            return;
+        }
         if self.cfg.auto.escalate_to_vpn && !self.cfg.vpn.enabled_on_start {
             if self.servers.is_empty() {
                 if !self.warned_no_server {
@@ -2123,6 +2144,16 @@ impl Engine {
                 format!("{names}: направляю через VPN"),
             );
             self.auto_action = Some((format!("Auto: VPN для {names}"), Instant::now()));
+            // Обход DPI эти домены уже не взял: убираем их из его hostlist,
+            // иначе один и тот же поток обрабатывают и TUN, и WinDivert —
+            // именно от этого разваливался голос Discord.
+            if self.cfg.dpi.enabled_on_start {
+                for domain in &failing_domains {
+                    if !self.cfg.dpi.hostlist_exclude.contains(domain) {
+                        self.cfg.dpi.hostlist_exclude.push(domain.clone());
+                    }
+                }
+            }
             self.learned.add_vpn_domains(&self.network, &failing_domains);
             self.learned_dirty = true;
             for d in failing_domains {
@@ -2178,6 +2209,8 @@ impl Engine {
                 self.dpi_started_at = Some(Instant::now());
                 self.dpi_fail_streak = 0;
                 self.dpi_rotations = 0;
+                self.dpi_recovery_streak = 0;
+                self.dpi_recovery_at = None;
                 self.dpi.set(SubState::Running, format!("профиль {name}"));
                 self.log(
                     LogLevel::Info,
@@ -2207,7 +2240,7 @@ impl Engine {
                 );
                 self.dpi.retry_at = Some(Instant::now() + delay);
                 if self.cfg.dpi.auto_strategy {
-                    self.rotate_strategy();
+                    self.rotate_strategy(Duration::from_secs(4));
                 }
             }
             return;
@@ -2217,10 +2250,43 @@ impl Engine {
         let strategy = self.choose_strategy();
         let domains = self.dpi_domains();
         let key = format!("{}|{}", strategy.id, domains.join("\u{1}"));
+        let alive = self
+            .dpi_native
+            .as_ref()
+            .map(|h| !h.is_finished())
+            .unwrap_or(false);
         if self.dpi.info.state == SubState::Running
-            && self.dpi_native.is_some()
+            && alive
             && self.dpi_key.as_deref() == Some(key.as_str())
         {
+            return;
+        }
+        // Движок мог умереть уже после успешного старта (драйвер, паника).
+        // Раньше состояние оставалось «работает», а трафик шёл без обхода:
+        // именно так Discord «подключается и отваливается».
+        if self.dpi.info.state == SubState::Running && !alive {
+            let err = self.dpi_native.take().map(|handle| {
+                let err = handle.error();
+                handle.stop();
+                err
+            });
+            let delay = self.dpi_backoff();
+            self.dpi_key = None;
+            self.dpi.set(SubState::Error, "движок остановился");
+            self.dpi.retry_at = Some(Instant::now() + delay);
+            self.log(
+                LogLevel::Warn,
+                "zapret",
+                format!(
+                    "встроенный обход остановился: {} · перезапуск через {} с",
+                    err.flatten()
+                        .unwrap_or_else(|| "поток движка завершился".into()),
+                    delay.as_secs()
+                ),
+            );
+            if self.cfg.dpi.auto_strategy {
+                self.rotate_strategy(Duration::from_secs(5));
+            }
             return;
         }
         if self
@@ -2267,14 +2333,16 @@ impl Engine {
                 );
                 self.dpi.retry_at = Some(Instant::now() + delay);
                 if self.cfg.dpi.auto_strategy {
-                    self.rotate_strategy();
+                    self.rotate_strategy(Duration::from_secs(4));
                 }
             }
         }
     }
 
     /// Следующий профиль по кругу. Возвращает true, если профиль сменился.
-    fn rotate_strategy(&mut self) -> bool {
+    /// `delay` — пауза перед перезапуском: при падении движка ждём дольше,
+    /// при жалобе на трафик перезапускаем сразу.
+    fn rotate_strategy(&mut self, delay: Duration) -> bool {
         let current = self
             .cfg
             .dpi
@@ -2296,7 +2364,7 @@ impl Engine {
         self.dpi_rotations = self.dpi_rotations.saturating_add(1);
         self.cfg.dpi.strategy = Some(next.id.to_string());
         self.dpi_key = None;
-        self.dpi.retry_at = Some(Instant::now() + Duration::from_secs(4));
+        self.dpi.retry_at = Some(Instant::now() + delay);
         self.learned_mut_best(next.id);
         self.save_config();
         self.log(
@@ -2311,6 +2379,69 @@ impl Engine {
                     .unwrap_or("текущий"),
                 next.name,
                 self.dpi_rotations,
+                dpi_native::PROFILES.len()
+            ),
+        );
+        true
+    }
+
+    /// Трафик не идёт, хотя обход запущен: сразу меняем профиль, не дожидаясь
+    /// падения движка. Пауза между сменами нужна, чтобы новая проба успела
+    /// пройти: иначе мы крутили бы профили быстрее, чем видим результат.
+    fn try_dpi_recovery(&mut self, names: &str) -> bool {
+        if !self.admin || self.bench.lock().view.running {
+            return false;
+        }
+        // Профиль, выбранный вручную, не трогаем: человек знает лучше.
+        if !self.cfg.dpi.auto_strategy {
+            return false;
+        }
+        let Some(started) = self.dpi_started_at else {
+            return false;
+        };
+        // Даём обходу шанс: драйвер поднимается не мгновенно, а первая проба
+        // после старта и так снимается позже.
+        if started.elapsed() < Duration::from_secs(15) {
+            return false;
+        }
+        if self
+            .dpi_recovery_at
+            .map(|t| t > Instant::now())
+            .unwrap_or(false)
+        {
+            return false;
+        }
+        // Перебрали все профили — дальше только VPN (Auto решит сам).
+        if self.dpi_recovery_streak as usize >= dpi_native::PROFILES.len() {
+            return false;
+        }
+        // Реагируем только на пробу, снятую после запуска обхода.
+        if self.last_probe.map(|t| t < started).unwrap_or(true) {
+            return false;
+        }
+        if !self.rotate_strategy(Duration::from_secs(0)) {
+            return false;
+        }
+        self.dpi_recovery_streak = self.dpi_recovery_streak.saturating_add(1);
+        self.dpi_recovery_at = Some(Instant::now() + Duration::from_secs(45));
+        // Auto не должен в это же время эскалировать в VPN: сначала смотрим,
+        // помог ли новый профиль.
+        self.cooldown_until = Some(Instant::now() + Duration::from_secs(20));
+        self.last_probe = None;
+        let next = self
+            .cfg
+            .dpi
+            .strategy
+            .as_deref()
+            .and_then(dpi_native::profile)
+            .map(|p| p.name)
+            .unwrap_or("следующий профиль");
+        self.log(
+            LogLevel::Warn,
+            "zapret",
+            format!(
+                "{names}: обход не помогает — сразу переключаю на «{next}» ({}/{})",
+                self.dpi_recovery_streak,
                 dpi_native::PROFILES.len()
             ),
         );
@@ -2435,6 +2566,33 @@ impl Engine {
             &self.cfg.dpi.hostlist_exclude,
             learned,
         )
+    }
+
+    /// Домены, которые сейчас держит Zapret. В раздельном VPN их отдавать
+    /// нельзя: один и тот же поток обрабатывают TUN и WinDivert, и голос
+    /// Discord «подключается и отваливается». Исключение — домены, которые
+    /// Auto уже отправил в VPN: значит, обход именно там не справился.
+    fn dpi_owned_domains(&self) -> Vec<String> {
+        if !(self.cfg.dpi.enabled_on_start
+            && matches!(
+                self.dpi.info.state,
+                SubState::Running | SubState::Starting
+            ))
+        {
+            return Vec::new();
+        }
+        let learned: &[String] = self
+            .learned
+            .network(&self.network)
+            .map(|net| net.vpn_domains.as_slice())
+            .unwrap_or(&[]);
+        targets::services()
+            .iter()
+            .flat_map(|s| s.domains.iter())
+            .filter(|d| d.parse::<std::net::IpAddr>().is_err())
+            .filter(|d| !learned.iter().any(|known| known == *d))
+            .map(|d| d.to_string())
+            .collect()
     }
 
     async fn stop_dpi(&mut self) {
@@ -2568,6 +2726,16 @@ impl Engine {
                 if !params.split_domains.contains(&domain) {
                     params.split_domains.push(domain);
                 }
+            }
+        }
+        // Пока Zapret работает, VPN не должен забирать те же домены: двойная
+        // обработка (TUN + WinDivert) ломает TLS и голосовые UDP-потоки.
+        if !params.full_tunnel {
+            let owned = self.dpi_owned_domains();
+            if !owned.is_empty() {
+                params
+                    .split_domains
+                    .retain(|domain| !owned.iter().any(|own| own == domain));
             }
         }
         if !self.admin {

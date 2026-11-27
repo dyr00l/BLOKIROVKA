@@ -16,8 +16,9 @@ pub fn show(ui: &mut egui::Ui, ctx: &mut UiCtx) {
         .filter(|l| matches!(l.level, LogLevel::Warn | LogLevel::Error))
         .count();
 
-    page_header(
+    screen_header(
         ui,
+        "ДИАГНОСТИКА",
         "Журнал",
         &format!("{total} строк · предупреждений и ошибок: {errors}"),
         |ui| {

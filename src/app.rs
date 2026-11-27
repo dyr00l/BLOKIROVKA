@@ -96,7 +96,7 @@ impl App {
     fn titlebar(&mut self, ui: &mut egui::Ui, ctx: &egui::Context) {
         let snap = self.handle.snapshot();
         let full = ui.max_rect();
-        let controls = 138.0;
+        let controls = 150.0;
         // Тянем окно за всю свободную часть панели, включая логотип и статус.
         let drag_rect = egui::Rect::from_min_max(
             egui::pos2(full.min.x + 4.0, full.min.y + 4.0),
@@ -116,22 +116,43 @@ impl App {
         }
 
         let painter = ui.painter();
-        // Знак компактный: 14 px — оптически он не крупнее строки заголовка
-        // и не спорит с подписями в шапке.
+        // Заголовок окна — тонкая строка без «шапки»: знак, название,
+        // раздел через точку. Всё остальное живёт в боковой панели.
         let logo_rect = egui::Rect::from_min_size(
-            egui::pos2(full.left() + 14.0, full.center().y - 7.0),
-            egui::vec2(14.0, 14.0),
+            egui::pos2(full.left() + 20.0, full.center().y - 9.0),
+            egui::vec2(18.0, 18.0),
         );
         crate::platform::icon::draw_logo(painter, logo_rect);
-        painter.text(
-            egui::pos2(full.left() + 35.0, full.center().y),
-            egui::Align2::LEFT_CENTER,
-            "BLOKIROVKA",
-            crate::theme::semibold(12.5),
+        let word = painter.layout_no_wrap(
+            "BLOKIROVKA".to_owned(),
+            crate::theme::medium(11.0),
             crate::theme::text(),
         );
+        let word_x = full.left() + 46.0;
+        let word_w = word.size().x;
+        painter.galley(
+            egui::pos2(word_x, full.center().y - word.size().y * 0.5),
+            word,
+            crate::theme::text(),
+        );
+        let dot_x = word_x + word_w + 11.0;
+        painter.text(
+            egui::pos2(dot_x, full.center().y),
+            egui::Align2::LEFT_CENTER,
+            "·",
+            egui::FontId::proportional(13.0),
+            crate::theme::text_faint(),
+        );
+        painter.text(
+            egui::pos2(dot_x + 11.0, full.center().y),
+            egui::Align2::LEFT_CENTER,
+            self.screen.title(),
+            egui::FontId::proportional(11.5),
+            crate::theme::text_faint(),
+        );
 
-        // Линия-разделитель под заголовком окна (Fluent).
+        // Волосяная линия под заголовком: отделяет окно от содержимого,
+        // не превращаясь в «панель».
         painter.line_segment(
             [
                 egui::pos2(full.left(), full.bottom() - 0.5),
@@ -160,7 +181,7 @@ impl App {
                 // Тире — обычное сворачивание в панель задач, не в трей.
                 ctx.send_viewport_cmd(egui::ViewportCommand::Minimized(true));
             }
-            ui.add_space(14.0);
+            ui.add_space(16.0);
             self.titlebar_status(ui, &snap);
         });
     }
@@ -222,6 +243,8 @@ impl App {
             if resp.clicked() {
                 self.handle.send(Command::ProbeNow);
             }
+            ui.add_space(5.0);
+            crate::ui::widgets::status_dot(ui, danger);
             return;
         }
 
@@ -268,15 +291,36 @@ impl App {
             ("выключено", crate::theme::text_faint())
         };
         ui.add_space(12.0);
-        ui.label(egui::RichText::new(text).size(11.5).color(color));
+        ui.label(
+            egui::RichText::new(text)
+                .font(crate::theme::medium(11.0))
+                .color(color),
+        );
+        ui.add_space(4.0);
+        crate::ui::widgets::status_dot(ui, color);
     }
 
     fn sidebar(&mut self, ui: &mut egui::Ui) {
         // Панель имеет ровно два состояния: открытая и свёрнутая до иконок.
         let collapsed = self.nav_width < 150.0;
-        ui.add_space(6.0);
+        // Волосяная граница панели: она отделяет навигацию от сцены,
+        // не создавая второй «панельный» цвет.
+        let full = ui.max_rect();
+        let pad = crate::theme::shape().nav_pad_x as f32;
+        ui.painter().line_segment(
+            [
+                egui::pos2(full.right() + pad, full.top() - 18.0),
+                egui::pos2(full.right() + pad, full.bottom() + 18.0),
+            ],
+            egui::Stroke::new(1.0_f32, crate::theme::stroke()),
+        );
 
-        ui.spacing_mut().item_spacing.y = 2.0;
+        if collapsed {
+            ui.add_space(12.0);
+        } else {
+            crate::ui::widgets::nav_section(ui, "РАЗДЕЛЫ");
+        }
+        ui.spacing_mut().item_spacing.y = 3.0;
         for screen in Screen::ALL {
             if crate::ui::widgets::nav_item_state(
                 ui,
@@ -289,19 +333,9 @@ impl App {
             }
         }
 
-        // Внизу — «Настройки» и переключатель панели: журнал и служебная
-        // информация живут внутри настроек.
+        // Внизу — переключатель панели, «Настройки» и версия: журнал и
+        // служебная информация живут внутри настроек.
         ui.with_layout(egui::Layout::bottom_up(egui::Align::Min), |ui| {
-            ui.add_space(2.0);
-            if crate::ui::widgets::nav_item_state(
-                ui,
-                self.screen == Screen::Settings,
-                Screen::Settings.icon(),
-                Screen::Settings.title(),
-                collapsed,
-            ) {
-                self.screen = Screen::Settings;
-            }
             ui.add_space(2.0);
             let (icon, label) = if collapsed {
                 (crate::ui::widgets::Icon::ChevronRight, "Развернуть")
@@ -311,7 +345,25 @@ impl App {
             if crate::ui::widgets::nav_item_state(ui, false, icon, label, collapsed) {
                 self.toggle_nav(collapsed);
             }
-            ui.add_space(6.0);
+            ui.add_space(3.0);
+            if crate::ui::widgets::nav_item_state(
+                ui,
+                self.screen == Screen::Settings,
+                Screen::Settings.icon(),
+                Screen::Settings.title(),
+                collapsed,
+            ) {
+                self.screen = Screen::Settings;
+            }
+            if !collapsed {
+                ui.add_space(10.0);
+                ui.label(
+                    egui::RichText::new(format!("версия {}", env!("CARGO_PKG_VERSION")))
+                        .size(10.0)
+                        .color(crate::theme::text_faint().gamma_multiply(0.85)),
+                );
+            }
+            ui.add_space(4.0);
         });
     }
 
@@ -573,7 +625,7 @@ impl eframe::App for App {
             .exact_height(shape.title_h)
             .frame(
                 egui::Frame::new()
-                    .fill(crate::theme::bg_raised())
+                    .fill(crate::theme::bg())
                     .inner_margin(egui::Margin::symmetric(0, 0)),
             )
             .show(ctx, |ui| self.titlebar(ui, ctx));
@@ -583,24 +635,47 @@ impl eframe::App for App {
             .resizable(false)
             .frame(
                 egui::Frame::new()
-                    .fill(crate::theme::bg_raised())
+                    .fill(crate::theme::bg())
                     .inner_margin(egui::Margin::symmetric(shape.nav_pad_x, shape.nav_pad_y)),
             )
             .show(ctx, |ui| self.sidebar(ui));
         let _ = nav_panel;
+
+        // Содержимое не растягивается на весь широкий монитор: колонка
+        // ограничена ~1000 px и центрируется, как на студийных сайтах.
+        let inner_w = (ctx.screen_rect().width() - self.nav_width).max(320.0);
+        let side_pad = ((inner_w - 1000.0) * 0.5).clamp(28.0, 200.0);
 
         egui::CentralPanel::default()
             .frame(
                 egui::Frame::new()
                     .fill(crate::theme::bg())
                     .inner_margin(egui::Margin {
-                        left: shape.content_pad_x,
-                        right: 4,
-                        top: shape.content_pad_y,
+                        left: side_pad as i8,
+                        right: (side_pad - 8.0).max(14.0) as i8,
+                        top: 30,
                         bottom: shape.content_pad_y,
                     }),
             )
             .show(ctx, |ui| {
+                // Фоновое свечение окна: два очень слабых пятна, как в Raycast.
+                // Оно не прокручивается вместе с содержимым — сцена стоит.
+                let scene = ui.max_rect();
+                let painter = ui.painter().with_clip_rect(scene);
+                crate::ui::widgets::aura_strength(
+                    &painter,
+                    egui::pos2(scene.right() - scene.width() * 0.18, scene.top() - 90.0),
+                    420.0,
+                    crate::theme::accent(),
+                    12,
+                );
+                crate::ui::widgets::aura_strength(
+                    &painter,
+                    egui::pos2(scene.left() + scene.width() * 0.12, scene.bottom() + 140.0),
+                    380.0,
+                    egui::Color32::from_rgb(0x8B, 0x6C, 0xF0),
+                    9,
+                );
                 self.warp_banner(ui);
                 // Полоса прокрутки появляется только когда содержимое не
                 // помещается: на «Обзоре» её быть не должно.
