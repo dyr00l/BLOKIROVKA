@@ -336,18 +336,22 @@ fn draw_card(ui: &mut egui::Ui, rect: egui::Rect, spec: &CardSpec, auto: bool) -
     } else {
         (spec.state.label(), color)
     };
-    painter.circle_filled(
-        egui::pos2(rect.left() + 22.0, rect.top() + 112.0),
-        3.2,
-        label_color,
-    );
-    painter.text(
-        egui::pos2(rect.left() + 34.0, rect.top() + 104.0),
-        egui::Align2::LEFT_TOP,
-        label,
+    // Точку и подпись ставим по одной оси: центр галереи текста = центр
+    // кружка. Иначе точка висит выше строки и карточка выглядит кривой.
+    let galley = painter.layout_no_wrap(
+        label.to_owned(),
         egui::FontId::proportional(12.0),
         label_color,
     );
+    let text_left = rect.left() + 34.0;
+    let text_top = rect.top() + 104.0;
+    let center_y = text_top + galley.size().y * 0.5;
+    painter.circle_filled(
+        egui::pos2(rect.left() + 22.0, center_y),
+        3.2,
+        label_color,
+    );
+    painter.galley(egui::pos2(text_left, text_top), galley, label_color);
 
     if spec.active {
         painter.rect_filled(
@@ -581,9 +585,10 @@ fn spiner_at(
 
 /// Баннер «нет прав администратора» — с кнопкой перезапуска через UAC.
 fn admin_banner(ui: &mut egui::Ui, ctx: &mut UiCtx) {
-    card(ui, |ui| {
+    // Без обводки: блок отделяет только тёплая подложка.
+    card_tinted(ui, theme::warn(), 0.06, |ui| {
         ui.horizontal(|ui| {
-            icon_badge(ui, Icon::Shield, theme::warn(), 36.0);
+            icon_badge_filled(ui, theme::warn(), 36.0);
             ui.add_space(12.0);
             let actions = 210.0;
             let text_w = (ui.available_width() - actions - 8.0).max(120.0);
@@ -600,7 +605,7 @@ fn admin_banner(ui: &mut egui::Ui, ctx: &mut UiCtx) {
                     ui.add(
                         egui::Label::new(
                             egui::RichText::new(
-                                "Дайте права один раз — Auto включит Zapret, а UAC больше не появится.",
+                                "Разрешите один раз — и приложение всегда запускается с правами администратора.",
                             )
                             .size(11.5)
                             .color(theme::text_dim()),

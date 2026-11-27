@@ -215,7 +215,9 @@ pub fn draw(painter: &egui::Painter, rect: Rect, icon: Icon, color: Color32) {
                 Icon::ExpandMore => [(5.2, 9.0), (12.0, 16.0), (18.8, 9.0)],
                 _ => [(5.2, 15.0), (12.0, 8.0), (18.8, 15.0)],
             };
-            pen.path(&points);
+            // Скруглённый излом: на 16–20 px прямой угол выглядит
+            // «пиксельным», дуга читается как настоящая стрелка.
+            pen.path_smooth(&points, 2.2);
         }
         Icon::Search => {
             pen.circle((10.6, 10.6), 6.2);
@@ -241,7 +243,7 @@ pub fn draw(painter: &egui::Painter, rect: Rect, icon: Icon, color: Color32) {
             } else {
                 ((15.0, 5.0), (20.0, 12.0), (15.0, 19.0))
             };
-            pen.path(&[a, b, c]);
+            pen.path_smooth(&[a, b, c], 2.0);
         }
         Icon::Download | Icon::Upload => {
             let down = icon != Icon::Upload;
@@ -483,6 +485,43 @@ pub fn draw(painter: &egui::Painter, rect: Rect, icon: Icon, color: Color32) {
 
 /// Мини-перо: координаты задаются на сетке 24×24, поэтому иконки рисуются
 /// одинаково при любом размере.
+/// Залитый щит: контур и внутренность одним цветом, поверх — знак галочки
+/// цветом подложки. Нужен в плашках внимания, где контурный значок теряется.
+pub fn draw_shield_filled(
+    painter: &egui::Painter,
+    rect: Rect,
+    color: Color32,
+    inner: Color32,
+) {
+    let size = rect.width().min(rect.height()).max(1.0);
+    let box_size = size * 20.0 / 24.0;
+    let min = rect.center() - Vec2::splat(box_size * 0.5);
+    let k = box_size / 24.0;
+    let p = |x: f32, y: f32| min + Vec2::new(x, y) * k;
+    let outline = [
+        (12.0, 3.0),
+        (20.0, 6.2),
+        (20.0, 11.4),
+        (18.6, 15.2),
+        (15.6, 18.8),
+        (12.0, 21.2),
+        (8.4, 18.8),
+        (5.4, 15.2),
+        (4.0, 11.4),
+        (4.0, 6.2),
+    ];
+    let points: Vec<Pos2> = outline.iter().map(|(x, y)| p(*x, *y)).collect();
+    painter.add(Shape::convex_polygon(points, color, Stroke::NONE));
+    let check: Vec<Pos2> = [(8.3, 12.0), (10.9, 14.7), (15.8, 9.2)]
+        .iter()
+        .map(|(x, y)| p(*x, *y))
+        .collect();
+    painter.add(Shape::line(
+        check,
+        Stroke::new((k * 2.1).clamp(1.4, 2.2), inner),
+    ));
+}
+
 struct Pen<'a> {
     painter: &'a egui::Painter,
     min: Pos2,
@@ -504,6 +543,42 @@ impl Pen<'_> {
         let points: Vec<Pos2> = points.iter().map(|(x, y)| self.p(*x, *y)).collect();
         self.painter
             .add(Shape::line(points, self.stroke));
+    }
+
+    /// Ломаная со скруглёнными изломами: угол срезается дугой радиуса
+    /// `radius` (в клетках сетки). На 16–20 px прямой стык выглядит
+    /// пиксельным, скруглённый читается как настоящая стрелка.
+    fn path_smooth(&self, points: &[(f32, f32)], radius: f32) {
+        if points.len() < 3 {
+            self.path(points);
+            return;
+        }
+        let src: Vec<Pos2> = points.iter().map(|(x, y)| self.p(*x, *y)).collect();
+        let mut out = Vec::with_capacity(src.len() * 7);
+        out.push(src[0]);
+        for w in src.windows(3) {
+            let (a, b, c) = (w[0], w[1], w[2]);
+            let r = (radius * self.k)
+                .min(a.distance(b) * 0.5)
+                .min(b.distance(c) * 0.5);
+            if r <= 0.2 {
+                out.push(b);
+                continue;
+            }
+            let start = b + (a - b).normalized() * r;
+            let end = b + (c - b).normalized() * r;
+            const STEPS: usize = 6;
+            for i in 0..=STEPS {
+                let t = i as f32 / STEPS as f32;
+                let mt = 1.0 - t;
+                let point = start.to_vec2() * (mt * mt)
+                    + b.to_vec2() * (2.0 * mt * t)
+                    + end.to_vec2() * (t * t);
+                out.push(Pos2::new(point.x, point.y));
+            }
+        }
+        out.push(*src.last().unwrap());
+        self.painter.add(Shape::line(out, self.stroke));
     }
 
     fn poly(&self, points: &[(f32, f32)]) {

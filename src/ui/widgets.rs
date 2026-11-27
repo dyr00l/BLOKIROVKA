@@ -166,6 +166,28 @@ pub fn card(ui: &mut Ui, add: impl FnOnce(&mut Ui)) -> egui::InnerResponse<()> {
     result
 }
 
+/// Карточка без обводки с цветной подложкой — для плашек внимания: цвет
+/// отделяет блок от холста, рамка только спорит с ним.
+pub fn card_tinted(
+    ui: &mut Ui,
+    tint: Color32,
+    amount: f32,
+    add: impl FnOnce(&mut Ui),
+) -> egui::InnerResponse<()> {
+    let painter = ui.painter().clone();
+    let shape = theme::shape();
+    let result = egui::Frame::new()
+        .fill(theme::mix(theme::card(), tint, amount))
+        .corner_radius(CornerRadius::same(shape.radius_card))
+        .inner_margin(egui::Margin::symmetric(shape.pad_x, shape.pad_y))
+        .show(ui, |ui| {
+            ui.set_min_width(ui.available_width());
+            add(ui);
+        });
+    top_highlight(&painter, result.response.rect, theme::radius_card() as f32);
+    result
+}
+
 /// Тонкая светлая линия по верхней кромке скруглённого прямоугольника.
 pub fn top_highlight(painter: &egui::Painter, rect: Rect, radius: f32) {
     let inset = radius.min(rect.width() * 0.5);
@@ -218,8 +240,44 @@ pub fn aura_strength(
     painter.add(Shape::mesh(mesh));
 }
 
-/// Заливка скруглённого прямоугольника вертикальным градиентом: полоски по
-/// 1–2 px с подрезкой углов. Даёт «стеклянную» поверхность без шейдеров.
+/// Обводка скруглённого прямоугольника: по точке на каждые несколько
+/// градусов дуги. По ней строится один меш с цветом в каждой вершине — так
+/// градиент остаётся гладким, без полос на стыках прямоугольников.
+fn rounded_outline(rect: Rect, radius: f32, segments: usize) -> Vec<Pos2> {
+    use std::f32::consts::{FRAC_PI_2, PI};
+    let r = radius
+        .min(rect.width() * 0.5)
+        .min(rect.height() * 0.5)
+        .max(0.0);
+    if r < 0.5 {
+        return vec![
+            rect.left_top(),
+            rect.right_top(),
+            rect.right_bottom(),
+            rect.left_bottom(),
+        ];
+    }
+    let corners = [
+        (Pos2::new(rect.left() + r, rect.top() + r), PI),
+        (Pos2::new(rect.right() - r, rect.top() + r), PI + FRAC_PI_2),
+        (Pos2::new(rect.right() - r, rect.bottom() - r), 0.0),
+        (Pos2::new(rect.left() + r, rect.bottom() - r), FRAC_PI_2),
+    ];
+    let mut points = Vec::with_capacity(corners.len() * (segments + 1));
+    for (center, start) in corners {
+        for i in 0..=segments {
+            let angle = start + FRAC_PI_2 * (i as f32 / segments as f32);
+            points.push(Pos2::new(
+                center.x + r * angle.cos(),
+                center.y + r * angle.sin(),
+            ));
+        }
+    }
+    points
+}
+
+/// Заливка скруглённого прямоугольника вертикальным градиентом. Один меш с
+/// цветом на вершинах: нет полосок и швов, углы остаются гладкими.
 pub fn vertical_gradient(
     painter: &egui::Painter,
     rect: Rect,
@@ -230,48 +288,31 @@ pub fn vertical_gradient(
     if rect.width() <= 1.0 || rect.height() <= 1.0 {
         return;
     }
-    let r = radius
-        .min(rect.width() * 0.5)
-        .min(rect.height() * 0.5)
-        .max(0.0);
-    let steps = (rect.height() / 2.0).clamp(8.0, 48.0) as usize;
-    let inset_at = |y: f32| -> f32 {
-        if y < rect.top() + r {
-            let d = rect.top() + r - y;
-            r - (r * r - d * d).max(0.0).sqrt()
-        } else if y > rect.bottom() - r {
-            let d = y - (rect.bottom() - r);
-            r - (r * r - d * d).max(0.0).sqrt()
-        } else {
+    let points = rounded_outline(rect, radius, 10);
+    let color_at = |p: Pos2| {
+        let t = if rect.height() <= 1.0 {
             0.0
-        }
+        } else {
+            ((p.y - rect.top()) / rect.height()).clamp(0.0, 1.0)
+        };
+        theme::mix(top, bottom, t)
     };
-    for i in 0..steps {
-        let t0 = i as f32 / steps as f32;
-        let t1 = (i + 1) as f32 / steps as f32;
-        let y0 = rect.top() + rect.height() * t0;
-        let y1 = rect.top() + rect.height() * t1;
-        let inset = inset_at(y0).max(inset_at(y1));
-        painter.rect_filled(
-            Rect::from_min_max(
-                Pos2::new(rect.left() + inset, y0),
-                Pos2::new(rect.right() - inset, y1 + 0.5),
-            ),
-            0,
-            theme::mix(top, bottom, (t0 + t1) * 0.5),
-        );
+    let mut mesh = egui::Mesh::default();
+    mesh.colored_vertex(rect.center(), color_at(rect.center()));
+    for p in &points {
+        mesh.colored_vertex(*p, color_at(*p));
     }
+    let count = points.len() as u32;
+    for i in 0..count {
+        mesh.add_triangle(0, 1 + i, 1 + (i + 1) % count);
+    }
+    painter.add(Shape::mesh(mesh));
 }
 
-/// Кнопка-пилюля с акцентным градиентом: главное действие экрана.
+/// Кнопка-пилюля с акцентным градиентом: главное действие экрана. Обводки
+/// нет — объём даёт только градиент и светлая кромка сверху.
 pub fn gradient_pill(painter: &egui::Painter, rect: Rect, from: Color32, to: Color32) {
     vertical_gradient(painter, rect, rect.height() * 0.5, from, to);
-    painter.rect_stroke(
-        rect,
-        CornerRadius::same(theme::RADIUS_PILL),
-        Stroke::new(1.0_f32, theme::overlay(40)),
-        StrokeKind::Inside,
-    );
     top_highlight(painter, rect, rect.height() * 0.5);
 }
 
@@ -1478,6 +1519,24 @@ pub fn icon_badge(ui: &mut Ui, icon: Icon, color: Color32, size: f32) {
         StrokeKind::Inside,
     );
     draw_icon(&ui.painter().clone(), rect.shrink(size * 0.28), icon, color);
+}
+
+/// Значок на мягкой подложке без рамки, сам щит залит цветом. Для плашек
+/// внимания: такой знак виден сразу, а не читается как ещё одна строка.
+pub fn icon_badge_filled(ui: &mut Ui, color: Color32, size: f32) {
+    let (rect, _) = ui.allocate_exact_size(Vec2::splat(size), Sense::hover());
+    let painter = ui.painter().clone();
+    painter.rect_filled(
+        rect,
+        CornerRadius::same(10),
+        theme::tint(color, 26),
+    );
+    super::icons::draw_shield_filled(
+        &painter,
+        rect.shrink(size * 0.26),
+        color,
+        theme::card(),
+    );
 }
 
 pub fn divider(ui: &mut Ui) {
