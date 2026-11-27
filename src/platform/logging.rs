@@ -18,7 +18,9 @@ pub fn init(logs_dir: &Path, verbose: bool) -> anyhow::Result<()> {
     // отфильтровывался, и в файле журнала не было строк про VPN, Zapret
     // и прокси Telegram, хотя в окне они были.
     let filter = EnvFilter::try_from_default_env().unwrap_or_else(|_| {
-        EnvFilter::new(format!("blokirovka={level},engine={level},warn"))
+        EnvFilter::new(format!(
+            "blokirovka={level},engine={level},sonicdpi_engine={level},sonicdpi_platform={level},warn"
+        ))
     });
 
     let file_layer = tracing_subscriber::fmt::layer()
