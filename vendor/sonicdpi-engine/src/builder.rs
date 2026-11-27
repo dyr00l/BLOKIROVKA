@@ -208,31 +208,19 @@ pub fn craft_multisplit_with_pattern(
     let seq_offset = (split_pos as i64) - (seqovl as i64);
     let seg2_bytes = clone_with_payload(orig, &seg2_payload, seq_offset, 1)?;
 
-    // WIRE ORDER: seg2 (lower seq, with seqovl pattern) emitted FIRST,
-    // seg1 (higher seq, real first byte) emitted SECOND. This matches
-    // Flowseal/zapret canonical multisplit emission order. The point:
-    // DPI's first-arrival-wins reassembler ingests seg2's pattern bytes
-    // at the overlap position before seg1's real byte arrives — DPI's
-    // TLS parser then sees garbage at the supposed record start and
-    // bails. The server (Linux/Cloudflare TCP, first-write-wins on
-    // overlap) keeps whichever arrived first there too, but for the
-    // server we need seg1's `0x16` to win — which it does because
-    // both packets cross the wire within microseconds and the server's
-    // TCP stack receives them basically simultaneously, then resolves
-    // overlap by sequence-number ordering: seg1 covers [N..N+1) (one
-    // byte at exactly seq N) which the server's reassembler accepts
-    // first as the in-window first byte. seg2's overlap byte at the
-    // same seq N is then discarded as duplicate.
-    //
-    // Earlier versions emitted seg1 first, which made DPI win the
-    // reassembly race and extract the real SNI → block.
+    // WIRE ORDER: сегмент с первым байтом реального ClientHello идёт
+    // ПЕРВЫМ, затем перекрывающий сегмент с паттерном. Так сервер
+    // гарантированно получает байт 0x16 по своему seq и отбрасывает
+    // ведущую часть второго сегмента как старую; обратный порядок
+    // (паттерн первым) ломал TLS: последний байт паттерна занимал
+    // позицию первого байта записи, сервер отвечал TLS alert.
     Some(vec![
         Crafted {
-            bytes: seg2_bytes,
+            bytes: seg1_bytes,
             ttl_override: None,
         },
         Crafted {
-            bytes: seg1_bytes,
+            bytes: seg2_bytes,
             ttl_override: None,
         },
     ])
@@ -447,4 +435,49 @@ fn read_tcp_header(p: &Packet) -> Option<(u32, u32, u8, u16)> {
     let flags = bytes[l4_off + 13];
     let window = u16::from_be_bytes([bytes[l4_off + 14], bytes[l4_off + 15]]);
     Some((seq, ack, flags, window))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::Direction;
+
+    /// Собирает исходящий IPv4/TCP пакет с полезной нагрузкой `payload`.
+    fn packet_with(payload: &[u8], seq: u32) -> Packet {
+        let builder = etherparse::PacketBuilder::ipv4([10, 0, 0, 2], [142, 251, 1, 1], 128)
+            .tcp(51_000, 443, seq, 4096);
+        let mut bytes = Vec::new();
+        builder
+            .write(&mut bytes, payload)
+            .expect("синтетический пакет");
+        Packet::parse(bytes, Direction::Outbound).expect("разбор пакета")
+    }
+
+    /// Регрессия: сервер получает байт 0x16 по своему seq. Если первым
+    /// уходит перекрывающий сегмент, последний байт паттерна занимает
+    /// позицию первого байта TLS-записи, и сервер отвечает TLS alert —
+    /// именно так «работающий» обход ломал YouTube.
+    #[test]
+    fn split_sends_record_start_first() {
+        let payload = crate::fakes::build_fake_clienthello("www.youtube.com");
+        assert_eq!(payload[0], 0x16, "ClientHello начинается с TLS-записи");
+        let orig = packet_with(&payload, 1000);
+        let pattern = crate::fakes::build_fake_clienthello("www.google.com");
+
+        let segs = craft_multisplit_with_pattern(&orig, 1, 681, &pattern)
+            .expect("сегменты собираются");
+        assert_eq!(segs.len(), 2);
+
+        // Первым по проводу идёт сегмент ровно с первым байтом CH.
+        let first = Packet::parse(segs[0].bytes.clone(), Direction::Outbound).expect("разбор");
+        assert_eq!(first.payload(), &payload[..1]);
+        assert_eq!(first.payload()[0], 0x16);
+
+        // Второй начинается на seqovl байт раньше и заканчивается
+        // реальным хвостом ClientHello, а не паттерном.
+        let second = Packet::parse(segs[1].bytes.clone(), Direction::Outbound).expect("разбор");
+        let tail = &payload[1..];
+        assert_eq!(&second.payload()[second.payload().len() - tail.len()..], tail);
+        assert_eq!(second.payload().len(), 681 + tail.len());
+    }
 }
