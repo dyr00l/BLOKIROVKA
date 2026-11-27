@@ -70,12 +70,8 @@ fn hero(ui: &mut egui::Ui, ctx: &mut UiCtx) {
         theme::text_faint(),
     );
 
-    // Режим — маленькая пилюля справа от надзаголовка.
-    let pill_rect = egui::Rect::from_min_size(
-        egui::pos2(rect.right() - 116.0, rect.top() - 5.0),
-        egui::vec2(116.0, 26.0),
-    );
-    draw_mode_pill(&painter, pill_rect, s.auto);
+    // Режим живёт в кнопке Auto под карточками: отдельная пилюля справа
+    // только дублировала состояние и спорила с заголовком.
 
     let danger = !s.online && s.cause.is_some();
     let headline = if danger {
@@ -134,33 +130,6 @@ fn hero(ui: &mut egui::Ui, ctx: &mut UiCtx) {
     );
 }
 
-fn draw_mode_pill(painter: &egui::Painter, rect: egui::Rect, auto: bool) {
-    painter.rect(
-        rect,
-        egui::CornerRadius::same(theme::RADIUS_PILL),
-        theme::overlay(4),
-        egui::Stroke::new(1.0_f32, theme::stroke()),
-        egui::StrokeKind::Inside,
-    );
-    let color = if auto {
-        theme::accent()
-    } else {
-        theme::text_faint()
-    };
-    painter.circle_filled(
-        egui::pos2(rect.left() + 16.0, rect.center().y),
-        3.0,
-        color,
-    );
-    painter.text(
-        egui::pos2(rect.left() + 28.0, rect.center().y),
-        egui::Align2::LEFT_CENTER,
-        if auto { "Auto включён" } else { "Ручной режим" },
-        egui::FontId::proportional(11.0),
-        if auto { theme::text_dim() } else { theme::text_faint() },
-    );
-}
-
 // ─────────────────────────────────────── карточки подсистем
 
 const CARD_H: f32 = 158.0;
@@ -192,21 +161,18 @@ fn overview(ui: &mut egui::Ui, ctx: &mut UiCtx) {
     let auto = s.auto;
     let entries = [
         CardSpec {
-            index: "01",
             active: s.want_vpn,
             state: if s.want_vpn { s.vpn.state } else { SubState::Off },
             icon: Icon::Globe,
             title: "VPN",
         },
         CardSpec {
-            index: "02",
             active: s.want_dpi,
             state: if s.want_dpi { s.dpi.state } else { SubState::Off },
             icon: Icon::Shield,
             title: "Zapret",
         },
         CardSpec {
-            index: "03",
             active: s.want_tg,
             state: if s.want_tg { s.tg.state } else { SubState::Off },
             icon: Icon::Link,
@@ -237,9 +203,8 @@ fn overview(ui: &mut egui::Ui, ctx: &mut UiCtx) {
         }
     }
 
-    // Ветви от карточек к Auto: горизонтальная линия и три вертикальных
-    // штриха. Включённый Auto подсвечивает их акцентом.
-    let branch_y = cards_top + CARD_H + 15.0;
+    // Три прямые линии от карточек сходятся в пилюлю Auto: без «шины» и
+    // прямоугольных ветвей, поэтому группа читается как поток, а не схема.
     let color = if auto {
         theme::tint(theme::accent(), 130)
     } else {
@@ -247,31 +212,16 @@ fn overview(ui: &mut egui::Ui, ctx: &mut UiCtx) {
     };
     let painter = ui.painter().with_clip_rect(area.expand(4.0));
     let stroke = egui::Stroke::new(1.0_f32, color);
-    if let (Some(first), Some(last)) = (rects.first(), rects.last()) {
-        painter.line_segment(
-            [
-                egui::pos2(first.center().x, branch_y),
-                egui::pos2(last.center().x, branch_y),
-            ],
-            stroke,
-        );
-    }
-    for card in rects.iter() {
+    for (i, card) in rects.iter().enumerate() {
+        let end_x = auto_rect.left() + auto_w * (0.25 + 0.25 * i as f32);
         painter.line_segment(
             [
                 egui::pos2(card.center().x, card.bottom() + 2.0),
-                egui::pos2(card.center().x, branch_y),
+                egui::pos2(end_x, auto_rect.top() - 3.0),
             ],
             stroke,
         );
     }
-    painter.line_segment(
-        [
-            egui::pos2(area.center().x, branch_y),
-            egui::pos2(area.center().x, auto_rect.top() - 2.0),
-        ],
-        stroke,
-    );
 
     // Кнопка Auto.
     let auto_resp = ui.interact(
@@ -299,7 +249,6 @@ fn overview(ui: &mut egui::Ui, ctx: &mut UiCtx) {
 }
 
 struct CardSpec {
-    index: &'static str,
     active: bool,
     state: SubState,
     icon: Icon,
@@ -324,19 +273,6 @@ fn draw_card(ui: &mut egui::Ui, rect: egui::Rect, spec: &CardSpec, auto: bool) -
     let error = matches!(spec.state, SubState::Error);
     let missing = matches!(spec.state, SubState::NotInstalled);
 
-    let border = if hovered {
-        theme::stroke_strong()
-    } else if error {
-        theme::tint(theme::danger(), 140)
-    } else if loading {
-        theme::tint(theme::warn(), 140)
-    } else if missing {
-        theme::tint(theme::warn(), 110)
-    } else if spec.active && !auto {
-        theme::tint(theme::accent(), 90)
-    } else {
-        theme::stroke()
-    };
     let top = if pressed {
         theme::mix(theme::card(), theme::text(), 0.06)
     } else if hovered {
@@ -346,23 +282,20 @@ fn draw_card(ui: &mut egui::Ui, rect: egui::Rect, spec: &CardSpec, auto: bool) -
     } else {
         theme::card()
     };
+    // Обводки нет: карточка отделяется от холста только заливкой и
+    // градиентом. Ошибку и «не установлено» показывает не рамка, а тон
+    // подложки — состояние всё равно подписано текстом с точкой.
+    let fill = if error {
+        theme::mix(theme::card(), theme::danger(), 0.07)
+    } else if missing {
+        theme::mix(theme::card(), theme::warn(), 0.06)
+    } else {
+        top
+    };
+    painter.rect_filled(rect, radius, fill);
     if hovered || spec.active {
         vertical_gradient(&painter, rect, radius.nw as f32, top, theme::card());
-        painter.rect_stroke(
-            rect,
-            radius,
-            egui::Stroke::new(1.0_f32, border),
-            egui::StrokeKind::Inside,
-        );
         top_highlight(&painter, rect, radius.nw as f32);
-    } else {
-        painter.rect(
-            rect,
-            radius,
-            top,
-            egui::Stroke::new(1.0_f32, border),
-            egui::StrokeKind::Inside,
-        );
     }
 
     // Загрузка идёт по периметру карточки, а не мигает внутри.
@@ -372,33 +305,22 @@ fn draw_card(ui: &mut egui::Ui, rect: egui::Rect, spec: &CardSpec, auto: bool) -
         ui.ctx().request_repaint_after(std::time::Duration::from_millis(33));
     }
 
-    // Иконка в квадрате с волосяной рамкой — как строка в Raycast.
+    // Иконка в мягком квадрате без рамки — единственный акцент поверхности.
     let icon_box = egui::Rect::from_min_size(rect.min + egui::vec2(18.0, 16.0), egui::vec2(44.0, 44.0));
-    painter.rect(
+    painter.rect_filled(
         icon_box,
         egui::CornerRadius::same(14),
         if spec.active {
             color.gamma_multiply(0.10)
         } else {
-            egui::Color32::TRANSPARENT
+            theme::overlay(4)
         },
-        egui::Stroke::new(1.0_f32, theme::stroke()),
-        egui::StrokeKind::Inside,
     );
     draw_icon(
         &painter,
         icon_box.shrink(12.0),
         spec.icon,
         if spec.active { color } else { theme::text_dim() },
-    );
-
-    // Номер карточки — справа сверху, почти невидимый: он держит ритм.
-    painter.text(
-        egui::pos2(rect.right() - 18.0, rect.top() + 20.0),
-        egui::Align2::RIGHT_TOP,
-        spec.index,
-        theme::medium(10.0),
-        theme::text_faint().gamma_multiply(0.75),
     );
 
     painter.text(
@@ -511,23 +433,18 @@ fn draw_auto_button(ui: &mut egui::Ui, rect: egui::Rect, on: bool, hovered: bool
             theme::mix(top, egui::Color32::BLACK, 0.18),
         );
     } else {
-        painter.rect(
+        // Выключенная кнопка — та же пилюля, но без обводки: мягкая
+        // заливка и ховер-тон.
+        painter.rect_filled(
             rect,
             egui::CornerRadius::same(theme::RADIUS_PILL),
-            if hovered {
-                theme::overlay(6)
+            if pressed {
+                theme::overlay(10)
+            } else if hovered {
+                theme::overlay(8)
             } else {
-                egui::Color32::TRANSPARENT
+                theme::overlay(4)
             },
-            egui::Stroke::new(
-                1.0_f32,
-                if hovered {
-                    theme::stroke_strong()
-                } else {
-                    theme::stroke()
-                },
-            ),
-            egui::StrokeKind::Inside,
         );
     }
     let fg = if on { theme::on_accent() } else { theme::text() };
@@ -581,28 +498,16 @@ fn repair_footer(ui: &mut egui::Ui, ctx: &mut UiCtx) {
     };
     let painter = ui.painter().with_clip_rect(rect.expand(2.0));
     let radius = egui::CornerRadius::same(16);
-    if hovered || s.repairing {
-        painter.rect_filled(rect, radius, theme::overlay(4));
-    }
-    painter.rect(
+    painter.rect_filled(
         rect,
         radius,
         if pressed {
-            theme::overlay(8)
+            theme::overlay(9)
+        } else if hovered || s.repairing {
+            theme::overlay(6)
         } else {
-            egui::Color32::TRANSPARENT
+            theme::overlay(3)
         },
-        egui::Stroke::new(
-            1.0_f32,
-            if s.repairing {
-                theme::accent()
-            } else if hovered {
-                theme::stroke_strong()
-            } else {
-                theme::stroke()
-            },
-        ),
-        egui::StrokeKind::Inside,
     );
     let icon_rect = egui::Rect::from_center_size(
         egui::pos2(rect.left() + 30.0, rect.center().y),

@@ -740,24 +740,17 @@ pub fn power_button_state(ui: &mut Ui, on: bool, busy: bool) -> bool {
     let color = if on { theme::danger() } else { theme::accent() };
     let hovered = resp.hovered();
     let painter = ui.painter();
-    painter.circle(
+    // Круглая кнопка без обводки: объём даёт только мягкая заливка.
+    painter.circle_filled(
         rect.center(),
         22.5,
-        if hovered {
+        if on {
             color.gamma_multiply(0.12)
+        } else if hovered {
+            theme::overlay(8)
         } else {
-            Color32::TRANSPARENT
+            theme::overlay(4)
         },
-        Stroke::new(
-            1.0_f32,
-            if on {
-                theme::tint(color, 90)
-            } else if hovered {
-                theme::stroke_strong()
-            } else {
-                theme::stroke()
-            },
-        ),
     );
     draw_icon(painter, rect.shrink(13.0), Icon::Power, color);
     resp.on_hover_cursor(egui::CursorIcon::PointingHand)
