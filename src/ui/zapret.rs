@@ -13,6 +13,14 @@ use crate::theme;
 
 pub fn show(ui: &mut egui::Ui, ctx: &mut UiCtx) {
     let s = ctx.snap;
+    screen_header(
+        ui,
+        "ОБХОД DPI",
+        "Zapret",
+        "Профили обхода и списки доменов",
+        |_ui| {},
+    );
+    ui.add_space(10.0);
     let mut tab = ctx.inputs.zapret_tab;
     ui.horizontal(|ui| {
         tabs(ui, &mut tab, &["Профили", "Домены", "ИИ", "Настройка"]);

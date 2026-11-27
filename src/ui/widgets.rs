@@ -1,7 +1,10 @@
-﻿//! Визуальные примитивы Fluent: карточки, пилюли, иконки, навигация.
+//! Визуальные примитивы BLOKIROVKA: карточки, пилюли, иконки, навигация.
 //!
 //! Новые экраны собираются только из этих примитивов — так отступы,
 //! скругления и цвета остаются едиными (см. `theme.rs`).
+//!
+//! Все иконки рисуются линиями (`ui::icons`), поэтому интерфейс не зависит
+//! от того, какой шрифт иконок установлен в Windows.
 
 use eframe::egui::{
     self, Align2, Color32, CornerRadius, FontId, Pos2, Rect, Response, Sense, Stroke, StrokeKind,
@@ -13,8 +16,8 @@ use crate::core::health::HealthLevel;
 use crate::core::runtime::{SubState, Subsystem};
 use crate::theme;
 
-/// Иконки приложения. Все глифы — из Material Symbols Rounded
-/// (см. `ui::icons`), поэтому стиль один на всех экранах.
+/// Иконки приложения. Рисуются линиями на сетке 24×24 (см. `ui::icons`),
+/// поэтому стиль один на всех экранах.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Icon {
     Home,
@@ -99,188 +102,6 @@ pub enum Icon {
     AddCircle,
 }
 
-impl Icon {
-    /// Кодовые точки Segoe Fluent Icons (Windows 11) / Segoe MDL2 Assets.
-    fn segoe(self) -> char {
-        match self {
-            Icon::Home => '\u{e80f}',
-            Icon::Compass => '\u{e80f}',
-            Icon::Globe => '\u{e774}',
-            Icon::Cloud => '\u{e753}',
-            Icon::Bolt => '\u{e945}',
-            Icon::Plane => '\u{e709}',
-            Icon::Shield => '\u{ea18}',
-            Icon::Server => '\u{e83b}',
-            Icon::Spark => '\u{e734}',
-            Icon::List => '\u{e8fd}',
-            Icon::Grid => '\u{f0e2}',
-            Icon::Gear => '\u{e713}',
-            Icon::Wifi => '\u{e701}',
-            Icon::WifiOff => '\u{f384}',
-            Icon::Dns => '\u{ec05}',
-            Icon::Speed => '\u{ec4a}',
-            Icon::Build => '\u{e90f}',
-            Icon::Sync => '\u{e895}',
-            Icon::Key => '\u{e8d7}',
-            Icon::Power => '\u{e7e8}',
-            Icon::Add => '\u{e710}',
-            Icon::Delete => '\u{e74d}',
-            Icon::Edit => '\u{e70f}',
-            Icon::Check => '\u{e73e}',
-            Icon::Close => '\u{e711}',
-            Icon::ChevronRight => '\u{e76c}',
-            Icon::ChevronLeft => '\u{e76b}',
-            Icon::ExpandMore => '\u{e70d}',
-            Icon::Search => '\u{e721}',
-            Icon::Tune => '\u{e9e9}',
-            Icon::Rule => '\u{e9d5}',
-            Icon::Terminal => '\u{e756}',
-            Icon::Article => '\u{e7c3}',
-            Icon::History => '\u{e81c}',
-            Icon::ArrowBack => '\u{e72b}',
-            Icon::ArrowForward => '\u{e72a}',
-            Icon::Download => '\u{e896}',
-            Icon::Upload => '\u{e898}',
-            Icon::Link => '\u{e71b}',
-            Icon::Lan => '\u{e839}',
-            Icon::SwapVert => '\u{e8cb}',
-            Icon::Filter => '\u{e71c}',
-            Icon::Play => '\u{e768}',
-            Icon::Stop => '\u{e71a}',
-            Icon::Restart => '\u{e72c}',
-            Icon::Help => '\u{e897}',
-            Icon::Verified => '\u{e930}',
-            Icon::Location => '\u{e707}',
-            Icon::Rocket => '\u{f42f}',
-            Icon::Language => '\u{e774}',
-            Icon::Devices => '\u{e772}',
-            Icon::DataUsage => '\u{e791}',
-            Icon::Timer => '\u{e916}',
-            Icon::Security => '\u{f5b4}',
-            Icon::Bug => '\u{ebe8}',
-            Icon::Construction => '\u{e822}',
-            Icon::Healing => '\u{e90f}',
-            Icon::SmartToy => '\u{e99a}',
-            Icon::Folder => '\u{e8b7}',
-            Icon::Description => '\u{e8a5}',
-            Icon::Block => '\u{e733}',
-            Icon::Person => '\u{e77b}',
-            Icon::Notifications => '\u{e7e7}',
-            Icon::Schedule => '\u{e787}',
-            Icon::CloudDownload => '\u{ebd3}',
-            Icon::CloudOff => '\u{ec9c}',
-            Icon::InstallDesktop => '\u{e896}',
-            Icon::AdminPanel => '\u{e7ef}',
-            Icon::ManageAccounts => '\u{e910}',
-            Icon::Dashboard => '\u{f246}',
-            Icon::Insights => '\u{e9d2}',
-            Icon::Monitoring => '\u{e95e}',
-            Icon::RadioOn => '\u{eccb}',
-            Icon::RadioOff => '\u{ecca}',
-            Icon::Done => '\u{e73e}',
-            Icon::Share => '\u{e72d}',
-            Icon::Paste => '\u{e77f}',
-            Icon::More => '\u{e712}',
-            Icon::ExpandLess => '\u{e70e}',
-            Icon::AddCircle => '\u{e710}',
-        }
-    }
-
-    /// Запасной набор Material Symbols Rounded (встроенный шрифт).
-    fn material(self) -> char {
-        use super::icons;
-        match self {
-            Icon::Home => icons::HOME,
-            Icon::Compass => icons::TRAVEL_EXPLORE,
-            Icon::Globe => icons::PUBLIC,
-            Icon::Cloud => icons::CLOUD,
-            Icon::Bolt => icons::BOLT,
-            Icon::Plane => icons::SEND,
-            Icon::Shield => icons::SHIELD,
-            Icon::Server => icons::DNS,
-            Icon::Spark => icons::AUTO_AWESOME,
-            Icon::List => icons::LIST_ALT,
-            Icon::Grid => icons::GRID_VIEW,
-            Icon::Gear => icons::SETTINGS,
-            Icon::Wifi => icons::WIFI,
-            Icon::WifiOff => icons::WIFI_OFF,
-            Icon::Dns => icons::DNS,
-            Icon::Speed => icons::SPEED,
-            Icon::Build => icons::BUILD,
-            Icon::Sync => icons::SYNC,
-            Icon::Key => icons::KEY,
-            Icon::Power => icons::POWER_SETTINGS_NEW,
-            Icon::Add => icons::ADD,
-            Icon::Delete => icons::DELETE,
-            Icon::Edit => icons::EDIT,
-            Icon::Check => icons::CHECK_CIRCLE,
-            Icon::Close => icons::CLOSE,
-            Icon::ChevronRight => icons::CHEVRON_RIGHT,
-            Icon::ChevronLeft => icons::CHEVRON_LEFT,
-            Icon::ExpandMore => icons::EXPAND_MORE,
-            Icon::Search => icons::SEARCH,
-            Icon::Tune => icons::TUNE,
-            Icon::Rule => icons::RULE,
-            Icon::Terminal => icons::TERMINAL,
-            Icon::Article => icons::ARTICLE,
-            Icon::History => icons::HISTORY,
-            Icon::ArrowBack => icons::ARROW_BACK,
-            Icon::ArrowForward => icons::ARROW_FORWARD,
-            Icon::Download => icons::DOWNLOAD,
-            Icon::Upload => icons::UPLOAD,
-            Icon::Link => icons::LINK,
-            Icon::Lan => icons::LAN,
-            Icon::SwapVert => icons::SWAP_VERT,
-            Icon::Filter => icons::FILTER_ALT,
-            Icon::Play => icons::PLAY_ARROW,
-            Icon::Stop => icons::STOP_CIRCLE,
-            Icon::Restart => icons::RESTART_ALT,
-            Icon::Help => icons::HELP,
-            Icon::Verified => icons::VERIFIED,
-            Icon::Location => icons::LOCATION_ON,
-            Icon::Rocket => icons::ROCKET_LAUNCH,
-            Icon::Language => icons::LANGUAGE,
-            Icon::Devices => icons::DEVICES,
-            Icon::DataUsage => icons::DATA_USAGE,
-            Icon::Timer => icons::TIMER,
-            Icon::Security => icons::SECURITY,
-            Icon::Bug => icons::BUG_REPORT,
-            Icon::Construction => icons::CONSTRUCTION,
-            Icon::Healing => icons::HEALING,
-            Icon::SmartToy => icons::SMART_TOY,
-            Icon::Folder => icons::FOLDER,
-            Icon::Description => icons::DESCRIPTION,
-            Icon::Block => icons::BLOCK,
-            Icon::Person => icons::PERSON,
-            Icon::Notifications => icons::NOTIFICATIONS,
-            Icon::Schedule => icons::SCHEDULE,
-            Icon::CloudDownload => icons::CLOUD_DOWNLOAD,
-            Icon::CloudOff => icons::CLOUD_OFF,
-            Icon::InstallDesktop => icons::INSTALL_DESKTOP,
-            Icon::AdminPanel => icons::ADMIN_PANEL_SETTINGS,
-            Icon::ManageAccounts => icons::MANAGE_ACCOUNTS,
-            Icon::Dashboard => icons::DASHBOARD,
-            Icon::Insights => icons::INSIGHTS,
-            Icon::Monitoring => icons::MONITORING,
-            Icon::RadioOn => icons::RADIO_CHECKED,
-            Icon::RadioOff => icons::RADIO_UNCHECKED,
-            Icon::Done => icons::CHECK,
-            Icon::Share => icons::SHARE,
-            Icon::Paste => icons::CONTENT_PASTE,
-            Icon::More => icons::MORE_VERT,
-            Icon::ExpandLess => icons::EXPAND_LESS,
-            Icon::AddCircle => icons::ADD_CIRCLE,
-        }
-    }
-
-    fn glyph(self) -> char {
-        if super::icons::is_segoe() {
-            self.segoe()
-        } else {
-            self.material()
-        }
-    }
-}
 
 pub fn mix(a: Color32, b: Color32, t: f32) -> Color32 {
     theme::mix(a, b, t)
@@ -312,6 +133,9 @@ pub fn state_color(state: SubState) -> Color32 {
 }
 
 /// Базовая карточка: форма, отступы и рамка — из общей геометрии.
+///
+/// Новый стиль: поверхность чуть светлее фона, волосяная рамка и большой
+/// внутренний отступ. Тени отключены — глубину даёт только разница тонов.
 pub fn card_frame() -> egui::Frame {
     let shape = theme::shape();
     let stroke = if shape.border > 0.0 {
@@ -332,40 +156,171 @@ pub fn card_frame() -> egui::Frame {
 
 /// Карточка на всю ширину колонки — одинаковая ширина у всех блоков экрана.
 pub fn card(ui: &mut Ui, add: impl FnOnce(&mut Ui)) -> egui::InnerResponse<()> {
-    card_frame().show(ui, |ui| {
+    let painter = ui.painter().clone();
+    let result = card_frame().show(ui, |ui| {
         ui.set_min_width(ui.available_width());
         add(ui);
-    })
+    });
+    // Верхний блик в 1 px: поверхность выглядит стеклянной, а не крашеной.
+    top_highlight(&painter, result.response.rect, theme::radius_card() as f32);
+    result
 }
 
-/// Заголовок экрана: компактная строка вместо крупной надписи.
-///
-/// Раньше здесь был заголовок 24 px и подпись под ним — на каждом экране это
-/// занимало четверть высоты. Теперь название, короткая подпись в той же строке
-/// и действия справа.
-pub fn page_header(ui: &mut Ui, title: &str, subtitle: &str, right: impl FnOnce(&mut Ui)) {
-    ui.horizontal(|ui| {
-        if !title.is_empty() {
-            ui.label(
-                egui::RichText::new(title)
-                    .font(theme::semibold(15.0))
-                    .color(theme::text()),
-            );
-        }
-        if !subtitle.is_empty() {
-            ui.add_space(4.0);
-            ui.label(
-                egui::RichText::new(subtitle)
-                    .size(11.5)
-                    .color(theme::text_faint()),
-            );
-        }
-        ui.allocate_ui_with_layout(
-            egui::vec2(ui.available_width(), 32.0),
-            egui::Layout::right_to_left(egui::Align::Center),
-            right,
+/// Тонкая светлая линия по верхней кромке скруглённого прямоугольника.
+pub fn top_highlight(painter: &egui::Painter, rect: Rect, radius: f32) {
+    let inset = radius.min(rect.width() * 0.5);
+    painter.line_segment(
+        [
+            Pos2::new(rect.left() + inset, rect.top() + 0.5),
+            Pos2::new(rect.right() - inset, rect.top() + 0.5),
+        ],
+        Stroke::new(1.0_f32, theme::overlay(9)),
+    );
+}
+
+/// Мягкое свечение под элементом (приём Raycast): радиальный градиент из
+/// одного меша. Одна отрисовка, честное затухание к краю.
+pub fn aura(painter: &egui::Painter, center: Pos2, radius: f32, color: Color32) {
+    aura_strength(painter, center, radius, color, 14);
+}
+
+/// То же свечение с явной силой: 0…255. Больше 24 не нужно — на почти чёрном
+/// фоне даже слабое пятно читается как «покрашено».
+pub fn aura_strength(
+    painter: &egui::Painter,
+    center: Pos2,
+    radius: f32,
+    color: Color32,
+    alpha: u8,
+) {
+    // На светлой бумаге то же свечение читается как грязное пятно: гасим.
+    let alpha = if theme::is_light() {
+        (alpha as f32 * 0.4) as u8
+    } else {
+        alpha
+    };
+    const SEGMENTS: usize = 48;
+    let mut mesh = egui::Mesh::default();
+    mesh.colored_vertex(
+        center,
+        Color32::from_rgba_unmultiplied(color.r(), color.g(), color.b(), alpha),
+    );
+    for i in 0..=SEGMENTS {
+        let a = i as f32 / SEGMENTS as f32 * std::f32::consts::TAU;
+        mesh.colored_vertex(
+            Pos2::new(center.x + radius * a.cos(), center.y + radius * a.sin()),
+            Color32::TRANSPARENT,
         );
+    }
+    for i in 0..SEGMENTS {
+        mesh.add_triangle(0, 1 + i as u32, 2 + i as u32);
+    }
+    painter.add(Shape::mesh(mesh));
+}
+
+/// Заливка скруглённого прямоугольника вертикальным градиентом: полоски по
+/// 1–2 px с подрезкой углов. Даёт «стеклянную» поверхность без шейдеров.
+pub fn vertical_gradient(
+    painter: &egui::Painter,
+    rect: Rect,
+    radius: f32,
+    top: Color32,
+    bottom: Color32,
+) {
+    if rect.width() <= 1.0 || rect.height() <= 1.0 {
+        return;
+    }
+    let r = radius
+        .min(rect.width() * 0.5)
+        .min(rect.height() * 0.5)
+        .max(0.0);
+    let steps = (rect.height() / 2.0).clamp(8.0, 48.0) as usize;
+    let inset_at = |y: f32| -> f32 {
+        if y < rect.top() + r {
+            let d = rect.top() + r - y;
+            r - (r * r - d * d).max(0.0).sqrt()
+        } else if y > rect.bottom() - r {
+            let d = y - (rect.bottom() - r);
+            r - (r * r - d * d).max(0.0).sqrt()
+        } else {
+            0.0
+        }
+    };
+    for i in 0..steps {
+        let t0 = i as f32 / steps as f32;
+        let t1 = (i + 1) as f32 / steps as f32;
+        let y0 = rect.top() + rect.height() * t0;
+        let y1 = rect.top() + rect.height() * t1;
+        let inset = inset_at(y0).max(inset_at(y1));
+        painter.rect_filled(
+            Rect::from_min_max(
+                Pos2::new(rect.left() + inset, y0),
+                Pos2::new(rect.right() - inset, y1 + 0.5),
+            ),
+            0,
+            theme::mix(top, bottom, (t0 + t1) * 0.5),
+        );
+    }
+}
+
+/// Кнопка-пилюля с акцентным градиентом: главное действие экрана.
+pub fn gradient_pill(painter: &egui::Painter, rect: Rect, from: Color32, to: Color32) {
+    vertical_gradient(painter, rect, rect.height() * 0.5, from, to);
+    painter.rect_stroke(
+        rect,
+        CornerRadius::same(theme::RADIUS_PILL),
+        Stroke::new(1.0_f32, theme::overlay(40)),
+        StrokeKind::Inside,
+    );
+    top_highlight(painter, rect, rect.height() * 0.5);
+}
+
+/// Заголовок экрана: маленькая прописная строка, крупное имя раздела и
+/// подпись. Высота фиксированная — экран не «дышит» при смене состояния.
+///
+/// Раньше название было строкой 15 px в одну линию с подписью: разделы
+/// выглядели как пункты списка. Теперь у каждого экрана есть собственная
+/// шапка, а действия стоят справа от неё.
+pub fn screen_header(
+    ui: &mut Ui,
+    eyebrow: &str,
+    title: &str,
+    subtitle: &str,
+    right: impl FnOnce(&mut Ui),
+) {
+    ui.horizontal(|ui| {
+        ui.vertical(|ui| {
+            ui.spacing_mut().item_spacing.y = 4.0;
+            if !eyebrow.is_empty() {
+                ui.label(
+                    egui::RichText::new(eyebrow)
+                        .font(theme::medium(10.5))
+                        .color(theme::text_faint()),
+                );
+            }
+            if !title.is_empty() {
+                ui.label(
+                    egui::RichText::new(title)
+                        .font(theme::display(32.0))
+                        .color(theme::text()),
+                );
+            }
+            if !subtitle.is_empty() {
+                ui.add_space(2.0);
+                ui.label(
+                    egui::RichText::new(subtitle)
+                        .size(12.5)
+                        .color(theme::text_faint()),
+                );
+            }
+        });
+        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), right);
     });
+}
+
+/// Компактный вариант шапки — для экранов без надзаголовка.
+pub fn page_header(ui: &mut Ui, title: &str, subtitle: &str, right: impl FnOnce(&mut Ui)) {
+    screen_header(ui, "", title, subtitle, right);
 }
 
 /// Заголовок раздела внутри карточки.
@@ -377,36 +332,37 @@ pub fn section(ui: &mut Ui, title: &str, subtitle: Option<&str>) {
             .color(theme::text()),
     );
     if let Some(s) = subtitle {
-        ui.label(egui::RichText::new(s).size(12.0).color(theme::text_faint()));
+        ui.label(egui::RichText::new(s).size(11.5).color(theme::text_faint()));
+        ui.add_space(2.0);
     }
 }
 
 pub fn small(ui: &mut Ui, text: impl Into<String>) {
-    ui.label(egui::RichText::new(text).size(11.5).color(theme::text_faint()));
+    ui.label(egui::RichText::new(text).size(11.0).color(theme::text_faint()));
 }
 
 pub fn dim(ui: &mut Ui, text: impl Into<String>) {
     ui.label(egui::RichText::new(text).size(13.0).color(theme::text_dim()));
 }
 
-/// Нейтральная пилюля-чип: цвет только у текста и точки состояния.
+/// Нейтральная пилюля-чип: тонкая рамка, цвет только у текста.
 pub fn pill(ui: &mut Ui, text: impl Into<String>, color: Color32) -> Response {
     // Рисуем вручную: Frame внутри horizontal_wrapped не переносится и
     // растягивает карточку за край, поэтому размер считаем по галлее.
     let text = text.into();
     let galley = ui.painter().layout_no_wrap(
         text,
-        egui::FontId::proportional(11.5),
+        theme::medium(11.0),
         color,
     );
-    let size = egui::vec2(galley.size().x + 18.0, galley.size().y + 7.0);
+    let size = egui::vec2(galley.size().x + 20.0, galley.size().y + 8.0);
     let (rect, response) = ui.allocate_exact_size(size, egui::Sense::hover());
     if ui.is_rect_visible(rect) {
         let painter = ui.painter();
         painter.rect(
             rect,
             CornerRadius::same(theme::RADIUS_PILL),
-            theme::overlay(10),
+            theme::overlay(4),
             Stroke::new(1.0_f32, theme::stroke()),
             StrokeKind::Inside,
         );
@@ -423,29 +379,37 @@ pub fn pill(ui: &mut Ui, text: impl Into<String>, color: Color32) -> Response {
 pub fn pill_button(ui: &mut Ui, text: impl Into<String>, color: Color32) -> Response {
     ui.add(
         egui::Button::new(egui::RichText::new(text.into()).size(11.5).color(color))
-            .fill(theme::overlay(10))
+            .fill(theme::overlay(4))
             .stroke(Stroke::new(1.0_f32, theme::stroke()))
             .corner_radius(CornerRadius::same(theme::RADIUS_PILL))
-            .min_size(Vec2::new(0.0, 22.0)),
+            .min_size(Vec2::new(0.0, 26.0)),
     )
     .on_hover_cursor(egui::CursorIcon::PointingHand)
 }
 
 pub fn status_dot(ui: &mut Ui, color: Color32) {
-    let (rect, _) = ui.allocate_exact_size(Vec2::splat(8.0), Sense::hover());
-    ui.painter().circle_filled(rect.center(), 3.0, color);
+    let (rect, _) = ui.allocate_exact_size(Vec2::new(10.0, 10.0), Sense::hover());
+    // Ореол делает точку заметной на почти чёрном фоне, не увеличивая её.
+    ui.painter()
+        .circle_filled(rect.center(), 4.5, color.gamma_multiply(0.22));
+    ui.painter().circle_filled(rect.center(), 2.8, color);
 }
 
 pub fn kv(ui: &mut Ui, key: &str, value: &str, color: Color32) {
     ui.horizontal(|ui| {
-        ui.label(egui::RichText::new(key).size(12.5).color(theme::text_faint()));
+        ui.label(egui::RichText::new(key).size(12.0).color(theme::text_faint()));
         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-            ui.label(egui::RichText::new(value).size(12.5).color(color));
+            ui.label(
+                egui::RichText::new(value)
+                    .font(theme::medium(12.0))
+                    .color(color),
+            );
         });
     });
 }
 
-/// Пункт навигации: иконка + подпись, скругление 8, индикатор акцента.
+/// Пункт навигации: иконка + подпись, мягкая подложка и акцентная черта
+/// слева у выбранного раздела.
 pub fn nav_item(ui: &mut Ui, selected: bool, icon: Icon, label: &str) -> bool {
     nav_item_state(ui, selected, icon, label, false)
 }
@@ -465,34 +429,48 @@ pub fn nav_item_state(
     let (fg, icon_color) = if selected {
         (theme::text(), theme::accent())
     } else {
-        (theme::text_dim(), theme::text_faint())
+        (theme::text_faint(), theme::text_faint())
     };
     if selected {
         painter.rect_filled(
             rect,
             CornerRadius::same(theme::radius_control()),
-            theme::accent().gamma_multiply(0.14),
+            theme::overlay(7),
         );
+        // Акцентная черта: 2×16 px у левого края. Она и есть «выбран» —
+        // заливка на весь пункт выглядела бы слишком громко. В свёрнутой
+        // панели черта не нужна: там пункт узкий и акцент даёт сама иконка.
+        if !collapsed {
+            let bar = Rect::from_center_size(
+                Pos2::new(rect.left() + 4.0, rect.center().y),
+                Vec2::new(2.0, 16.0),
+            );
+            painter.rect_filled(bar, CornerRadius::same(2), theme::accent());
+        }
     } else if resp.hovered() {
         painter.rect_filled(
             rect,
             CornerRadius::same(theme::radius_control()),
-            theme::card_hover(),
+            theme::overlay(4),
         );
     }
     let icon_x = if collapsed {
         rect.center().x
     } else {
-        rect.left() + 25.0
+        rect.left() + 28.0
     };
     let icon_rect = Rect::from_center_size(Pos2::new(icon_x, rect.center().y), Vec2::splat(19.0));
     draw_icon(painter, icon_rect, icon, icon_color);
     if !collapsed {
         painter.text(
-            Pos2::new(rect.left() + 46.0, rect.center().y),
+            Pos2::new(rect.left() + 50.0, rect.center().y),
             Align2::LEFT_CENTER,
             label,
-            egui::FontId::proportional(14.0),
+            if selected {
+                theme::medium(13.5)
+            } else {
+                FontId::proportional(13.5)
+            },
             fg,
         );
     }
@@ -504,6 +482,17 @@ pub fn nav_item_state(
         resp
     };
     resp.clicked()
+}
+
+/// Мелкий прописной заголовок группы пунктов в боковой панели.
+pub fn nav_section(ui: &mut Ui, label: &str) {
+    ui.add_space(6.0);
+    ui.label(
+        egui::RichText::new(label)
+            .font(theme::medium(10.0))
+            .color(theme::text_faint().gamma_multiply(0.85)),
+    );
+    ui.add_space(2.0);
 }
 
 /// Красивый индикатор ожидания: дуга с закруглёнными концами и точкой,
@@ -619,47 +608,59 @@ fn round_icon_button_impl(
         .clicked()
 }
 
-/// Группа вкладок внутри раздела: сегментированный переключатель.
+/// Группа вкладок внутри раздела: текстовые кнопки с акцентной чертой под
+/// выбранной. Никаких сегментированных «капсул» — они спорят с карточками.
 pub fn tabs(ui: &mut Ui, current: &mut usize, labels: &[&str]) {
-    egui::Frame::new()
-        .fill(theme::field())
-        .stroke(Stroke::new(1.0_f32, theme::stroke()))
-        .corner_radius(CornerRadius::same(theme::radius_control()))
-        .inner_margin(egui::Margin::same(3))
-        .show(ui, |ui| {
-            ui.spacing_mut().item_spacing.x = 2.0;
-            ui.horizontal(|ui| {
-                for (index, label) in labels.iter().enumerate() {
-                    let selected = *current == index;
-                    let button = egui::Button::new(
-                        egui::RichText::new(*label)
-                            .size(12.5)
-                            .color(if selected { theme::text() } else { theme::text_dim() }),
-                    )
-                    .fill(if selected {
-                        theme::card()
+    ui.horizontal(|ui| {
+        ui.spacing_mut().item_spacing.x = 6.0;
+        for (index, label) in labels.iter().enumerate() {
+            let selected = *current == index;
+            let color = if selected {
+                theme::text()
+            } else {
+                theme::text_faint()
+            };
+            let button = egui::Button::new(
+                egui::RichText::new(*label)
+                    .font(if selected {
+                        theme::medium(13.0)
                     } else {
-                        Color32::TRANSPARENT
+                        egui::FontId::proportional(13.0)
                     })
-                    .stroke(if selected {
-                        Stroke::new(1.0_f32, theme::stroke_strong())
-                    } else {
-                        Stroke::NONE
-                    })
-                    .corner_radius(CornerRadius::same(theme::radius_control().saturating_sub(2)))
-                    .min_size(Vec2::new(0.0, 28.0));
-                    if ui.add(button).clicked() {
-                        *current = index;
-                    }
-                }
-            });
-        });
+                    .color(color),
+            )
+            .fill(Color32::TRANSPARENT)
+            .stroke(Stroke::NONE)
+            .corner_radius(CornerRadius::same(0))
+            .min_size(Vec2::new(0.0, 34.0));
+            let resp = ui.add(button);
+            if resp.hovered() && !selected {
+                ui.painter().rect_filled(
+                    resp.rect,
+                    CornerRadius::same(8),
+                    theme::overlay(4),
+                );
+            }
+            if selected {
+                ui.painter().line_segment(
+                    [
+                        Pos2::new(resp.rect.left() + 10.0, resp.rect.bottom() - 2.0),
+                        Pos2::new(resp.rect.right() - 10.0, resp.rect.bottom() - 2.0),
+                    ],
+                    Stroke::new(1.6_f32, theme::accent()),
+                );
+            }
+            if resp.clicked() {
+                *current = index;
+            }
+        }
+    });
 }
 
-/// Переключатель в стиле Windows: дорожка 40×22, круглый бегунок.
+/// Переключатель: дорожка-пилюля 42×24, бегунок цвета фона.
 pub fn switch(ui: &mut Ui, value: &mut bool, label: &str) -> Response {
     let enabled = ui.is_enabled();
-    let (track_w, track_h, knob_r, travel) = (40.0, 22.0, 7.5, 11.0);
+    let (track_w, track_h, knob_r, travel) = (42.0, 24.0, 8.0, 12.0);
     ui.horizontal(|ui| {
         ui.spacing_mut().item_spacing.x = 10.0;
         let (rect, track_resp) =
@@ -677,18 +678,21 @@ pub fn switch(ui: &mut Ui, value: &mut bool, label: &str) -> Response {
             *value = !*value;
             resp.mark_changed();
         }
-        let t = if *value { 1.0 } else { 0.0 };
-        let bg = theme::mix(
-            if resp.hovered() && enabled {
-                theme::field().gamma_multiply(1.2)
-            } else {
-                theme::field()
-            },
-            theme::accent(),
-            t,
-        );
         let p = ui.painter();
-        let border = if *value { theme::accent() } else { theme::stroke_strong() };
+        let bg = if *value {
+            theme::accent()
+        } else if resp.hovered() && enabled {
+            theme::card_hover()
+        } else {
+            theme::field()
+        };
+        let border = if *value {
+            theme::accent()
+        } else if resp.hovered() && enabled {
+            theme::stroke_strong()
+        } else {
+            theme::stroke()
+        };
         p.rect(
             rect,
             CornerRadius::same(255),
@@ -734,27 +738,41 @@ pub fn power_button_state(ui: &mut Ui, on: bool, busy: bool) -> bool {
         return false;
     }
     let color = if on { theme::danger() } else { theme::accent() };
-    if resp.hovered() {
-        ui.painter()
-            .rect_filled(rect, CornerRadius::same(12), color.gamma_multiply(0.16));
-    }
-    draw_icon(ui.painter(), rect.shrink(11.0), Icon::Power, color);
+    let hovered = resp.hovered();
+    let painter = ui.painter();
+    painter.circle(
+        rect.center(),
+        22.5,
+        if hovered {
+            color.gamma_multiply(0.12)
+        } else {
+            Color32::TRANSPARENT
+        },
+        Stroke::new(
+            1.0_f32,
+            if on {
+                theme::tint(color, 90)
+            } else if hovered {
+                theme::stroke_strong()
+            } else {
+                theme::stroke()
+            },
+        ),
+    );
+    draw_icon(painter, rect.shrink(13.0), Icon::Power, color);
     resp.on_hover_cursor(egui::CursorIcon::PointingHand)
         .on_hover_text(if on { "Выключить" } else { "Включить" })
         .clicked()
 }
 
-/// Кнопка Fluent: высота 32, радиус 8. `filled` — акцентная (primary).
+/// Кнопка: пилюля высотой 38. `filled` — акцентная (primary), иначе —
+/// прозрачная с волосяной рамкой.
 ///
 /// Рисуем вручную, чтобы нажатие было видно: фон темнеет, текст смещается на
 /// 1 px. Со стандартной кнопкой egui на тёмной теме это почти незаметно.
 pub fn action_button(ui: &mut Ui, text: &str, accent: Color32, filled: bool) -> bool {
     let fg = if filled {
-        if theme::luminance(accent) > 140.0 {
-            Color32::from_rgb(0x11, 0x11, 0x11)
-        } else {
-            Color32::WHITE
-        }
+        theme::on_accent()
     } else if accent == theme::danger() || accent == theme::warn() {
         accent
     } else {
@@ -762,10 +780,10 @@ pub fn action_button(ui: &mut Ui, text: &str, accent: Color32, filled: bool) -> 
     };
     let galley = ui.painter().layout_no_wrap(
         text.to_owned(),
-        egui::FontId::proportional(13.0),
+        theme::medium(12.5),
         fg,
     );
-    let size = Vec2::new(galley.size().x + 24.0, theme::control_height());
+    let size = Vec2::new(galley.size().x + 34.0, theme::control_height());
     let (rect, resp) = ui.allocate_exact_size(size, Sense::click());
     let hovered = resp.hovered();
     let pressed = resp.is_pointer_button_down_on();
@@ -773,12 +791,12 @@ pub fn action_button(ui: &mut Ui, text: &str, accent: Color32, filled: bool) -> 
     let base = if filled {
         accent
     } else if hovered {
-        theme::card_hover()
+        theme::overlay(7)
     } else {
-        theme::card()
+        Color32::TRANSPARENT
     };
     let fill = if pressed {
-        theme::mix(base, Color32::BLACK, 0.20)
+        theme::mix(base, Color32::BLACK, 0.16)
     } else if hovered && filled {
         theme::mix(base, Color32::WHITE, 0.10)
     } else {
@@ -793,7 +811,16 @@ pub fn action_button(ui: &mut Ui, text: &str, accent: Color32, filled: bool) -> 
     };
     let radius = theme::button_radius();
     let painter = ui.painter();
-    painter.rect(rect, CornerRadius::same(radius), fill, stroke, StrokeKind::Inside);
+    if filled {
+        let top = if hovered {
+            theme::mix(accent, Color32::WHITE, 0.10)
+        } else {
+            accent
+        };
+        gradient_pill(painter, rect, top, theme::mix(top, Color32::BLACK, 0.16));
+    } else {
+        painter.rect(rect, CornerRadius::same(radius), fill, stroke, StrokeKind::Inside);
+    }
     let shift = if pressed { 1.0 } else { 0.0 };
     painter.galley(
         rect.center() - galley.size() / 2.0 + Vec2::new(0.0, shift),
@@ -813,7 +840,7 @@ pub fn action_button_busy(ui: &mut Ui, text: &str, accent: Color32, filled: bool
     let fg = if filled { theme::on_accent() } else { theme::text_dim() };
     let galley = ui.painter().layout_no_wrap(
         text.to_owned(),
-        egui::FontId::proportional(13.0),
+        theme::medium(12.5),
         fg,
     );
     let size = Vec2::new(galley.size().x + 44.0, theme::control_height());
@@ -858,9 +885,10 @@ fn detail_limit(width: f32) -> usize {
     (((width - 34.0) / 6.1).floor() as usize).clamp(8, 40)
 }
 
-/// Крупная карточка подсистемы: плоско, без свечения; включённая — рамка акцента.
+/// Крупная карточка подсистемы: поверхность, волосяная рамка, иконка в
+/// квадрате. Включённая получает мягкую акцентную подложку, но не «светофор».
 pub fn action_card(ui: &mut Ui, width: f32, data: &CardData<'_>) -> Response {
-    let height = 132.0;
+    let height = 158.0;
     let (rect, resp) = ui.allocate_exact_size(Vec2::new(width, height), Sense::click());
     let hovered = resp.hovered();
     let painter = ui.painter().with_clip_rect(rect.expand(1.0));
@@ -868,11 +896,11 @@ pub fn action_card(ui: &mut Ui, width: f32, data: &CardData<'_>) -> Response {
 
     let border = if data.active {
         if data.state_color == theme::danger() {
-            theme::danger()
+            theme::tint(theme::danger(), 150)
         } else if data.state_color == theme::warn() {
-            theme::warn()
+            theme::tint(theme::warn(), 150)
         } else {
-            data.accent
+            theme::tint(data.accent, 110)
         }
     } else if hovered {
         theme::stroke_strong()
@@ -880,33 +908,56 @@ pub fn action_card(ui: &mut Ui, width: f32, data: &CardData<'_>) -> Response {
         theme::stroke()
     };
     let bg = if data.active {
-        theme::mix(theme::card(), border, 0.07)
+        theme::mix(theme::card_hover(), data.accent, 0.06)
     } else if hovered {
         theme::card_hover()
     } else {
         theme::card()
     };
-    painter.rect(
-        rect,
-        radius,
-        bg,
-        Stroke::new(1.0_f32, border),
-        StrokeKind::Inside,
-    );
+    if data.active {
+        vertical_gradient(&painter, rect, radius.nw as f32, bg, theme::card());
+    } else {
+        painter.rect(
+            rect,
+            radius,
+            bg,
+            Stroke::new(1.0_f32, border),
+            StrokeKind::Inside,
+        );
+    }
+    if data.active {
+        painter.rect_stroke(
+            rect,
+            radius,
+            Stroke::new(1.0_f32, border),
+            StrokeKind::Inside,
+        );
+        top_highlight(&painter, rect, radius.nw as f32);
+    }
 
-    let icon_rect = Rect::from_min_size(rect.min + Vec2::new(16.0, 14.0), Vec2::splat(40.0));
-    painter.rect_filled(
-        icon_rect,
-        CornerRadius::same(8),
+    // Иконка в собственном квадрате: без заливки, только тонкая рамка.
+    let icon_box = Rect::from_min_size(rect.min + Vec2::new(18.0, 16.0), Vec2::splat(44.0));
+    painter.rect(
+        icon_box,
+        CornerRadius::same(14),
         if data.active {
-            data.accent.gamma_multiply(0.18)
+            data.accent.gamma_multiply(0.10)
         } else {
-            theme::overlay(10)
+            Color32::TRANSPARENT
         },
+        Stroke::new(
+            1.0_f32,
+            if data.active {
+                theme::tint(data.accent, 70)
+            } else {
+                theme::stroke()
+            },
+        ),
+        StrokeKind::Inside,
     );
     draw_icon(
         &painter,
-        icon_rect.shrink(10.0),
+        icon_box.shrink(12.0),
         data.icon,
         if data.active {
             data.accent
@@ -915,38 +966,43 @@ pub fn action_card(ui: &mut Ui, width: f32, data: &CardData<'_>) -> Response {
         },
     );
 
-    if data.active {
-        painter.circle_filled(
-            Pos2::new(rect.right() - 20.0, rect.top() + 20.0),
-            4.0,
-            data.accent,
+    // Стрелка появляется по наведению — карточка читается как переход.
+    if hovered {
+        draw_icon(
+            &painter,
+            Rect::from_center_size(
+                Pos2::new(rect.right() - 26.0, rect.top() + 26.0),
+                Vec2::splat(16.0),
+            ),
+            Icon::ChevronRight,
+            theme::text_dim(),
         );
     }
 
     painter.text(
-        Pos2::new(rect.left() + 16.0, rect.top() + 60.0),
+        Pos2::new(rect.left() + 18.0, rect.top() + 78.0),
         Align2::LEFT_TOP,
         data.title,
-        theme::semibold(15.0),
+        theme::semibold(17.0),
         theme::text(),
     );
     painter.circle_filled(
-        Pos2::new(rect.left() + 19.5, rect.top() + 91.0),
-        3.0,
+        Pos2::new(rect.left() + 22.0, rect.top() + 112.0),
+        3.2,
         data.state_color,
     );
     painter.text(
-        Pos2::new(rect.left() + 30.0, rect.top() + 84.0),
+        Pos2::new(rect.left() + 34.0, rect.top() + 104.0),
         Align2::LEFT_TOP,
         data.state,
-        FontId::proportional(12.5),
+        FontId::proportional(12.0),
         theme::text_dim(),
     );
     painter.text(
-        Pos2::new(rect.left() + 16.0, rect.top() + 108.0),
+        Pos2::new(rect.left() + 18.0, rect.top() + 130.0),
         Align2::LEFT_TOP,
         crate::util::clamp_text(data.detail, detail_limit(width)),
-        FontId::proportional(11.5),
+        FontId::proportional(11.0),
         theme::text_faint(),
     );
 
@@ -955,21 +1011,7 @@ pub fn action_card(ui: &mut Ui, width: f32, data: &CardData<'_>) -> Response {
 }
 
 pub fn draw_icon(painter: &egui::Painter, rect: Rect, icon: Icon, color: Color32) {
-    let size = rect.width().min(rect.height()).max(1.0);
-    // Segoe Fluent Icons рисует глиф меньше кегля (примерно 0,8 em), поэтому
-    // при том же размере он выглядел мельче прежнего Material.
-    let size = if super::icons::is_segoe() {
-        size * 1.15
-    } else {
-        size
-    };
-    painter.text(
-        rect.center(),
-        Align2::CENTER_CENTER,
-        icon.glyph(),
-        theme::icon_font(size),
-        color,
-    );
+    super::icons::draw(painter, rect, icon, color);
 }
 
 /// Маленький настоящий флаг вместо эмодзи: в Segoe UI нет цветных флагов,
@@ -1435,17 +1477,19 @@ fn draw_flag(painter: &egui::Painter, rect: Rect, code: Option<&str>) {
 /// Маленькая иконка в нейтральном квадрате со скруглением.
 pub fn icon_badge(ui: &mut Ui, icon: Icon, color: Color32, size: f32) {
     let (rect, _) = ui.allocate_exact_size(Vec2::splat(size), Sense::hover());
-    ui.painter().rect_filled(
+    ui.painter().rect(
         rect,
-        CornerRadius::same(8),
-        theme::overlay(10),
+        CornerRadius::same(10),
+        theme::overlay(4),
+        Stroke::new(1.0_f32, theme::stroke()),
+        StrokeKind::Inside,
     );
-    draw_icon(&ui.painter().clone(), rect.shrink(size * 0.26), icon, color);
+    draw_icon(&ui.painter().clone(), rect.shrink(size * 0.28), icon, color);
 }
 
 pub fn divider(ui: &mut Ui) {
     let width = ui.available_width();
-    let (rect, _) = ui.allocate_exact_size(Vec2::new(width, 13.0), Sense::hover());
+    let (rect, _) = ui.allocate_exact_size(Vec2::new(width, 17.0), Sense::hover());
     ui.painter().line_segment(
         [
             Pos2::new(rect.left(), rect.center().y),
@@ -1500,7 +1544,7 @@ pub fn check(ui: &mut Ui, value: &mut bool, label: &str) -> Response {
         let p = ui.painter();
         p.rect(
             rect,
-            CornerRadius::same(theme::radius_control()),
+            CornerRadius::same(6),
             fill,
             Stroke::new(1.0_f32, border),
             StrokeKind::Inside,

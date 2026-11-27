@@ -114,7 +114,10 @@ pub fn build_config(p: &ConfigParams) -> Value {
         inbounds.push(json!({
             "type": "tun",
             "tag": "tun-in",
-            "address": ["172.19.0.1/30"],
+            // IPv6 тоже заводим в TUN: иначе в полном режиме IPv6 уходит
+            // мимо VPN, а в сплит-режиме домены резолвятся в AAAA и обходят
+            // правило domain_suffix. ULA — стандартная практика sing-box.
+            "address": ["172.19.0.1/30", "fdfe:dcba:9876::1/126"],
             "mtu": 1500,
             "auto_route": true,
             "strict_route": false,
@@ -132,6 +135,10 @@ pub fn build_config(p: &ConfigParams) -> Value {
     outbounds.push(json!({"type": "direct", "tag": "direct"}));
 
     let mut rules: Vec<Value> = vec![
+        // В sing-box 1.14 поля sniff у TUN больше нет: домен из SNI/TLS
+        // определяется только действием маршрута. Без этого правила
+        // domain_suffix не совпадает с трафиком TUN и сплит уходит напрямую.
+        json!({"action": "sniff"}),
         json!({"protocol": "dns", "action": "hijack-dns"}),
         json!({"ip_is_private": true, "outbound": "direct"}),
         json!({"inbound": ["in-direct"], "outbound": "direct"}),
@@ -274,6 +281,7 @@ mod tests {
         };
         let cfg = build_config(&p);
         assert_eq!(cfg["inbounds"].as_array().unwrap().len(), 3);
+        assert_eq!(cfg["route"]["rules"][0]["action"], "sniff");
         assert!(cfg["route"]["rules"].as_array().unwrap().iter().any(|r| {
             r.get("domain_suffix").is_some()
         }));
@@ -295,11 +303,20 @@ mod tests {
         };
         let cfg = build_config(&p);
         assert_eq!(cfg["route"]["final"], "proxy");
-        assert!(cfg["inbounds"]
+        let tun = cfg["inbounds"]
             .as_array()
             .unwrap()
             .iter()
-            .any(|i| i["type"] == "tun"));
+            .find(|i| i["type"] == "tun")
+            .expect("tun inbound");
+        assert!(
+            tun["address"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .any(|a| a.as_str().unwrap_or_default().contains(':')),
+            "TUN должен забирать и IPv6"
+        );
     }
 
     #[test]

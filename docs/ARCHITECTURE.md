@@ -125,10 +125,16 @@ Direct FAIL
 - IP-адреса — только для случаев, когда SNI недоступен (например, QUIC/UDP), с TTL и осторожностью.
 
 ### 4.7 Подбор профиля обхода DPI
-- Профили заданы в коде (`components::dpi_native::PROFILES`): «Универсальная» (fake + multidisorder), «Мультисплит» (дробление ClientHello), «Агрессивная» (фейки для Discord). Порядок — приоритет для Auto.
+- Профили заданы в коде (`components::dpi_native::PROFILES`): полный набор ALT1…ALT13
+  из Zapret плюс собственные `native-*`; по умолчанию — `native-alt11`
+  (fake+multisplit, повторы 8, `fooling=ts`, отдельный рецепт для Discord UDP).
+  Порядок — приоритет для Auto.
 - Перед бенчмарком движок останавливается, затем по каждому профилю: запуск (прогрев 1,5 с), пробы целей, остановка. Прогресс — в UI.
 - Скоринг: число рабочих целей и средняя задержка; профиль с максимумом побед запоминается в `best_by_network` и `strategy` конфига. Если живых целей меньше двух — кандидат отбрасывается.
 - Результаты сохраняются по network_id; при смене сети/провайдера — новый прогон.
+- Если движок жив, но пробы трафика красные, Auto ротирует профиль на лету
+  (`try_dpi_recovery`): кулдаун 45 с, в Auto — 20 с, не больше числа профилей подряд.
+  Серия сбрасывается на первой зелёной пробе.
 - Game mode блокирует бенчмарк.
 
 ## 5. Управление процессами
@@ -141,7 +147,7 @@ Direct FAIL
 - Версия 1.11+ (актуальная 1.14.x). JSON собирается программно, не шаблонится строкой.
 - Inbounds: `tun` (только при VPN), `mixed` 127.0.0.1:2080 (локальный прокси для приложений/отладки), `socks` 21081/21082 (router, только Auto).
 - Outbounds: выбранный сервер + `direct` + `block`; DNS-out при необходимости.
-- TUN: `auto_route=true`, `strict_route=true`, stack `mixed`, MTU 1500, IPv4+IPv6; `route.auto_detect_interface=true`; правила: DNS hijack, private/LAN → direct, split-домены → proxy, `final=direct` (split) либо `final=proxy` (full).
+- TUN: `auto_route=true`, `strict_route=false` (иначе split рвёт UDP Discord), stack `mixed`, MTU 1500, IPv4+IPv6 (`172.19.0.1/30`, `fdfe:dcba:9876::1/126`); `route.auto_detect_interface=true`; правила: `{"action":"sniff"}` первым, DNS hijack, private/LAN → direct, split-домены → proxy, `final=direct` (split) либо `final=proxy` (full). Домены, которые уже обходит DPI, из split исключаются (`dpi_owned_domains`).
 - DNS: remote DoH через proxy для split-доменов, local для остального; защита от DNS-leak при full VPN.
 - Проверка конфига: `sing-box check -c <file>` перед запуском; при ошибке — событие и откат на предыдущий конфиг.
 - Ping сервера: TCP/TLS-handshake до `host:port` (не ICMP), 5 попыток, минимум/медиана. Отображается в списке как в v2rayNG.

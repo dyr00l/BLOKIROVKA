@@ -211,6 +211,14 @@ pub fn show(ui: &mut egui::Ui, ctx: &mut UiCtx) {
     let mut tab = ctx.inputs.settings_tab;
     let mut save_clicked = false;
     let mut cancel_clicked = false;
+    screen_header(
+        ui,
+        "ПРИЛОЖЕНИЕ",
+        "Настройки",
+        "Поведение, компоненты и параметры движков",
+        |_ui| {},
+    );
+    ui.add_space(12.0);
     ui.horizontal(|ui| {
         tabs(ui, &mut tab, &["Параметры", "Журнал", "Диагностика"]);
         if tab == 0 {

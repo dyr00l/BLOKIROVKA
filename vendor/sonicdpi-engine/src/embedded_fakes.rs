@@ -28,6 +28,11 @@ pub const QUIC_INITIAL_GOOGLE: &[u8] =
 pub const QUIC_INITIAL_DBANKCLOUD: &[u8] =
     include_bytes!("../../../vendor/fakes/quic_initial_dbankcloud_ru.bin");
 pub const STUN_REAL: &[u8] = include_bytes!("../../../vendor/fakes/stun.bin");
+/// Discord IP-discovery / voice datagram from Flowseal ALT11
+/// (`ACTIVE_DISCORD_UDP.bin`). ALT11 uses it for both `fake-stun` and
+/// `fake-discord`; it passes TSPU where the Google QUIC decoy does not.
+pub const ACTIVE_DISCORD_UDP: &[u8] =
+    include_bytes!("../../../vendor/fakes/ACTIVE_DISCORD_UDP.bin");
 
 /// Resolve a SNI host string to an embedded captured ClientHello, if
 /// we have one. Falls back to None — caller can synthesize via

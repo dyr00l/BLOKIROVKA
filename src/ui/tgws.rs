@@ -52,6 +52,14 @@ const PRESETS: [Preset; 3] = [
 
 pub fn show(ui: &mut egui::Ui, ctx: &mut UiCtx) {
     let s = ctx.snap;
+    screen_header(
+        ui,
+        "TELEGRAM",
+        "TgWsProxy",
+        "Локальный MTProto-прокси через WebSocket",
+        |_ui| {},
+    );
+    ui.add_space(10.0);
     let mut tab = ctx.inputs.tg_tab;
     ui.horizontal(|ui| {
         tabs(ui, &mut tab, &["Профили", "Домены", "Настройка"]);

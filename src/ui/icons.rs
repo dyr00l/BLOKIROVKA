@@ -1,115 +1,657 @@
-//! Кодовые точки иконок.
+//! Иконки рисуются линиями, а не шрифтом.
 //!
-//! Основной шрифт — системный Segoe Fluent Icons (Windows 11) или Segoe MDL2
-//! Assets (Windows 10): он выглядит родным для системы. Если системного
-//! шрифта нет, используется встроенное подмножество Material Symbols Rounded
-//! (`assets/fonts/icons.ttf`, Apache 2.0) — кодовые точки ниже.
+//! Раньше здесь были кодовые точки Segoe Fluent Icons: на Windows 10 половина
+//! глифов превращалась в квадраты, а толщина штриха зависела от версии шрифта.
+//! Теперь каждая иконка — набор отрезков и дуг на сетке 24×24. Она одинаково
+//! выглядит на любой машине, масштабируется без потерь и подчиняется одному
+//! правилу: один штрих, скруглённые концы, никаких заливок (кроме play/stop).
 
-use std::sync::atomic::{AtomicBool, Ordering};
+use eframe::egui::{self, Color32, CornerRadius, Pos2, Rect, Shape, Stroke, StrokeKind, Vec2};
 
-static SEOE: AtomicBool = AtomicBool::new(true);
+use super::widgets::Icon;
 
-/// Какой набор кодовых точек сейчас активен.
-pub fn set_segoe(value: bool) {
-    SEOE.store(value, Ordering::Relaxed);
+/// Нарисовать иконку в квадрате `rect`.
+pub fn draw(painter: &egui::Painter, rect: Rect, icon: Icon, color: Color32) {
+    let size = rect.width().min(rect.height()).max(1.0);
+    // Оптический размер: иконка должна занимать примерно 20 из 24 клеток,
+    // иначе в квадратной подложке она выглядит крупнее текста.
+    let box_size = size * 20.0 / 24.0;
+    let min = rect.center() - Vec2::splat(box_size * 0.5);
+    let k = box_size / 24.0;
+    let width = (k * 1.9).clamp(1.15, 2.0);
+    let pen = Pen {
+        painter,
+        min,
+        k,
+        stroke: Stroke::new(width, color),
+    };
+
+    match icon {
+        Icon::Home => {
+            pen.path(&[(3.5, 10.8), (12.0, 3.6), (20.5, 10.8)]);
+            pen.path(&[(5.8, 9.6), (5.8, 20.4), (18.2, 20.4), (18.2, 9.6)]);
+            pen.path(&[(9.8, 20.4), (9.8, 14.2), (14.2, 14.2), (14.2, 20.4)]);
+        }
+        Icon::Compass => {
+            pen.circle((12.0, 12.0), 8.4);
+            pen.poly(&[(16.0, 8.0), (13.2, 13.2), (8.0, 16.0), (10.8, 10.8)]);
+        }
+        Icon::Globe | Icon::Language => {
+            pen.circle((12.0, 12.0), 8.4);
+            pen.ellipse((12.0, 12.0), 3.9, 8.4);
+            pen.line((3.8, 12.0), (20.2, 12.0));
+        }
+        Icon::Cloud => {
+            pen.cloud();
+        }
+        Icon::CloudDownload => {
+            pen.cloud();
+            pen.line((12.0, 12.2), (12.0, 18.4));
+            pen.path(&[(9.2, 15.8), (12.0, 18.6), (14.8, 15.8)]);
+        }
+        Icon::CloudOff => {
+            pen.cloud();
+            pen.line((5.0, 4.5), (19.0, 20.0));
+        }
+        Icon::Bolt => {
+            pen.poly(&[
+                (13.6, 2.6),
+                (5.6, 13.4),
+                (11.4, 13.4),
+                (10.4, 21.4),
+                (18.4, 10.6),
+                (12.6, 10.6),
+            ]);
+        }
+        Icon::Plane => {
+            pen.poly(&[(20.8, 3.2), (3.2, 10.4), (10.2, 13.6), (13.4, 20.8)]);
+            pen.line((10.2, 13.6), (20.8, 3.2));
+            pen.line((10.2, 13.6), (10.2, 19.4));
+        }
+        Icon::Shield | Icon::Security => {
+            pen.shield();
+        }
+        Icon::Verified => {
+            pen.shield();
+            pen.path(&[(8.6, 12.2), (11.2, 14.8), (15.6, 9.8)]);
+        }
+        Icon::Server | Icon::Dns => {
+            pen.round_rect((3.2, 4.2), (17.6, 6.0), 2.2);
+            pen.round_rect((3.2, 13.8), (17.6, 6.0), 2.2);
+            pen.dot((7.0, 7.2), 0.9);
+            pen.dot((7.0, 16.8), 0.9);
+            pen.line((11.0, 7.2), (17.2, 7.2));
+            pen.line((11.0, 16.8), (17.2, 16.8));
+        }
+        Icon::Spark => {
+            pen.star((12.0, 12.0), 9.2, 3.0);
+            pen.star((18.4, 5.6), 3.2, 1.0);
+        }
+        Icon::List | Icon::Article | Icon::Description => {
+            if icon == Icon::Article || icon == Icon::Description {
+                pen.round_rect((4.4, 3.2), (15.2, 17.6), 2.4);
+                pen.line((8.0, 8.4), (16.0, 8.4));
+                pen.line((8.0, 12.0), (16.0, 12.0));
+                pen.line((8.0, 15.6), (13.2, 15.6));
+            } else {
+                pen.line((8.4, 6.2), (20.4, 6.2));
+                pen.line((8.4, 12.0), (20.4, 12.0));
+                pen.line((8.4, 17.8), (20.4, 17.8));
+                for y in [6.2, 12.0, 17.8] {
+                    pen.dot((4.4, y), 1.0);
+                }
+            }
+        }
+        Icon::Grid | Icon::Dashboard => {
+            pen.round_rect((3.4, 3.4), (7.0, 7.0), 2.0);
+            pen.round_rect((13.6, 3.4), (7.0, 7.0), 2.0);
+            pen.round_rect((3.4, 13.6), (7.0, 7.0), 2.0);
+            pen.round_rect((13.6, 13.6), (7.0, 7.0), 2.0);
+        }
+        Icon::Gear | Icon::Tune => {
+            if icon == Icon::Tune {
+                for (y, x) in [(6.0, 9.0), (12.0, 15.0), (18.0, 7.0)] {
+                    pen.line((3.4, y), (20.6, y));
+                    pen.dot((x, y), 2.0);
+                }
+            } else {
+                pen.circle((12.0, 12.0), 3.0);
+                pen.circle((12.0, 12.0), 7.0);
+                for i in 0..8 {
+                    let a = i as f32 * std::f32::consts::FRAC_PI_4;
+                    pen.line(
+                        (12.0 + a.cos() * 7.6, 12.0 + a.sin() * 7.6),
+                        (12.0 + a.cos() * 9.4, 12.0 + a.sin() * 9.4),
+                    );
+                }
+            }
+        }
+        Icon::Wifi => {
+            pen.wifi();
+        }
+        Icon::WifiOff => {
+            pen.wifi();
+            pen.line((4.4, 4.0), (19.6, 20.0));
+        }
+        Icon::Speed => {
+            pen.arc(
+                (12.0, 13.4),
+                8.2,
+                std::f32::consts::PI * 1.06,
+                std::f32::consts::PI * 1.94,
+                36,
+            );
+            pen.line((12.0, 13.4), (16.6, 8.8));
+            pen.dot((12.0, 13.4), 1.2);
+        }
+        Icon::Build | Icon::Healing | Icon::Construction => {
+            pen.circle((7.4, 7.4), 3.4);
+            pen.line((9.9, 9.9), (20.0, 20.0));
+            pen.line((16.4, 17.2), (18.0, 15.6));
+            pen.line((18.4, 19.2), (20.0, 17.6));
+        }
+        Icon::Sync | Icon::Restart | Icon::History => {
+            pen.arc(
+                (12.0, 12.0),
+                7.6,
+                -0.55,
+                3.45,
+                40,
+            );
+            // Два шеврона на концах дуги читаются как вращение.
+            pen.path(&[(15.6, 5.0), (18.4, 7.8), (15.4, 10.4)]);
+            pen.path(&[(8.4, 18.8), (5.6, 16.0), (8.6, 13.4)]);
+            if icon == Icon::History {
+                pen.line((12.0, 8.4), (12.0, 12.4));
+                pen.line((12.0, 12.4), (15.0, 14.2));
+            }
+        }
+        Icon::Key => {
+            pen.circle((7.6, 8.0), 3.4);
+            pen.line((10.0, 10.4), (20.0, 20.4));
+            pen.line((15.4, 15.8), (17.2, 14.0));
+            pen.line((17.8, 18.2), (19.6, 16.4));
+        }
+        Icon::Power => {
+            pen.arc(
+                (12.0, 12.6),
+                7.6,
+                std::f32::consts::FRAC_PI_2 + 0.7,
+                std::f32::consts::FRAC_PI_2 - 0.7 + std::f32::consts::TAU,
+                44,
+            );
+            pen.line((12.0, 3.2), (12.0, 11.4));
+        }
+        Icon::Add | Icon::AddCircle => {
+            if icon == Icon::AddCircle {
+                pen.circle((12.0, 12.0), 8.4);
+            }
+            pen.line((12.0, 5.4), (12.0, 18.6));
+            pen.line((5.4, 12.0), (18.6, 12.0));
+        }
+        Icon::Delete => {
+            pen.line((4.0, 6.4), (20.0, 6.4));
+            pen.path(&[(8.0, 6.4), (8.4, 3.8), (15.6, 3.8), (16.0, 6.4)]);
+            pen.path(&[(6.2, 6.4), (7.4, 20.6), (16.6, 20.6), (17.8, 6.4)]);
+            pen.line((10.4, 10.0), (10.9, 17.4));
+            pen.line((13.6, 10.0), (13.1, 17.4));
+        }
+        Icon::Edit => {
+            pen.path(&[(4.0, 20.0), (4.8, 15.6), (16.2, 4.2), (19.8, 7.8), (8.4, 19.2)]);
+            pen.path(&[(4.0, 20.0), (8.4, 19.2)]);
+            pen.line((14.0, 6.4), (17.6, 10.0));
+        }
+        Icon::Check | Icon::Done => {
+            pen.path(&[(4.6, 12.4), (9.6, 17.4), (19.6, 6.4)]);
+        }
+        Icon::Close => {
+            pen.line((5.2, 5.2), (18.8, 18.8));
+            pen.line((18.8, 5.2), (5.2, 18.8));
+        }
+        Icon::ChevronRight | Icon::ChevronLeft | Icon::ExpandMore | Icon::ExpandLess => {
+            let points = match icon {
+                Icon::ChevronRight => [(9.0, 4.6), (16.4, 12.0), (9.0, 19.4)],
+                Icon::ChevronLeft => [(15.0, 4.6), (7.6, 12.0), (15.0, 19.4)],
+                Icon::ExpandMore => [(5.2, 9.0), (12.0, 16.0), (18.8, 9.0)],
+                _ => [(5.2, 15.0), (12.0, 8.0), (18.8, 15.0)],
+            };
+            pen.path(&points);
+        }
+        Icon::Search => {
+            pen.circle((10.6, 10.6), 6.2);
+            pen.line((15.2, 15.2), (20.4, 20.4));
+        }
+        Icon::Rule => {
+            pen.line((4.0, 6.4), (20.0, 6.4));
+            pen.line((4.0, 17.6), (12.4, 17.6));
+            pen.path(&[(13.6, 16.6), (16.0, 19.0), (20.4, 14.0)]);
+            pen.line((4.0, 12.0), (15.0, 12.0));
+        }
+        Icon::Terminal => {
+            pen.round_rect((2.8, 4.2), (18.4, 15.6), 2.6);
+            pen.path(&[(6.2, 8.6), (9.4, 11.8), (6.2, 15.0)]);
+            pen.line((11.4, 15.0), (15.6, 15.0));
+        }
+        Icon::ArrowBack | Icon::ArrowForward => {
+            let left = icon == Icon::ArrowBack;
+            let (x0, x1) = if left { (20.0, 4.0) } else { (4.0, 20.0) };
+            pen.line((x0, 12.0), (x1, 12.0));
+            let (a, b, c) = if left {
+                ((9.0, 5.0), (4.0, 12.0), (9.0, 19.0))
+            } else {
+                ((15.0, 5.0), (20.0, 12.0), (15.0, 19.0))
+            };
+            pen.path(&[a, b, c]);
+        }
+        Icon::Download | Icon::Upload => {
+            let down = icon != Icon::Upload;
+            if down {
+                pen.line((12.0, 3.6), (12.0, 15.2));
+                pen.path(&[(7.4, 10.6), (12.0, 15.4), (16.6, 10.6)]);
+                pen.path(&[(4.2, 17.6), (4.2, 20.4), (19.8, 20.4), (19.8, 17.6)]);
+            } else {
+                pen.line((12.0, 15.2), (12.0, 3.6));
+                pen.path(&[(7.4, 8.2), (12.0, 3.4), (16.6, 8.2)]);
+                pen.path(&[(4.2, 17.6), (4.2, 20.4), (19.8, 20.4), (19.8, 17.6)]);
+            }
+        }
+        Icon::Link => {
+            pen.path(&[(10.2, 13.8), (13.8, 10.2)]);
+            pen.path(&[
+                (8.4, 15.6),
+                (6.2, 17.8),
+                (6.2, 17.8),
+                (4.4, 16.0),
+                (4.4, 13.6),
+                (9.4, 8.6),
+                (11.8, 8.6),
+                (13.4, 10.2),
+            ]);
+            pen.path(&[
+                (15.6, 8.4),
+                (17.8, 6.2),
+                (19.6, 8.0),
+                (19.6, 10.4),
+                (14.6, 15.4),
+                (12.2, 15.4),
+                (10.6, 13.8),
+            ]);
+        }
+        Icon::Lan => {
+            pen.round_rect((9.2, 2.8), (5.6, 5.0), 1.4);
+            pen.round_rect((9.2, 16.2), (5.6, 5.0), 1.4);
+            pen.round_rect((2.8, 9.4), (5.6, 5.2), 1.4);
+            pen.path(&[(7.0, 9.4), (7.0, 7.8), (12.0, 7.8), (12.0, 16.2)]);
+            pen.line((12.0, 12.0), (18.4, 12.0));
+        }
+        Icon::SwapVert => {
+            pen.line((8.0, 3.6), (8.0, 20.0));
+            pen.path(&[(4.6, 7.0), (8.0, 3.4), (11.4, 7.0)]);
+            pen.line((16.0, 20.4), (16.0, 4.0));
+            pen.path(&[(12.6, 17.0), (16.0, 20.6), (19.4, 17.0)]);
+        }
+        Icon::Filter => {
+            pen.poly(&[(3.6, 5.2), (20.4, 5.2), (14.0, 12.8), (14.0, 19.8), (10.0, 21.4), (10.0, 12.8)]);
+        }
+        Icon::Play => {
+            pen.painter.add(Shape::convex_polygon(
+                vec![pen.p(7.4, 4.2), pen.p(20.0, 12.0), pen.p(7.4, 19.8)],
+                pen.stroke.color,
+                Stroke::NONE,
+            ));
+        }
+        Icon::Stop => {
+            pen.painter.rect_filled(
+                Rect::from_min_size(pen.p(5.4, 5.4), Vec2::splat(13.2 * pen.k)),
+                CornerRadius::same((3.0 * pen.k) as u8),
+                pen.stroke.color,
+            );
+        }
+        Icon::Help => {
+            pen.circle((12.0, 12.0), 8.4);
+            pen.arc(
+                (12.0, 9.4),
+                3.1,
+                std::f32::consts::PI * 1.05,
+                std::f32::consts::PI * 2.5,
+                22,
+            );
+            pen.line((12.0, 12.5), (12.0, 14.2));
+            pen.dot((12.0, 17.0), 1.0);
+        }
+        Icon::Location => {
+            pen.path(&[
+                (12.0, 21.2),
+                (5.6, 13.6),
+                (5.6, 13.6),
+                (4.2, 10.0),
+                (5.6, 6.2),
+                (9.0, 4.0),
+                (12.0, 3.4),
+                (15.0, 4.0),
+                (18.4, 6.2),
+                (19.8, 10.0),
+                (18.4, 13.6),
+                (12.0, 21.2),
+            ]);
+            pen.circle((12.0, 9.8), 2.6);
+        }
+        Icon::Rocket => {
+            pen.path(&[(12.0, 2.8), (16.4, 8.0), (16.4, 14.4), (12.0, 18.4), (7.6, 14.4), (7.6, 8.0), (12.0, 2.8)]);
+            pen.circle((12.0, 9.4), 2.2);
+            pen.path(&[(7.6, 12.6), (4.2, 16.0), (6.0, 20.6), (9.0, 17.4)]);
+            pen.path(&[(16.4, 12.6), (19.8, 16.0), (18.0, 20.6), (15.0, 17.4)]);
+        }
+        Icon::Devices => {
+            pen.round_rect((2.6, 4.8), (13.0, 9.4), 1.8);
+            pen.line((6.4, 19.4), (13.4, 19.4));
+            pen.line((9.0, 14.2), (9.0, 19.4));
+            pen.round_rect((15.0, 8.2), (6.4, 12.4), 1.8);
+            pen.line((17.2, 17.4), (19.2, 17.4));
+        }
+        Icon::DataUsage => {
+            pen.line((3.6, 20.4), (20.4, 20.4));
+            for (x, h) in [(6.4, 6.4), (12.0, 11.0), (17.6, 15.6)] {
+                pen.round_rect((x - 1.6, 20.4 - h), (3.2, h), 1.4);
+            }
+        }
+        Icon::Timer | Icon::Schedule => {
+            if icon == Icon::Schedule {
+                pen.round_rect((3.4, 5.2), (17.2, 15.6), 2.4);
+                pen.line((3.4, 9.6), (20.6, 9.6));
+                pen.line((7.6, 3.2), (7.6, 6.2));
+                pen.line((16.4, 3.2), (16.4, 6.2));
+                pen.line((8.4, 13.2), (11.4, 13.2));
+                pen.line((8.4, 17.0), (14.6, 17.0));
+            } else {
+                pen.circle((12.0, 13.4), 7.6);
+                pen.line((9.6, 2.6), (14.4, 2.6));
+                pen.line((12.0, 2.6), (12.0, 5.8));
+                pen.line((12.0, 13.4), (12.0, 8.8));
+                pen.line((12.0, 13.4), (15.6, 15.4));
+            }
+        }
+        Icon::Bug => {
+            pen.circle((12.0, 12.6), 5.0);
+            pen.line((12.0, 7.6), (12.0, 4.6));
+            pen.line((5.4, 8.0), (8.2, 10.0));
+            pen.line((18.6, 8.0), (15.8, 10.0));
+            pen.line((4.2, 13.0), (7.0, 13.0));
+            pen.line((19.8, 13.0), (17.0, 13.0));
+            pen.line((5.4, 18.0), (8.2, 16.0));
+            pen.line((18.6, 18.0), (15.8, 16.0));
+        }
+        Icon::SmartToy => {
+            pen.round_rect((3.6, 7.0), (16.8, 11.6), 3.0);
+            pen.line((12.0, 7.0), (12.0, 3.6));
+            pen.dot((12.0, 2.8), 1.1);
+            pen.dot((8.8, 12.2), 1.1);
+            pen.dot((15.2, 12.2), 1.1);
+            pen.line((9.0, 16.2), (15.0, 16.2));
+        }
+        Icon::Folder => {
+            pen.path(&[
+                (3.4, 6.2),
+                (9.6, 6.2),
+                (11.4, 8.4),
+                (20.6, 8.4),
+                (20.6, 19.4),
+                (3.4, 19.4),
+                (3.4, 6.2),
+            ]);
+        }
+        Icon::Block => {
+            pen.circle((12.0, 12.0), 8.4);
+            pen.line((6.2, 17.8), (17.8, 6.2));
+        }
+        Icon::Person => {
+            pen.circle((12.0, 8.2), 3.8);
+            pen.arc((12.0, 20.6), 6.4, std::f32::consts::PI, std::f32::consts::TAU, 30);
+        }
+        Icon::Notifications => {
+            pen.path(&[
+                (5.8, 17.0),
+                (5.8, 10.6),
+                (7.0, 6.6),
+                (12.0, 4.4),
+                (17.0, 6.6),
+                (18.2, 10.6),
+                (18.2, 17.0),
+            ]);
+            pen.line((4.0, 17.0), (20.0, 17.0));
+            pen.arc((12.0, 17.4), 2.4, 0.0, std::f32::consts::PI, 16);
+        }
+        Icon::InstallDesktop | Icon::AdminPanel => {
+            pen.round_rect((2.8, 3.8), (15.8, 11.4), 2.2);
+            pen.line((6.0, 19.0), (14.4, 19.0));
+            pen.line((9.6, 15.2), (9.6, 19.0));
+            if icon == Icon::InstallDesktop {
+                pen.line((16.6, 15.0), (16.6, 20.6));
+                pen.path(&[(14.4, 18.4), (16.6, 20.8), (18.8, 18.4)]);
+            } else {
+                pen.circle((16.6, 16.6), 2.4);
+            }
+        }
+        Icon::ManageAccounts => {
+            pen.circle((10.0, 8.0), 3.6);
+            pen.arc((10.0, 19.6), 5.8, std::f32::consts::PI, std::f32::consts::TAU, 26);
+            pen.circle((18.4, 17.0), 2.6);
+        }
+        Icon::Insights => {
+            pen.path(&[(3.4, 19.8), (3.4, 12.0)]);
+            pen.path(&[(8.0, 19.8), (8.0, 8.6)]);
+            pen.path(&[(12.6, 19.8), (12.6, 14.4)]);
+            pen.path(&[(17.2, 19.8), (17.2, 4.6)]);
+        }
+        Icon::Monitoring => {
+            pen.path(&[
+                (2.8, 13.4),
+                (6.8, 13.4),
+                (9.2, 6.4),
+                (12.8, 19.0),
+                (15.4, 11.2),
+                (17.2, 13.4),
+                (21.2, 13.4),
+            ]);
+        }
+        Icon::RadioOn | Icon::RadioOff => {
+            pen.circle((12.0, 12.0), 8.4);
+            if icon == Icon::RadioOn {
+                pen.painter.circle_filled(pen.p(12.0, 12.0), 3.4 * pen.k, pen.stroke.color);
+            }
+        }
+        Icon::Share => {
+            pen.dot((6.2, 12.0), 1.6);
+            pen.dot((17.4, 6.0), 1.6);
+            pen.dot((17.4, 18.0), 1.6);
+            pen.line((7.6, 11.2), (16.0, 6.8));
+            pen.line((7.6, 12.8), (16.0, 17.2));
+        }
+        Icon::Paste => {
+            pen.round_rect((4.6, 4.6), (14.8, 16.2), 2.2);
+            pen.round_rect((8.4, 2.8), (7.2, 4.0), 1.4);
+            pen.line((8.0, 10.0), (16.0, 10.0));
+            pen.line((8.0, 14.0), (13.4, 14.0));
+        }
+        Icon::More => {
+            pen.dot((12.0, 5.0), 1.4);
+            pen.dot((12.0, 12.0), 1.4);
+            pen.dot((12.0, 19.0), 1.4);
+        }
+    }
 }
 
-pub fn is_segoe() -> bool {
-    SEOE.load(Ordering::Relaxed)
+/// Мини-перо: координаты задаются на сетке 24×24, поэтому иконки рисуются
+/// одинаково при любом размере.
+struct Pen<'a> {
+    painter: &'a egui::Painter,
+    min: Pos2,
+    k: f32,
+    stroke: Stroke,
 }
 
-pub const HOME: char = '\u{e9b2}';
-pub const LIST_ALT: char = '\u{e0ee}';
-pub const LIST: char = '\u{e896}';
-pub const VPN_KEY: char = '\u{e0da}';
-pub const BOLT: char = '\u{ea0b}';
-pub const SEND: char = '\u{e163}';
-pub const SETTINGS: char = '\u{e8b8}';
-pub const GRID_VIEW: char = '\u{e9b0}';
-pub const PUBLIC: char = '\u{e80b}';
-pub const DNS: char = '\u{e875}';
-pub const SPEED: char = '\u{e9e4}';
-pub const BUILD: char = '\u{f8cd}';
-pub const SYNC: char = '\u{e627}';
-pub const WIFI: char = '\u{e63e}';
-pub const WIFI_OFF: char = '\u{e648}';
-pub const CHECK_CIRCLE: char = '\u{f0be}';
-pub const ERROR: char = '\u{f8b6}';
-pub const WARNING: char = '\u{f083}';
-pub const INFO: char = '\u{e88e}';
-pub const EXPAND_MORE: char = '\u{e5cf}';
-pub const CHEVRON_RIGHT: char = '\u{e5cc}';
-pub const CHEVRON_LEFT: char = '\u{e5cb}';
-pub const ADD: char = '\u{e145}';
-pub const DELETE: char = '\u{e92e}';
-pub const EDIT: char = '\u{f097}';
-pub const REFRESH: char = '\u{e5d5}';
-pub const POWER_SETTINGS_NEW: char = '\u{f8c7}';
-pub const KEY: char = '\u{e73c}';
-pub const CLOUD: char = '\u{f15c}';
-pub const MEMORY: char = '\u{e322}';
-pub const NETWORK_CHECK: char = '\u{e640}';
-pub const MONITOR_HEART: char = '\u{eaa2}';
-pub const TRAVEL_EXPLORE: char = '\u{e2db}';
-pub const PSYCHOLOGY: char = '\u{ea4a}';
-pub const AUTO_AWESOME: char = '\u{e65f}';
-pub const SHIELD: char = '\u{e9e0}';
-pub const LOCK: char = '\u{e899}';
-pub const OPEN_IN_NEW: char = '\u{e89e}';
-pub const CONTENT_COPY: char = '\u{e14d}';
-pub const VISIBILITY: char = '\u{e8f4}';
-pub const VISIBILITY_OFF: char = '\u{e8f5}';
-pub const SEARCH: char = '\u{ef7a}';
-pub const TUNE: char = '\u{e429}';
-pub const RULE: char = '\u{f1c2}';
-pub const TERMINAL: char = '\u{eb8e}';
-pub const ARTICLE: char = '\u{ef42}';
-pub const HISTORY: char = '\u{e8b3}';
-pub const ARROW_BACK: char = '\u{e5c4}';
-pub const ARROW_FORWARD: char = '\u{e5c8}';
-pub const DOWNLOAD: char = '\u{f090}';
-pub const UPLOAD: char = '\u{f09b}';
-pub const LINK: char = '\u{e250}';
-pub const LAN: char = '\u{eb2f}';
-pub const SWAP_VERT: char = '\u{e8d5}';
-pub const FILTER_ALT: char = '\u{ef4f}';
-pub const PLAY_ARROW: char = '\u{e037}';
-pub const STOP_CIRCLE: char = '\u{ef71}';
-pub const RESTART_ALT: char = '\u{f053}';
-pub const HELP: char = '\u{e8fd}';
-pub const VERIFIED: char = '\u{ef76}';
-pub const LOCATION_ON: char = '\u{f1db}';
-pub const ROCKET_LAUNCH: char = '\u{eb9b}';
-pub const LANGUAGE: char = '\u{ea07}';
-pub const DEVICES: char = '\u{e326}';
-pub const DATA_USAGE: char = '\u{eff2}';
-pub const TIMER: char = '\u{e425}';
-pub const SECURITY: char = '\u{e32a}';
-pub const BUG_REPORT: char = '\u{e868}';
-pub const CONSTRUCTION: char = '\u{ea3c}';
-pub const HEALING: char = '\u{e3f3}';
-pub const SMART_TOY: char = '\u{f06c}';
-pub const WORKSPACE_PREMIUM: char = '\u{e7af}';
-pub const FOLDER: char = '\u{e2c7}';
-pub const DESCRIPTION: char = '\u{e873}';
-pub const CLOSE: char = '\u{e5cd}';
-pub const BLOCK: char = '\u{f08c}';
-pub const PERSON: char = '\u{f0d3}';
-pub const NOTIFICATIONS: char = '\u{e7f5}';
-pub const SCHEDULE: char = '\u{efd6}';
-pub const CLOUD_DOWNLOAD: char = '\u{e2c0}';
-pub const CLOUD_OFF: char = '\u{e2c1}';
-pub const INSTALL_DESKTOP: char = '\u{eb71}';
-pub const ADMIN_PANEL_SETTINGS: char = '\u{ef3d}';
-pub const MANAGE_ACCOUNTS: char = '\u{f02e}';
-pub const DASHBOARD: char = '\u{e871}';
-pub const INSIGHTS: char = '\u{f092}';
-pub const MONITORING: char = '\u{f190}';
-pub const RADIO_CHECKED: char = '\u{e837}';
-pub const RADIO_UNCHECKED: char = '\u{e836}';
-pub const CHECK: char = '\u{e668}';
-pub const SHARE: char = '\u{e80d}';
-pub const CONTENT_PASTE: char = '\u{e14f}';
-pub const MORE_VERT: char = '\u{e5d4}';
-pub const EXPAND_LESS: char = '\u{e5ce}';
-pub const ADD_CIRCLE: char = '\u{e990}';
+impl Pen<'_> {
+    fn p(&self, x: f32, y: f32) -> Pos2 {
+        self.min + Vec2::new(x, y) * self.k
+    }
+
+    fn line(&self, a: (f32, f32), b: (f32, f32)) {
+        self.painter
+            .line_segment([self.p(a.0, a.1), self.p(b.0, b.1)], self.stroke);
+    }
+
+    fn path(&self, points: &[(f32, f32)]) {
+        let points: Vec<Pos2> = points.iter().map(|(x, y)| self.p(*x, *y)).collect();
+        self.painter
+            .add(Shape::line(points, self.stroke));
+    }
+
+    fn poly(&self, points: &[(f32, f32)]) {
+        let mut points: Vec<Pos2> = points.iter().map(|(x, y)| self.p(*x, *y)).collect();
+        if let Some(first) = points.first().copied() {
+            points.push(first);
+        }
+        self.painter.add(Shape::line(points, self.stroke));
+    }
+
+    fn circle(&self, center: (f32, f32), radius: f32) {
+        self.painter
+            .circle_stroke(self.p(center.0, center.1), radius * self.k, self.stroke);
+    }
+
+    fn dot(&self, center: (f32, f32), radius: f32) {
+        self.painter
+            .circle_filled(self.p(center.0, center.1), radius * self.k, self.stroke.color);
+    }
+
+    fn round_rect(&self, min: (f32, f32), size: (f32, f32), radius: f32) {
+        let rect = Rect::from_min_size(
+            self.p(min.0, min.1),
+            Vec2::new(size.0 * self.k, size.1 * self.k),
+        );
+        self.painter.rect_stroke(
+            rect,
+            CornerRadius::same((radius * self.k).round().clamp(0.0, 255.0) as u8),
+            self.stroke,
+            StrokeKind::Inside,
+        );
+    }
+
+    /// Дуга эллипса: `a0`…`a1` в радианах, 0 — вправо, дальше по часовой.
+    fn arc(&self, center: (f32, f32), radius: f32, a0: f32, a1: f32, steps: usize) {
+        self.ellipse_arc(center, (radius, radius), a0, a1, steps);
+    }
+
+    fn ellipse_arc(
+        &self,
+        center: (f32, f32),
+        radii: (f32, f32),
+        a0: f32,
+        a1: f32,
+        steps: usize,
+    ) {
+        let steps = steps.max(2);
+        let points: Vec<Pos2> = (0..=steps)
+            .map(|i| {
+                let a = a0 + (a1 - a0) * (i as f32 / steps as f32);
+                self.p(
+                    center.0 + radii.0 * a.cos(),
+                    center.1 + radii.1 * a.sin(),
+                )
+            })
+            .collect();
+        self.painter.add(Shape::line(points, self.stroke));
+    }
+
+    fn ellipse(&self, center: (f32, f32), rx: f32, ry: f32) {
+        self.ellipse_arc(
+            center,
+            (rx, ry),
+            0.0,
+            std::f32::consts::TAU,
+            40,
+        );
+    }
+
+    /// Стрелка: две короткие линии от кончика назад.
+    fn arrow_head(&self, tip: (f32, f32), angle: f32, size: f32) {
+        for delta in [-0.55_f32, 0.55] {
+            let a = angle + delta;
+            self.line(
+                tip,
+                (tip.0 - a.cos() * size * 2.0, tip.1 - a.sin() * size * 2.0),
+            );
+        }
+    }
+
+    fn star(&self, center: (f32, f32), outer: f32, inner: f32) {
+        let mut points = Vec::with_capacity(8);
+        for i in 0..8 {
+            let a = i as f32 * std::f32::consts::FRAC_PI_4 - std::f32::consts::FRAC_PI_2;
+            let r = if i % 2 == 0 { outer } else { inner };
+            points.push((center.0 + a.cos() * r, center.1 + a.sin() * r));
+        }
+        self.poly(&points);
+    }
+
+    fn shield(&self) {
+        self.path(&[
+            (12.0, 3.0),
+            (20.0, 6.2),
+            (20.0, 11.4),
+            (18.6, 15.2),
+            (15.6, 18.8),
+            (12.0, 21.2),
+            (8.4, 18.8),
+            (5.4, 15.2),
+            (4.0, 11.4),
+            (4.0, 6.2),
+            (12.0, 3.0),
+        ]);
+    }
+
+    fn cloud(&self) {
+        self.path(&[
+            (6.4, 18.2),
+            (17.0, 18.2),
+            (19.6, 17.0),
+            (20.4, 14.4),
+            (19.2, 12.0),
+            (16.8, 11.0),
+            (16.0, 8.4),
+            (13.8, 6.6),
+            (11.0, 6.6),
+            (8.6, 8.4),
+            (7.8, 11.2),
+            (5.4, 12.0),
+            (4.2, 14.2),
+            (4.8, 16.8),
+            (6.4, 18.2),
+        ]);
+    }
+
+    fn wifi(&self) {
+        self.arc(
+            (12.0, 18.0),
+            9.0,
+            std::f32::consts::PI * 1.20,
+            std::f32::consts::PI * 1.80,
+            20,
+        );
+        self.arc(
+            (12.0, 18.0),
+            6.2,
+            std::f32::consts::PI * 1.18,
+            std::f32::consts::PI * 1.82,
+            18,
+        );
+        self.arc(
+            (12.0, 18.0),
+            3.4,
+            std::f32::consts::PI * 1.15,
+            std::f32::consts::PI * 1.85,
+            14,
+        );
+        self.dot((12.0, 18.0), 1.15);
+    }
+}
