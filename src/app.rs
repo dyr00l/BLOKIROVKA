@@ -116,8 +116,8 @@ impl App {
         }
 
         let painter = ui.painter();
-        // Заголовок окна — тонкая строка без «шапки»: знак, название,
-        // раздел через точку. Всё остальное живёт в боковой панели.
+        // Заголовок окна — только знак и название: имя экрана и так
+        // подсвечено в сайдбаре, дублировать его в шапке не нужно.
         let logo_rect = egui::Rect::from_min_size(
             egui::pos2(full.left() + 20.0, full.center().y - 9.0),
             egui::vec2(18.0, 18.0),
@@ -129,26 +129,10 @@ impl App {
             crate::theme::text(),
         );
         let word_x = full.left() + 46.0;
-        let word_w = word.size().x;
         painter.galley(
             egui::pos2(word_x, full.center().y - word.size().y * 0.5),
             word,
             crate::theme::text(),
-        );
-        let dot_x = word_x + word_w + 11.0;
-        painter.text(
-            egui::pos2(dot_x, full.center().y),
-            egui::Align2::LEFT_CENTER,
-            "·",
-            egui::FontId::proportional(13.0),
-            crate::theme::text_faint(),
-        );
-        painter.text(
-            egui::pos2(dot_x + 11.0, full.center().y),
-            egui::Align2::LEFT_CENTER,
-            self.screen.title(),
-            egui::FontId::proportional(11.5),
-            crate::theme::text_faint(),
         );
 
         // Волосяная линия под заголовком: отделяет окно от содержимого,
