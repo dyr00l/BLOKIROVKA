@@ -109,7 +109,11 @@ pub fn body(ui: &mut egui::Ui, ctx: &mut UiCtx) {
                                     .size(10.5)
                                     .color(source_color),
                             );
-                            let short = crate::util::clamp_text(&line.text, 400);
+                            // Старые записи могли сохранить имя сервера с
+                            // эмодзи-флагом: в Inter таких глифов нет, поэтому
+                            // чистим и в журнале, а не только при записи.
+                            let clean = crate::util::display_name(&line.text);
+                            let short = crate::util::clamp_text(&clean, 400);
                             let resp = ui.add(
                                 egui::Label::new(
                                     egui::RichText::new(short)
@@ -120,8 +124,8 @@ pub fn body(ui: &mut egui::Ui, ctx: &mut UiCtx) {
                                 .truncate()
                                 .sense(egui::Sense::hover()),
                             );
-                            if line.text.chars().count() > 40 {
-                                resp.on_hover_text(&line.text);
+                            if clean.chars().count() > 40 {
+                                resp.on_hover_text(&clean);
                             }
                         });
                     }

@@ -1470,7 +1470,10 @@ impl Engine {
                 self.log(
                     LogLevel::Info,
                     "vpn",
-                    format!("сервер добавлен: {}", parsed.name),
+                    format!(
+                        "сервер добавлен: {}",
+                        crate::util::display_name(&parsed.name)
+                    ),
                 );
             }
             Err(err) => self.log(LogLevel::Error, "vpn", format!("не удалось разобрать ссылку: {err}")),
@@ -2711,7 +2714,9 @@ impl Engine {
         };
         let server_id = entry.id.clone();
         let outbound = entry.parsed.outbound.clone();
-        let server_name = entry.parsed.name.clone();
+        // Имя уходит только в статус и журнал, поэтому сразу чистим эмодзи:
+        // в Inter флагов нет, и вместо них рисовались бы чужие глифы.
+        let server_name = crate::util::display_name(&entry.parsed.name);
 
         let mut params = singbox::ConfigParams::from_config(&self.cfg, Some(outbound.clone()));
         // Раздельный режим без явного списка доменов: ведём через VPN все

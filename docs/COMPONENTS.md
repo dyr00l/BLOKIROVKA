@@ -96,5 +96,7 @@ IP-адреса и пустые строки отбрасываются. Авт�
 | sonicdpi | MIT OR Apache-2.0 | `vendor/sonicdpi-LICENSE-MIT`, `-APACHE`, `-THIRD-PARTY.md` |
 | TgWsProxy+ | MIT | `vendor/tg-ws-proxy-plus/LICENSE`, `NOTICE.md` |
 | WinDivert | LGPL-3.0 | `vendor/windivert/LICENSE` |
+| Inter (UI) | OFL-1.1 | `assets/fonts/OFL-Inter.txt` |
+| Lucide (иконки) | ISC | `assets/fonts/LICENSE-Lucide.txt` |
 
 При обновлении вендора лицензии и `NOTICE`-файлы обновлять вместе с кодом.

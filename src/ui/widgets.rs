@@ -498,13 +498,13 @@ pub fn nav_item_state(
     let icon_x = if collapsed {
         rect.center().x
     } else {
-        rect.left() + 28.0
+        rect.left() + 30.0
     };
-    let icon_rect = Rect::from_center_size(Pos2::new(icon_x, rect.center().y), Vec2::splat(19.0));
+    let icon_rect = Rect::from_center_size(Pos2::new(icon_x, rect.center().y), Vec2::splat(24.0));
     draw_icon(painter, icon_rect, icon, icon_color);
     if !collapsed {
         painter.text(
-            Pos2::new(rect.left() + 50.0, rect.center().y),
+            Pos2::new(rect.left() + 54.0, rect.center().y),
             Align2::LEFT_CENTER,
             label,
             if selected {
@@ -1521,21 +1521,17 @@ pub fn icon_badge(ui: &mut Ui, icon: Icon, color: Color32, size: f32) {
     draw_icon(&ui.painter().clone(), rect.shrink(size * 0.28), icon, color);
 }
 
-/// Значок на мягкой подложке без рамки, сам щит залит цветом. Для плашек
-/// внимания: такой знак виден сразу, а не читается как ещё одна строка.
+/// Значок на залитой подложке: плашка внимания, где иконка должна читаться
+/// сразу. Глиф Lucide рисуется цветом холста поверх сплошного квадрата.
 pub fn icon_badge_filled(ui: &mut Ui, color: Color32, size: f32) {
     let (rect, _) = ui.allocate_exact_size(Vec2::splat(size), Sense::hover());
     let painter = ui.painter().clone();
-    painter.rect_filled(
-        rect,
-        CornerRadius::same(10),
-        theme::tint(color, 26),
-    );
-    super::icons::draw_shield_filled(
+    painter.rect_filled(rect, CornerRadius::same(10), color);
+    draw_icon(
         &painter,
-        rect.shrink(size * 0.26),
-        color,
-        theme::card(),
+        rect.shrink(size * 0.22),
+        Icon::Security,
+        theme::bg(),
     );
 }
 

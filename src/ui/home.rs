@@ -1,7 +1,7 @@
 ﻿//! Главный экран: состояние сети, три подсистемы, Auto и «Починить интернет».
 //!
 //! Композиция — как на студийном сайте: крупная строка состояния, под ней три
-//! карточки с номерами и мягкое свечение вместо фона. Раскладка фиксированная,
+//! карточки и мягкое свечение вместо фона. Раскладка фиксированная,
 //! поэтому экран не «дышит» при переключениях.
 
 use eframe::egui;
@@ -40,11 +40,34 @@ pub fn show(ui: &mut egui::Ui, ctx: &mut UiCtx) {
         install_card(ui, ctx);
     }
 
-    ui.add_space(24.0);
+    // «Починить интернет» — у нижней кромки видимой области, а не сразу под
+    // Auto. На высоком окне между ними остаётся воздух, на низком — минимум
+    // 28 px и обычная прокрутка.
+    let viewport_bottom = ui.clip_rect().bottom() - 24.0;
+    let gap = (viewport_bottom - ui.cursor().top() - REPAIR_H).max(28.0);
+    ui.add_space(gap);
     repair_footer(ui, ctx);
 }
 
 // ─────────────────────────────────────── заголовок
+
+/// Названия сервисов, которые не отвечают: не больше трёх, чтобы подпись
+/// оставалась строкой, а не списком. Благодаря им состояние «часть сайтов
+/// не открывается» говорит, что именно сломалось.
+fn failing_titles(s: &crate::core::runtime::Snapshot, max: usize) -> Option<String> {
+    let names: Vec<&str> = s
+        .services
+        .iter()
+        .filter(|x| x.level == HealthLevel::Down)
+        .map(|x| x.title.as_str())
+        .take(max)
+        .collect();
+    if names.is_empty() {
+        None
+    } else {
+        Some(names.join(" · "))
+    }
+}
 
 fn hero(ui: &mut egui::Ui, ctx: &mut UiCtx) {
     let s = ctx.snap;
@@ -74,18 +97,37 @@ fn hero(ui: &mut egui::Ui, ctx: &mut UiCtx) {
     // только дублировала состояние и спорила с заголовком.
 
     let danger = !s.online && s.cause.is_some();
+    let any_on = s.want_vpn || s.want_dpi || s.want_tg;
+    // «Проверяю сеть» показываем только на самой первой проверке, когда
+    // результата ещё нет. Иначе заголовок мигал бы каждые полминуты между
+    // «Интернет под контролем» и «Проверяю сеть».
+    let first_probe = s.probing && s.health == HealthLevel::Unknown;
+    // Если часть сервисов не отвечает, честнее сказать об этом, чем писать
+    // «Интернет под контролем»: иначе непонятно, зачем нужна помощь.
+    let broken = s.health == HealthLevel::Down && any_on;
+    // Ошибка подсистемы — тоже часть состояния сети. Без этой ветки экран
+    // писал «Работает вручную», хотя карточка горела красным.
+    let failed = [
+        ("VPN", &s.vpn),
+        ("Zapret", &s.dpi),
+        ("TgWsProxy", &s.tg),
+    ]
+    .into_iter()
+    .find(|(_, sub)| sub.state == SubState::Error);
     let headline = if danger {
-        "Нет доступа к сети"
-    } else if s.probing && s.cause.is_none() {
-        "Проверяю сеть"
+        "Нет доступа к сети".to_string()
+    } else if first_probe {
+        "Проверяю сеть".to_string()
+    } else if broken {
+        "Часть сайтов не открывается".to_string()
+    } else if let Some((name, _)) = failed {
+        format!("{name} не запустился")
     } else if s.auto {
-        "Интернет под контролем"
-    } else if !s.want_vpn && !s.want_dpi && !s.want_tg {
-        "Всё выключено"
-    } else if s.health == HealthLevel::Down {
-        "Нужна помощь"
+        "Интернет под контролем".to_string()
+    } else if !any_on {
+        "Всё выключено".to_string()
     } else {
-        "Работает вручную"
+        "Работает вручную".to_string()
     };
     painter.text(
         egui::pos2(rect.left(), rect.top() + 24.0),
@@ -95,14 +137,37 @@ fn hero(ui: &mut egui::Ui, ctx: &mut UiCtx) {
         theme::text(),
     );
 
-    let active = [s.want_vpn, s.want_dpi, s.want_tg]
+    // «Включено» считаем по фактическому состоянию, а не по желанию: если
+    // прокси не смог занять порт, писать «включено» нельзя.
+    let active = [s.vpn.state, s.dpi.state, s.tg.state]
         .iter()
-        .filter(|v| **v)
+        .filter(|state| {
+            !matches!(
+                state,
+                SubState::Off | SubState::Error | SubState::NotInstalled
+            )
+        })
         .count();
     let sub = if let Some(cause) = s.cause.filter(|_| !s.online) {
         cause.text().to_string()
     } else if let Some(action) = &s.auto_action {
         action.clone()
+    } else if first_probe {
+        "Смотрю, открываются ли сайты и отвечает ли DNS. Обычно пара секунд.".to_string()
+    } else if broken {
+        match failing_titles(s, 3) {
+            Some(names) => format!(
+                "Не отвечают: {names}. Нажмите «Починить интернет» — сброшу DNS и прокси."
+            ),
+            None => {
+                "Сайты не отвечают. Нажмите «Починить интернет» — сброшу DNS и прокси."
+                    .to_string()
+            }
+        }
+    } else if failed.is_some() {
+        // Текст ошибки приходит от движка и часто технический (английский
+        // текст библиотеки), поэтому в заголовке не показываем его целиком.
+        "Причина — в журнале: «Настройки» → «Журнал».".to_string()
     } else {
         let checked = match s.last_probe_secs {
             Some(secs) if secs < 60 => format!("проверено {secs} с назад"),
@@ -134,7 +199,9 @@ fn hero(ui: &mut egui::Ui, ctx: &mut UiCtx) {
 
 const CARD_H: f32 = 158.0;
 const AUTO_H: f32 = 40.0;
-const BRANCH_H: f32 = 38.0;
+/// Воздух между карточками и пилюлей Auto. Линии-ветви убраны: они читались
+/// как схема и не нравились никому из смотревших.
+const AUTO_GAP: f32 = 20.0;
 const REPAIR_H: f32 = 56.0;
 /// На широком окне три карточки не растягиваются на весь экран: группа
 /// ограничена по ширине и центрируется.
@@ -142,7 +209,7 @@ const CARD_MAX_W: f32 = 318.0;
 
 fn overview(ui: &mut egui::Ui, ctx: &mut UiCtx) {
     let width = ui.available_width();
-    let total_h = CARD_H + BRANCH_H + AUTO_H;
+    let total_h = CARD_H + AUTO_GAP + AUTO_H;
     let (area, _) = ui.allocate_exact_size(egui::vec2(width, total_h), egui::Sense::hover());
 
     let gap = 16.0;
@@ -150,7 +217,7 @@ fn overview(ui: &mut egui::Ui, ctx: &mut UiCtx) {
     let group_w = card_w * 3.0 + gap * 2.0;
     let cards_left = area.left() + ((width - group_w) * 0.5).max(0.0);
     let cards_top = area.top();
-    let auto_top = cards_top + CARD_H + BRANCH_H;
+    let auto_top = cards_top + CARD_H + AUTO_GAP;
     let auto_w = 182.0_f32.min(width * 0.6);
     let auto_rect = egui::Rect::from_center_size(
         egui::pos2(area.center().x, auto_top + AUTO_H * 0.5),
@@ -203,25 +270,8 @@ fn overview(ui: &mut egui::Ui, ctx: &mut UiCtx) {
         }
     }
 
-    // Три прямые линии от карточек сходятся в пилюлю Auto: без «шины» и
-    // прямоугольных ветвей, поэтому группа читается как поток, а не схема.
-    let color = if auto {
-        theme::tint(theme::accent(), 130)
-    } else {
-        theme::stroke()
-    };
-    let painter = ui.painter().with_clip_rect(area.expand(4.0));
-    let stroke = egui::Stroke::new(1.0_f32, color);
-    for (i, card) in rects.iter().enumerate() {
-        let end_x = auto_rect.left() + auto_w * (0.25 + 0.25 * i as f32);
-        painter.line_segment(
-            [
-                egui::pos2(card.center().x, card.bottom() + 2.0),
-                egui::pos2(end_x, auto_rect.top() - 3.0),
-            ],
-            stroke,
-        );
-    }
+    // Линий от карточек к Auto больше нет: группа и так читается сверху
+    // вниз, а «дерево» из отрезков выглядело чужеродной схемой.
 
     // Кнопка Auto.
     let auto_resp = ui.interact(
