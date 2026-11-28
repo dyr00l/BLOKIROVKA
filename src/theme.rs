@@ -420,6 +420,22 @@ fn install_fonts(ctx: &egui::Context) {
         semibold_list.push(fallback.clone());
     }
 
+    // Иконки — Lucide (ISC, assets/fonts). Шрифт вшит в бинарник, поэтому
+    // рисунок не зависит от установленных в Windows иконочных шрифтов.
+    fonts.font_data.insert(
+        "lucide".to_owned(),
+        std::sync::Arc::new(FontData::from_static(include_bytes!(
+            "../assets/fonts/Lucide.ttf"
+        ))),
+    );
+    let icons_family = FontFamily::Name(std::sync::Arc::from("icons"));
+    let icons = fonts.families.entry(icons_family).or_default();
+    icons.push("lucide".to_owned());
+    // Запасной Inter нужен для двух вещей: egui ищет в каждом семействе
+    // символ-заменитель (в Lucide его нет), а неизвестный код иконки иначе
+    // рисовался бы пустым прямоугольником.
+    icons.push(regular.to_owned());
+
     ctx.set_fonts(fonts);
 }
 
