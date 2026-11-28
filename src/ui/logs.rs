@@ -112,7 +112,8 @@ pub fn body(ui: &mut egui::Ui, ctx: &mut UiCtx) {
                             // Старые записи могли сохранить имя сервера с
                             // эмодзи-флагом: в Inter таких глифов нет, поэтому
                             // чистим и в журнале, а не только при записи.
-                            let clean = crate::util::display_name(&line.text);
+                            // Отступы сохраняем: это моноширинный текст.
+                            let clean = crate::util::strip_emoji(&line.text);
                             let short = crate::util::clamp_text(&clean, 400);
                             let resp = ui.add(
                                 egui::Label::new(
