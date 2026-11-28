@@ -183,6 +183,13 @@ pub fn clamp_text(s: &str, max: usize) -> String {
     }
 }
 
+/// Убрать эмодзи, не трогая пробелы и отступы: для журнала, где важно
+/// выравнивание строк. Имена серверов чистятся `display_name` — он ещё и
+/// схлопывает лишние пробелы.
+pub fn strip_emoji(text: &str) -> String {
+    text.chars().filter(|ch| !is_emoji(*ch)).collect()
+}
+
 /// Имя сервера для показа: убираем эмодзи (Windows рисует флаги как пару букв
 /// в рамках, а огонь/молнию — блёклым монохромным глифом) и лишние пробелы.
 /// Само имя в конфиге не меняем.
@@ -478,6 +485,12 @@ mod tests {
         assert_eq!(display_name("  🇩🇪  Германия  "), "Германия");
         assert_eq!(display_name("🇺🇸"), "🇺🇸");
         assert_eq!(display_name("Финляндия ⚡"), "Финляндия");
+    }
+
+    #[test]
+    fn strip_emoji_keeps_spacing() {
+        assert_eq!(strip_emoji("🇫🇮  Хельсинки   🔥"), "  Хельсинки   ");
+        assert_eq!(strip_emoji("без эмодзи"), "без эмодзи");
     }
 
     #[test]
