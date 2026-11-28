@@ -574,10 +574,10 @@ $p = Get-Process blokirovka; $r = New-Object W+R
   рядом. `icons::draw` рисует глиф кеглем `size × 1.2`: Lucide занимает квадрат 24×24
   с полем 2 px, коэффициент возвращает видимый размер к `rect`.
 - Добавить иконку: скачать `lucide.ttf` и `lucide.css` с unpkg
-  (`lucide-static@latest/font/`), взять код из CSS, добавить его в список `codes` и
-  пересобрать подмножество через `fontTools.subset` (GSUB/GPOS/GDEF выбросить —
-  иначе subset падает на этом шрифте). Затем добавить вариант `Icon` и строку в
-  `glyph()`, проверить `cargo test` и экран.
+  (`lucide-static@latest/font/`), взять код из CSS, добавить вариант `Icon` и строку
+  `cp(0x…)` в `glyph()`, затем пересобрать подмножество:
+  `python tools/make_lucide.py <lucide.ttf>` (скрипт сам читает коды из `icons.rs`).
+  Проверить `cargo test` и экран.
 - Семейство `icons` обязательно содержит Inter вторым шрифтом: epaint ищет символ-
   замену `?` в каждом семействе, а в Lucide его нет. Без Inter каждый старт пишет
   `WARN Failed to find replacement characters` и неизвестный код рисуется пустым.
