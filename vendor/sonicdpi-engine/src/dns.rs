@@ -87,7 +87,11 @@ pub fn observe_dns(pkt: &Packet, targets: &TargetSet, cache: &DnsCache) {
     let qname = qname.to_ascii_lowercase();
     let mut matched = None;
     for (needle, t) in &targets.sni_patterns {
-        if qname == *needle || qname.ends_with(&format!(".{needle}")) {
+        if qname == *needle
+            || (qname.len() > needle.len()
+                && qname.ends_with(needle.as_str())
+                && qname.as_bytes()[qname.len() - needle.len() - 1] == b'.')
+        {
             matched = Some(*t);
             break;
         }
@@ -102,7 +106,7 @@ pub fn observe_dns(pkt: &Packet, targets: &TargetSet, cache: &DnsCache) {
 /// Minimal DNS parser: returns the question's qname and any A/AAAA
 /// records present in the answer section. Best-effort; malformed
 /// inputs return None.
-fn parse_dns_response(buf: &[u8]) -> Option<(String, Vec<IpAddr>)> {
+pub fn parse_dns_response(buf: &[u8]) -> Option<(String, Vec<IpAddr>)> {
     if buf.len() < 12 {
         return None;
     }

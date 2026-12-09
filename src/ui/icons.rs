@@ -1,4 +1,4 @@
-//! Иконки приложения — Lucide.
+//! Иконки приложения - Lucide.
 //!
 //! Раньше здесь был собственный набор линий на сетке 24×24. Теперь рисунок
 //! берётся из шрифта Lucide (ISC, `assets/fonts/Lucide.ttf`): он вшит в
@@ -9,24 +9,48 @@
 //! Соответствие вариантов `Icon` именам Lucide зафиксировано в
 //! `Icon::glyph()`; добавляя иконку, сверяйтесь с https://lucide.dev/icons.
 
-use eframe::egui::{self, Align2, Color32, FontFamily, FontId, Rect};
+use eframe::egui::{self, Color32, FontFamily, FontId, Rect};
 
 use super::widgets::Icon;
 
 /// Нарисовать иконку в квадрате `rect`.
 pub fn draw(painter: &egui::Painter, rect: Rect, icon: Icon, color: Color32) {
+    if matches!(icon, Icon::Copy) {
+        let s = rect.width().min(rect.height()).max(1.0);
+        let stroke = egui::Stroke::new((s * 0.11).clamp(1.2, 2.0), color);
+        let box_s = s * 0.62;
+        let back = Rect::from_min_size(
+            egui::pos2(rect.left() + s * 0.10, rect.top() + s * 0.10),
+            egui::vec2(box_s, box_s),
+        );
+        let front = Rect::from_min_size(
+            egui::pos2(rect.right() - s * 0.10 - box_s, rect.bottom() - s * 0.10 - box_s),
+            egui::vec2(box_s, box_s),
+        );
+        let r = egui::CornerRadius::same((s * 0.12).round().max(2.0) as u8);
+        painter.line_segment(
+            [egui::pos2(back.left(), back.bottom() - 2.0), back.left_top()],
+            stroke,
+        );
+        painter.line_segment(
+            [back.left_top(), egui::pos2(back.right() - 2.0, back.top())],
+            stroke,
+        );
+        painter.rect_stroke(front, r, stroke, egui::StrokeKind::Inside);
+        return;
+    }
     let size = rect.width().min(rect.height()).max(1.0);
     // Lucide рисует в квадрате 24×24 с полем 2 px, а шрифт масштабируется по
-    // em. Коэффициент 1.2 компенсирует это поле: видимый размер иконки
-    // совпадает с выделенным прямоугольником, а не выглядит на 12 % меньше.
+    // em. Коэффициент 1.2 компенсирует это поле; выравнивание по mesh_bounds
+    // ставит сам рисунок точно по центру кнопки без перекоса метрик шрифта.
     let font = FontId::new(size * 1.2, icon_family());
-    painter.text(
-        rect.center(),
-        Align2::CENTER_CENTER,
-        icon.glyph().to_string(),
-        font,
-        color,
-    );
+    let galley = painter.layout_no_wrap(icon.glyph().to_string(), font, color);
+    let visual_center = if galley.mesh_bounds.width() > 0.0 && galley.mesh_bounds.height() > 0.0 {
+        galley.mesh_bounds.center()
+    } else {
+        galley.rect.center()
+    };
+    painter.galley(rect.center() - visual_center.to_vec2(), galley, color);
 }
 
 fn icon_family() -> FontFamily {
@@ -38,7 +62,7 @@ fn cp(code: u32) -> char {
 }
 
 impl Icon {
-    /// Кодовая точка глифа Lucide. Имена — как на lucide.dev/icons.
+    /// Кодовая точка глифа Lucide. Имена - как на lucide.dev/icons.
     pub fn glyph(self) -> char {
         match self {
             Icon::Home => cp(0xE0F5),           // house
@@ -118,6 +142,7 @@ impl Icon {
             Icon::Done => cp(0xE226),           // circle-check
             Icon::Share => cp(0xE156),          // share-2
             Icon::Paste => cp(0xE085),          // clipboard
+            Icon::Copy => cp(0xE085),           // drawn directly in icons::draw
             Icon::More => cp(0xE0B6),           // ellipsis
             Icon::ExpandLess => cp(0xE070),     // chevron-up
             Icon::AddCircle => cp(0xE081),      // circle-plus

@@ -63,7 +63,7 @@ pub fn show(ui: &mut egui::Ui, ctx: &mut UiCtx) {
     body(ui, ctx);
 }
 
-/// Таблица сервисов без заголовка — используется во вкладке «Диагностика».
+/// Таблица сервисов без заголовка - используется во вкладке «Диагностика».
 pub fn body(ui: &mut egui::Ui, ctx: &mut UiCtx) {
     let s = ctx.snap;
     ui.add_space(8.0);
@@ -133,15 +133,72 @@ pub fn body(ui: &mut egui::Ui, ctx: &mut UiCtx) {
         ui.add_space(8.0);
     }
 
+    chronology_card(ui, ctx);
+
     ui.add_space(2.0);
     small(
         ui,
-        "Проверки идут системным путём — так же, как видит браузер. «Исправить» включает Zapret, добавляет домены в VPN и при необходимости поднимает VPN.",
+        "Проверки идут системным путём - так же, как видит браузер. «Исправить» включает Zapret, добавляет домены в VPN и при необходимости поднимает VPN.",
     );
 }
 
+/// Хронология решений Auto: что, когда и почему переключил автоматический
+/// режим. Источник - журнал движка (последние 80 решений).
+fn chronology_card(ui: &mut egui::Ui, ctx: &mut UiCtx) {
+    let log = ctx.snap.auto_log.clone();
+    ui.add_space(10.0);
+    card(ui, |ui| {
+        ui.horizontal(|ui| {
+            ui.label(
+                egui::RichText::new("Хронология Auto")
+                    .font(theme::semibold(13.5))
+                    .color(theme::text()),
+            );
+            let hits = ctx.snap.stats.sensor_hits;
+            if hits > 0 {
+                ui.add_space(6.0);
+                pill(
+                    ui,
+                    format!("блокировок за сеанс: {hits}"),
+                    theme::accent(),
+                );
+            }
+        });
+        if log.is_empty() {
+            ui.add_space(2.0);
+            small(ui, "Решений пока не было - Auto ничего не менял.");
+        } else {
+            ui.add_space(2.0);
+            egui::ScrollArea::vertical()
+                .id_salt("auto_chronology")
+                .max_height(170.0)
+                .auto_shrink([false, true])
+                .show(ui, |ui| {
+                    ui.spacing_mut().item_spacing.y = 2.0;
+                    for (at, text) in log.iter().rev() {
+                        ui.horizontal(|ui| {
+                            ui.spacing_mut().item_spacing.x = 8.0;
+                            ui.label(
+                                egui::RichText::new(at)
+                                    .monospace()
+                                    .size(10.5)
+                                    .color(theme::text_faint()),
+                            );
+                            ui.label(
+                                egui::RichText::new(text)
+                                    .size(12.5)
+                                    .color(theme::text_dim()),
+                            );
+                        });
+                    }
+                });
+            small(ui, "Подробности каждого шага - в журнале с фильтром «только действия Авто».");
+        }
+    });
+}
+
 /// Нагрузка на систему: процессор, память, видеокарта и кто занимает память.
-/// Значения приходят из движка раз в две секунды — UI ничего не измеряет сам.
+/// Значения приходят из движка раз в две секунды - UI ничего не измеряет сам.
 fn metrics_card(ui: &mut egui::Ui, ctx: &mut UiCtx) {
     let m = &ctx.snap.metrics;
     card(ui, |ui| {
@@ -171,12 +228,56 @@ fn metrics_card(ui: &mut egui::Ui, ctx: &mut UiCtx) {
             }
         });
 
+        if !m.app_processes.is_empty() {
+            divider(ui);
+            let total_mb: f32 = m.app_processes.iter().map(|p| p.mem_mb).sum();
+            ui.horizontal(|ui| {
+                ui.label(
+                    egui::RichText::new("Процессы BLOKIROVKA")
+                        .font(theme::semibold(12.5))
+                        .color(theme::text()),
+                );
+                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                    ui.label(
+                        egui::RichText::new(format!("всего {total_mb:.0} МБ"))
+                            .size(11.5)
+                            .color(theme::accent()),
+                    );
+                });
+            });
+            ui.add_space(2.0);
+            for proc in &m.app_processes {
+                ui.horizontal(|ui| {
+                    ui.label(
+                        egui::RichText::new(format!("{} (PID {})", proc.name, proc.pid))
+                            .size(12.0)
+                            .color(theme::text_dim()),
+                    );
+                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                        ui.label(
+                            egui::RichText::new(format!("{:.1} МБ", proc.mem_mb))
+                                .size(11.5)
+                                .color(theme::text_faint()),
+                        );
+                        if proc.cpu >= 0.5 {
+                            ui.add_space(10.0);
+                            ui.label(
+                                egui::RichText::new(format!("{:.1}% ЦП", proc.cpu))
+                                    .size(11.5)
+                                    .color(theme::warn()),
+                            );
+                        }
+                    });
+                });
+            }
+        }
+
         if !m.processes.is_empty() {
-            ui.add_space(6.0);
-            small(ui, format!("процессов в системе: {}", m.process_count));
+            divider(ui);
+            small(ui, format!("топ по памяти в системе (всего: {})", m.process_count));
             ui.add_space(2.0);
             // Без вложенной прокрутки: список короткий (топ-8), страница
-            // прокручивается целиком — иначе последняя строка обрезается.
+            // прокручивается целиком - иначе последняя строка обрезается.
             for proc in &m.processes {
                 ui.horizontal(|ui| {
                     ui.label(
@@ -275,7 +376,7 @@ fn service_row(
     );
 
     let latency = if service.level == HealthLevel::Unknown || service.avg_latency_ms == 0 {
-        "—".to_string()
+        "-".to_string()
     } else {
         format!("{} мс", service.avg_latency_ms)
     };

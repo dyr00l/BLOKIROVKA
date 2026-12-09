@@ -17,6 +17,9 @@ pub enum Protocol {
     Shadowsocks,
     Hysteria2,
     Tuic,
+    WireGuard,
+    Socks,
+    Http,
 }
 
 impl Protocol {
@@ -28,6 +31,9 @@ impl Protocol {
             Protocol::Shadowsocks => "ss",
             Protocol::Hysteria2 => "hysteria2",
             Protocol::Tuic => "tuic",
+            Protocol::WireGuard => "wireguard",
+            Protocol::Socks => "socks",
+            Protocol::Http => "http",
         }
     }
 }
@@ -75,13 +81,18 @@ pub struct ParseOutcome {
 pub fn parse_link(link: &str) -> Result<ParsedServer, String> {
     let trimmed = link.trim();
     let mut parsed = parse_link_inner(trimmed)?;
-    parsed.raw_link = trimmed.to_string();
+    if parsed.raw_link.is_empty() {
+        parsed.raw_link = trimmed.to_string();
+    }
     Ok(parsed)
 }
 
 fn parse_link_inner(link: &str) -> Result<ParsedServer, String> {
     if link.is_empty() {
         return Err("пустая ссылка".into());
+    }
+    if link.contains("[Interface]") && link.contains("[Peer]") {
+        return parse_wireguard_conf(link);
     }
     if let Some(body) = link.strip_prefix("vmess://") {
         return parse_vmess(body);
@@ -95,9 +106,16 @@ fn parse_link_inner(link: &str) -> Result<ParsedServer, String> {
         .ok_or_else(|| "нет хоста в ссылке".to_string())?
         .trim_matches(['[', ']'])
         .to_string();
-    let port = url
-        .port()
-        .ok_or_else(|| "нет порта в ссылке".to_string())?;
+    let port = url.port().unwrap_or_else(|| match url.scheme() {
+        "https" => 443,
+        "http" => 8080,
+        "socks" | "socks5" => 1080,
+        "wg" | "wireguard" => 51820,
+        _ => 0,
+    });
+    if port == 0 {
+        return Err("нет порта в ссылке".to_string());
+    }
     let name = if url.fragment().unwrap_or("").is_empty() {
         format!(
             "{} {}:{}",
@@ -114,6 +132,9 @@ fn parse_link_inner(link: &str) -> Result<ParsedServer, String> {
         "trojan" => parse_trojan(&url, host, port, name),
         "hysteria2" | "hy2" => parse_hysteria2(&url, host, port, name),
         "tuic" => parse_tuic(&url, host, port, name),
+        "wg" | "wireguard" => parse_wireguard_url(&url, host, port, name),
+        "socks" | "socks5" => parse_socks(&url, host, port, name),
+        "http" | "https" => parse_http(&url, host, port, name),
         other => Err(format!("протокол {other} пока не поддерживается")),
     }
 }
@@ -126,7 +147,7 @@ fn parse_vless(url: &Url, host: String, port: u16, name: String) -> Result<Parse
     let q = query_map(url);
     if q.get("type").map(String::as_str) == Some("xhttp") {
         // sing-box 1.14 знает только http/ws/quic/grpc/httpupgrade.
-        return Err("XHTTP пока не поддерживается sing-box — выберите другой сервер".into());
+        return Err("XHTTP пока не поддерживается sing-box - выберите другой сервер".into());
     }
     let security = q.get("security").map(String::as_str).unwrap_or("none");
     let flow = q.get("flow").filter(|s| !s.is_empty()).cloned();
@@ -272,7 +293,7 @@ fn parse_ss(body: &str) -> Result<ParsedServer, String> {
         let (method, password) = creds
             .split_once(':')
             .ok_or_else(|| "ss: ожидался method:password".to_string())?;
-        let host_port = host_port.split('/').next().unwrap_or(host_port);
+        let host_port = host_port.split(['?', '/']).next().unwrap_or(host_port);
         let (host, port) = split_host_port(host_port)?;
         return Ok(make_ss(
             name_from_frag.unwrap_or_else(|| format!("SS {host}:{port}")),
@@ -402,10 +423,14 @@ fn tls_block(q: &std::collections::HashMap<String, String>, host: &str, reality:
         tls.insert("insecure".into(), json!(true));
     }
     if let Some(alpn) = q.get("alpn") {
-        tls.insert(
-            "alpn".into(),
-            json!(alpn.split(',').map(|s| s.trim()).collect::<Vec<_>>()),
-        );
+        let list: Vec<&str> = alpn
+            .split(',')
+            .map(|s| s.trim())
+            .filter(|s| !s.is_empty())
+            .collect();
+        if !list.is_empty() {
+            tls.insert("alpn".into(), json!(list));
+        }
     }
     let fp = q.get("fp").cloned().unwrap_or_else(|| "chrome".into());
     tls.insert("utls".into(), json!({"enabled": true, "fingerprint": fp}));
@@ -560,6 +585,266 @@ pub fn parse_userinfo(header: &str) -> SubscriptionUserInfo {
     info
 }
 
+fn parse_wireguard_url(
+    url: &Url,
+    host: String,
+    port: u16,
+    name: String,
+) -> Result<ParsedServer, String> {
+    let q = query_map(url);
+    let private_key = if !url.username().is_empty() {
+        percent_decode(url.username())
+    } else {
+        q.get("private_key")
+            .or_else(|| q.get("privkey"))
+            .cloned()
+            .unwrap_or_default()
+    };
+    let public_key = q
+        .get("public_key")
+        .or_else(|| q.get("pubkey"))
+        .or_else(|| q.get("pk"))
+        .cloned()
+        .unwrap_or_default();
+    if private_key.is_empty() || public_key.is_empty() {
+        return Err("WireGuard: нужен PrivateKey и PublicKey".into());
+    }
+    let addrs: Vec<String> = q
+        .get("address")
+        .or_else(|| q.get("addr"))
+        .map(|s| {
+            s.split(',')
+                .map(|x| x.trim().to_string())
+                .filter(|x| !x.is_empty())
+                .collect()
+        })
+        .filter(|v: &Vec<String>| !v.is_empty())
+        .unwrap_or_else(|| vec!["10.0.0.2/32".into()]);
+    let allowed: Vec<String> = q
+        .get("allowed")
+        .or_else(|| q.get("allowed_ips"))
+        .map(|s| {
+            s.split(',')
+                .map(|x| x.trim().to_string())
+                .filter(|x| !x.is_empty())
+                .collect()
+        })
+        .filter(|v: &Vec<String>| !v.is_empty())
+        .unwrap_or_else(|| vec!["0.0.0.0/0".into()]);
+    let mut peer = Map::new();
+    peer.insert("address".into(), json!(host));
+    peer.insert("port".into(), json!(port));
+    peer.insert("public_key".into(), json!(public_key));
+    peer.insert("allowed_ips".into(), json!(allowed));
+    if let Some(psk) = q.get("psk").or_else(|| q.get("preshared_key")).filter(|s| !s.is_empty()) {
+        peer.insert("pre_shared_key".into(), json!(psk));
+    }
+    let mut out = Map::new();
+    out.insert("type".into(), json!("wireguard"));
+    out.insert("tag".into(), json!("proxy"));
+    out.insert("address".into(), json!(addrs));
+    out.insert("private_key".into(), json!(private_key));
+    if let Some(mtu) = q.get("mtu").and_then(|m| m.parse::<u16>().ok()) {
+        out.insert("mtu".into(), json!(mtu));
+    }
+    out.insert("peers".into(), json!([Value::Object(peer)]));
+    Ok(ParsedServer {
+        name,
+        protocol: Protocol::WireGuard,
+        host,
+        port,
+        outbound: Value::Object(out),
+        raw_link: String::new(),
+    })
+}
+
+fn parse_wireguard_conf(conf: &str) -> Result<ParsedServer, String> {
+    let mut privkey = String::new();
+    let mut address = String::new();
+    let mut mtu: Option<u16> = None;
+    let mut pubkey = String::new();
+    let mut psk = String::new();
+    let mut endpoint = String::new();
+    let mut allowed = String::new();
+    let mut amnezia = false;
+    let mut section = "";
+    for raw_line in conf.lines() {
+        let line = raw_line.split(['#', ';']).next().unwrap_or("").trim();
+        if line.is_empty() {
+            continue;
+        }
+        if line.starts_with('[') && line.ends_with(']') {
+            section = line.trim_matches(['[', ']']).trim();
+            continue;
+        }
+        let Some((k, v)) = line.split_once('=') else {
+            continue;
+        };
+        let key = k.trim().to_ascii_lowercase();
+        let val = v.trim();
+        if matches!(
+            key.as_str(),
+            "jc" | "jmin" | "jmax" | "s1" | "s2" | "h1" | "h2" | "h3" | "h4"
+        ) {
+            amnezia = true;
+            continue;
+        }
+        match (section.to_ascii_lowercase().as_str(), key.as_str()) {
+            ("interface", "privatekey") => privkey = val.to_string(),
+            ("interface", "address") => address = val.to_string(),
+            ("interface", "mtu") => mtu = val.parse().ok(),
+            ("peer", "publickey") => pubkey = val.to_string(),
+            ("peer", "presharedkey") => psk = val.to_string(),
+            ("peer", "endpoint") => endpoint = val.to_string(),
+            ("peer", "allowedips") => allowed = val.to_string(),
+            _ => {}
+        }
+    }
+    if privkey.is_empty() || pubkey.is_empty() || endpoint.is_empty() {
+        return Err("WireGuard-конфиг неполный: нужны PrivateKey, PublicKey и Endpoint".into());
+    }
+    let (host, port) = split_host_port(&endpoint)?;
+    if address.is_empty() {
+        address = "10.0.0.2/32".into();
+    }
+    if allowed.is_empty() {
+        allowed = "0.0.0.0/0".into();
+    }
+    let enc = |s: &str| {
+        percent_encoding::utf8_percent_encode(s, percent_encoding::NON_ALPHANUMERIC).to_string()
+    };
+    let label = if amnezia {
+        format!("AmneziaWG ({host})")
+    } else {
+        format!("WireGuard ({host})")
+    };
+    let authority_host = if host.contains(':') && !host.starts_with('[') {
+        format!("[{host}]")
+    } else {
+        host.clone()
+    };
+    let mut canonical = format!(
+        "wg://{}@{authority_host}:{port}?pk={}&address={}&allowed={}",
+        enc(&privkey),
+        enc(&pubkey),
+        enc(&address),
+        enc(&allowed)
+    );
+    if !psk.is_empty() {
+        canonical.push_str(&format!("&psk={}", enc(&psk)));
+    }
+    if let Some(m) = mtu {
+        canonical.push_str(&format!("&mtu={m}"));
+    }
+    canonical.push_str(&format!("#{}", enc(&label)));
+    let url = Url::parse(&canonical).map_err(|e| e.to_string())?;
+    let mut parsed = parse_wireguard_url(&url, host, port, label)?;
+    parsed.raw_link = canonical;
+    Ok(parsed)
+}
+
+fn parse_socks(
+    url: &Url,
+    host: String,
+    port: u16,
+    name: String,
+) -> Result<ParsedServer, String> {
+    let mut out = Map::new();
+    out.insert("type".into(), json!("socks"));
+    out.insert("tag".into(), json!("proxy"));
+    out.insert("server".into(), json!(host));
+    out.insert("server_port".into(), json!(port));
+    out.insert("version".into(), json!("5"));
+    if !url.username().is_empty() {
+        out.insert("username".into(), json!(percent_decode(url.username())));
+    }
+    if let Some(pass) = url.password() {
+        out.insert("password".into(), json!(percent_decode(pass)));
+    }
+    Ok(ParsedServer {
+        name,
+        protocol: Protocol::Socks,
+        host,
+        port,
+        outbound: Value::Object(out),
+        raw_link: String::new(),
+    })
+}
+
+fn parse_http(
+    url: &Url,
+    host: String,
+    port: u16,
+    name: String,
+) -> Result<ParsedServer, String> {
+    let mut out = Map::new();
+    out.insert("type".into(), json!("http"));
+    out.insert("tag".into(), json!("proxy"));
+    out.insert("server".into(), json!(host));
+    out.insert("server_port".into(), json!(port));
+    if !url.username().is_empty() {
+        out.insert("username".into(), json!(percent_decode(url.username())));
+    }
+    if let Some(pass) = url.password() {
+        out.insert("password".into(), json!(percent_decode(pass)));
+    }
+    if url.scheme() == "https" {
+        out.insert(
+            "tls".into(),
+            json!({"enabled": true, "server_name": host}),
+        );
+    }
+    Ok(ParsedServer {
+        name,
+        protocol: Protocol::Http,
+        host,
+        port,
+        outbound: Value::Object(out),
+        raw_link: String::new(),
+    })
+}
+
+/// Умный разбор вставки: отличает WireGuard `.conf`, подписки `http(s)://` и пачки ключей.
+pub fn parse_batch(text: &str) -> (Vec<String>, ParseOutcome) {
+    let trimmed = text.trim();
+    if trimmed.contains("[Interface]") && trimmed.contains("[Peer]") {
+        let mut outcome = ParseOutcome::default();
+        match parse_wireguard_conf(trimmed) {
+            Ok(s) => outcome.servers.push(s),
+            Err(e) => outcome.errors.push(e),
+        }
+        return (Vec::new(), outcome);
+    }
+    let mut subs = Vec::new();
+    let mut outcome = ParseOutcome::default();
+    for line in trimmed.lines() {
+        let line = line.trim();
+        if line.is_empty() || line.starts_with('#') {
+            continue;
+        }
+        let is_http_sub = if line.starts_with("http://") || line.starts_with("https://") {
+            Url::parse(line)
+                .map(|u| {
+                    u.username().is_empty()
+                        && u.password().is_none()
+                        && (u.fragment().is_none() || u.path().len() > 1 || u.query().is_some())
+                })
+                .unwrap_or(false)
+        } else {
+            false
+        };
+        if is_http_sub {
+            subs.push(line.to_string());
+        } else {
+            match parse_link(line) {
+                Ok(s) => outcome.servers.push(s),
+                Err(e) => outcome.errors.push(e),
+            }
+        }
+    }
+    (subs, outcome)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -620,5 +905,21 @@ mod tests {
         assert_eq!(info.download, 20);
         assert_eq!(info.total, 100);
         assert_eq!(info.expire_unix, 1700000000);
+    }
+
+    #[test]
+    fn wireguard_conf_and_socks5() {
+        let conf = "[Interface]\nPrivateKey = AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=\nAddress = 10.7.0.2/32\nMTU = 1420\n\n[Peer]\nPublicKey = BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB=\nEndpoint = 1.2.3.4:51820\nAllowedIPs = 0.0.0.0/0\n";
+        let wg = parse_link(conf).unwrap();
+        assert_eq!(wg.protocol, Protocol::WireGuard);
+        assert_eq!(wg.outbound["type"], "wireguard");
+        assert_eq!(wg.outbound["peers"][0]["port"], 51820);
+        assert!(wg.raw_link.starts_with("wg://"));
+        assert_eq!(parse_link(&wg.raw_link).unwrap().port, 51820);
+
+        let socks = parse_link("socks5://user:pass@127.0.0.1:1080#MySocks").unwrap();
+        assert_eq!(socks.protocol, Protocol::Socks);
+        assert_eq!(socks.outbound["type"], "socks");
+        assert_eq!(socks.outbound["username"], "user");
     }
 }

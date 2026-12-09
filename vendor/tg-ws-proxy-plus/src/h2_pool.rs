@@ -133,4 +133,12 @@ impl LanePool {
             }
         }
     }
+
+    /// Сбрасывает закешированные H2-каналы медиа без перезапуска всего прокси.
+    pub fn clear(&self) {
+        let Ok(mut hosts) = self.0.lock() else {
+            return;
+        };
+        hosts.clear();
+    }
 }

@@ -17,7 +17,7 @@ impl SingleInstance {
         unsafe {
             let handle = CreateMutexW(std::ptr::null(), 0, wide.as_ptr());
             if handle.is_null() {
-                // Не смогли создать мьютекс — не блокируем запуск.
+                // Не смогли создать мьютекс - не блокируем запуск.
                 return Some(Self {
                     handle: std::ptr::null_mut(),
                 });
@@ -55,4 +55,5 @@ impl Drop for SingleInstance {
         }
     }
 }
-
+
+

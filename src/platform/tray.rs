@@ -13,7 +13,7 @@ pub struct TrayState {
     pub vpn: bool,
     pub dpi: bool,
     pub tg: bool,
-    /// 0 — ok, 1 — degraded, 2 — error
+    /// 0 - ok, 1 - degraded, 2 - error
     pub health: u8,
 }
 
@@ -41,26 +41,24 @@ pub struct Tray {
 
 impl Tray {
     pub fn new(state: TrayState) -> anyhow::Result<Self> {
+        let light = crate::theme::is_light();
+        crate::platform::winapi::apply_tray_menu_theme(light);
         let menu = Menu::new();
-        let open = MenuItem::with_id("open", "Открыть BLOKIROVKA", true, None);
-        let auto = CheckMenuItem::with_id("auto", "Авто", true, state.auto, None);
-        let vpn = CheckMenuItem::with_id("vpn", "VPN", true, state.vpn, None);
-        let dpi = CheckMenuItem::with_id("dpi", "Zapret (обход DPI)", true, state.dpi, None);
-        let tg = CheckMenuItem::with_id("tg", "TgWsProxy", true, state.tg, None);
-        let diag = MenuItem::with_id("diag", "Диагностика", true, None);
-        let quit = MenuItem::with_id("quit", "Закрыть BLOKIROVKA", true, None);
+        let vpn = CheckMenuItem::with_id("vpn", "VPN", !state.auto, state.vpn, None);
+        let dpi = CheckMenuItem::with_id("dpi", "Zapret (обход DPI)", !state.auto, state.dpi, None);
+        let tg = CheckMenuItem::with_id("tg", "TgWsProxy", !state.auto, state.tg, None);
         let sep1 = PredefinedMenuItem::separator();
+        let auto = CheckMenuItem::with_id("auto", "Авто", true, state.auto, None);
         let sep2 = PredefinedMenuItem::separator();
+        let quit = MenuItem::with_id("quit", "Закрыть BLOKIROVKA", true, None);
 
         menu.append_items(&[
-            &open,
-            &sep1,
-            &auto,
             &vpn,
             &dpi,
             &tg,
+            &sep1,
+            &auto,
             &sep2,
-            &diag,
             &quit,
         ])?;
 
@@ -80,7 +78,7 @@ impl Tray {
             tg,
             state,
             last_tooltip: tooltip(&state),
-            light: crate::theme::is_light(),
+            light,
         })
     }
 
@@ -88,6 +86,7 @@ impl Tray {
         let light = crate::theme::is_light();
         if light != self.light {
             self.light = light;
+            crate::platform::winapi::apply_tray_menu_theme(light);
             let _ = self
                 .icon
                 .set_icon(Some(crate::platform::icon::tray_icon(32, status_color(&state))));
@@ -97,6 +96,9 @@ impl Tray {
         }
         if state.auto != self.state.auto {
             self.auto.set_checked(state.auto);
+            self.vpn.set_enabled(!state.auto);
+            self.dpi.set_enabled(!state.auto);
+            self.tg.set_enabled(!state.auto);
         }
         if state.vpn != self.state.vpn {
             self.vpn.set_checked(state.vpn);
@@ -186,7 +188,8 @@ where
 }
 
 fn status_color(s: &TrayState) -> Option<[u8; 3]> {
-    // Сначала — реальная ошибка, потом режим: Auto, ручной, выключено.
+    // Сначала - реальная ошибка сети или падение подсистемы,
+    // потом режим: Auto (синий), ручной (зелёный), выключено (серый).
     if s.health >= 2 {
         return Some([255, 107, 107]);
     }

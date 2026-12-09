@@ -22,7 +22,34 @@ pub struct Stats {
     pub h2_waits: AtomicU64,
 }
 
+#[derive(Clone, Copy, Debug, Default)]
+pub struct StatsSnapshot {
+    pub total: u64,
+    pub active: u64,
+    pub ws: u64,
+    pub h2: u64,
+    pub tcp: u64,
+    pub cf: u64,
+    pub errors: u64,
+    pub up: u64,
+    pub down: u64,
+}
+
 impl Stats {
+    pub fn snapshot(&self) -> StatsSnapshot {
+        StatsSnapshot {
+            total: self.total.load(Relaxed),
+            active: self.active.load(Relaxed),
+            ws: self.ws.load(Relaxed),
+            h2: self.h2.load(Relaxed),
+            tcp: self.tcp.load(Relaxed),
+            cf: self.cf.load(Relaxed),
+            errors: self.errors.load(Relaxed),
+            up: self.up.load(Relaxed),
+            down: self.down.load(Relaxed),
+        }
+    }
+
     pub fn summary(&self) -> String {
         format!(
             "total={} active={} bad={} ws={} h2={} tcp={} cf={} front={} err={} pool={}/{} up={} down={} h2_req={} h2_tcp={} replays={} h2_queue_avg_us={}",

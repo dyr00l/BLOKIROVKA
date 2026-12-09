@@ -10,7 +10,7 @@ pub fn init(logs_dir: &Path, verbose: bool) -> anyhow::Result<()> {
     std::fs::create_dir_all(logs_dir)?;
     let file_appender = tracing_appender::rolling::daily(logs_dir, "blokirovka.log");
     let (non_blocking, guard) = tracing_appender::non_blocking(file_appender);
-    // Гард живёт до конца процесса — утечка намеренная.
+    // Гард живёт до конца процесса - утечка намеренная.
     std::mem::forget(guard);
 
     let level = if verbose { "debug" } else { "info" };

@@ -18,6 +18,7 @@ pub enum Kind {
     Worker,
     H2,
     WebSocket,
+    WebSocketPlain,
     Tcp,
 }
 
@@ -27,7 +28,7 @@ impl Kind {
             Self::Direct => "Telegram WS",
             Self::Worker => "Worker WS",
             Self::H2 => "CF H2",
-            Self::WebSocket => "CF WS",
+            Self::WebSocket | Self::WebSocketPlain => "CF WS",
             Self::Tcp => "TCP",
         }
     }
@@ -171,10 +172,11 @@ impl Metrics {
     pub fn score(&self, route: &Route) -> Option<u64> {
         let default = match route.kind {
             Kind::Direct => 100,
-            Kind::Worker => 150,
-            Kind::H2 => 200,
-            Kind::WebSocket => 250,
-            Kind::Tcp => 300,
+            Kind::WebSocket => 140,
+            Kind::Worker => 160,
+            Kind::H2 => 260,
+            Kind::Tcp => 350,
+            Kind::WebSocketPlain => 450,
         };
         let Ok(entries) = self.0.lock() else {
             return Some(default);

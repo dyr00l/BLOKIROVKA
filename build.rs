@@ -60,7 +60,37 @@ fn embed_icon() {
         .to_string()
         .replace('\\', "/");
     let rc = out_dir.join("blokirovka.rc");
-    if std::fs::write(&rc, format!("IDI_ICON1 ICON \"{icon_path}\"\n")).is_err() {
+    let rc_body = format!(
+        "IDI_ICON1 ICON \"{icon_path}\"\n\
+         1 VERSIONINFO\n\
+         FILEVERSION 0,1,0,0\n\
+         PRODUCTVERSION 0,1,0,0\n\
+         FILEFLAGSMASK 0x3fL\n\
+         FILEFLAGS 0x0L\n\
+         FILEOS 0x40004L\n\
+         FILETYPE 0x1L\n\
+         FILESUBTYPE 0x0L\n\
+         BEGIN\n\
+           BLOCK \"StringFileInfo\"\n\
+           BEGIN\n\
+             BLOCK \"040904b0\"\n\
+             BEGIN\n\
+               VALUE \"CompanyName\", \"BLOKIROVKA\"\n\
+               VALUE \"FileDescription\", \"BLOKIROVKA\"\n\
+               VALUE \"FileVersion\", \"0.1.0.0\"\n\
+               VALUE \"InternalName\", \"BLOKIROVKA\"\n\
+               VALUE \"OriginalFilename\", \"BLOKIROVKA.exe\"\n\
+               VALUE \"ProductName\", \"BLOKIROVKA\"\n\
+               VALUE \"ProductVersion\", \"0.1.0.0\"\n\
+             END\n\
+           END\n\
+           BLOCK \"VarFileInfo\"\n\
+           BEGIN\n\
+             VALUE \"Translation\", 0x0409, 1200\n\
+           END\n\
+         END\n"
+    );
+    if std::fs::write(&rc, rc_body).is_err() {
         return;
     }
     let res = out_dir.join("blokirovka.res");
@@ -88,5 +118,54 @@ fn embed_icon() {
             String::from_utf8_lossy(&output.stderr)
         ),
         Err(err) => println!("cargo:warning=windres не запустился: {err}"),
+    }
+
+    // Собираем .res для BLOKIROVKA-VPN.exe (иконка + FileDescription = BLOKIROVKA-VPN),
+    // чтобы singbox.rs вшил их в копию sing-box через UpdateResourceW.
+    let vpn_rc = out_dir.join("vpn.rc");
+    let vpn_res = out_dir.join("vpn.res");
+    let vpn_rc_body = format!(
+        "IDI_ICON1 ICON \"{icon_path}\"\n\
+         1 VERSIONINFO\n\
+         FILEVERSION 0,1,0,0\n\
+         PRODUCTVERSION 0,1,0,0\n\
+         FILEFLAGSMASK 0x3fL\n\
+         FILEFLAGS 0x0L\n\
+         FILEOS 0x40004L\n\
+         FILETYPE 0x1L\n\
+         FILESUBTYPE 0x0L\n\
+         BEGIN\n\
+           BLOCK \"StringFileInfo\"\n\
+           BEGIN\n\
+             BLOCK \"040904b0\"\n\
+             BEGIN\n\
+               VALUE \"CompanyName\", \"BLOKIROVKA\"\n\
+               VALUE \"FileDescription\", \"BLOKIROVKA-VPN\"\n\
+               VALUE \"FileVersion\", \"0.1.0.0\"\n\
+               VALUE \"InternalName\", \"BLOKIROVKA-VPN\"\n\
+               VALUE \"OriginalFilename\", \"BLOKIROVKA-VPN.exe\"\n\
+               VALUE \"ProductName\", \"BLOKIROVKA-VPN\"\n\
+               VALUE \"ProductVersion\", \"0.1.0.0\"\n\
+             END\n\
+           END\n\
+           BLOCK \"VarFileInfo\"\n\
+           BEGIN\n\
+             VALUE \"Translation\", 0x0409, 1200\n\
+           END\n\
+         END\n"
+    );
+    let _ = std::fs::write(&vpn_rc, vpn_rc_body);
+    let ok = Command::new(windres)
+        .arg("-O")
+        .arg("res")
+        .arg("-i")
+        .arg(&vpn_rc)
+        .arg("-o")
+        .arg(&vpn_res)
+        .output()
+        .map(|o| o.status.success())
+        .unwrap_or(false);
+    if !ok {
+        let _ = std::fs::write(&vpn_res, b"");
     }
 }

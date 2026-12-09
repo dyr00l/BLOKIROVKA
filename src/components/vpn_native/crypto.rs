@@ -2,7 +2,7 @@
 //!
 //! Здесь только то, что нужно legacy-AEAD-методам: MD5 для
 //! `EVP_BytesToKey`, HKDF-SHA1 и AEAD из `aws-lc-rs`. Новые методы
-//! (`2022-blake3-*`) намеренно не поддерживаются — для них нужен BLAKE3,
+//! (`2022-blake3-*`) намеренно не поддерживаются - для них нужен BLAKE3,
 //! а серверы с ними и так уходят на sing-box.
 
 use aws_lc_rs::aead::{
@@ -124,7 +124,7 @@ pub fn md5(input: &[u8]) -> [u8; 16] {
     out
 }
 
-/// `EVP_BytesToKey` с MD5 — так Shadowsocks получает мастер-ключ из пароля.
+/// `EVP_BytesToKey` с MD5 - так Shadowsocks получает мастер-ключ из пароля.
 pub fn evp_bytes_to_key(password: &[u8], key_len: usize) -> Vec<u8> {
     let mut key = Vec::with_capacity(key_len);
     let mut prev: Vec<u8> = Vec::new();
@@ -192,7 +192,7 @@ impl Cipher {
         Ok(buf)
     }
 
-    /// `data` — шифротекст вместе с тегом; возвращает открытый текст.
+    /// `data` - шифротекст вместе с тегом; возвращает открытый текст.
     pub fn open(&mut self, data: &mut [u8]) -> anyhow::Result<Vec<u8>> {
         if data.len() < TAG_LEN {
             anyhow::bail!("Shadowsocks: короткий блок");

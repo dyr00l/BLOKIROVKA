@@ -13,30 +13,37 @@ use crate::util::sha256_hex;
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Component {
     SingBox,
+    /// Пакет Zapret от Flowseal (`zapret-discord-youtube`): настоящий winws2,
+    /// батники профилей, lua и списки.
+    Flowseal,
 }
 
 impl Component {
     pub fn key(self) -> &'static str {
         match self {
             Component::SingBox => "singbox",
+            Component::Flowseal => "flowseal",
         }
     }
 
     pub fn title(self) -> &'static str {
         match self {
             Component::SingBox => "sing-box",
+            Component::Flowseal => "Zapret (Flowseal)",
         }
     }
 
     pub fn repo(self) -> &'static str {
         match self {
             Component::SingBox => "SagerNet/sing-box",
+            Component::Flowseal => "Flowseal/zapret-discord-youtube",
         }
     }
 
     pub fn default_dir(self, paths: &Paths) -> PathBuf {
         match self {
             Component::SingBox => paths.singbox_dir(),
+            Component::Flowseal => paths.zapret_dir(),
         }
     }
 }
@@ -176,7 +183,7 @@ pub async fn install(
     })
     .await??;
 
-    {
+    if component == Component::SingBox {
         send(
             InstallStage::Extracting,
             downloaded,
@@ -239,36 +246,66 @@ fn install_blocking(
     // Распаковываем один верхний каталог, если он есть.
     flatten_single_dir(&staging)?;
 
-    let backup = target.with_extension("old");
-    if backup.exists() {
-        let _ = std::fs::remove_dir_all(&backup);
+    match _component {
+        Component::SingBox => {
+            let backup = target.with_extension("old");
+            if backup.exists() {
+                let _ = std::fs::remove_dir_all(&backup);
+            }
+            if target.exists() {
+                std::fs::rename(target, &backup).ok();
+            }
+            std::fs::create_dir_all(target)?;
+            move_dir_contents(&staging, target)?;
+            let _ = std::fs::remove_dir_all(&staging);
+            let _ = std::fs::remove_dir_all(&backup);
+            find_file(target, "sing-box.exe", 5)
+                .with_context(|| format!("после распаковки {asset_name} не найден исполняемый файл"))
+        }
+        // Пакет Zapret обновляем «на месте»: пользовательские списки и режим
+        // IPSet живут в lists/ и должны пережить обновление.
+        Component::Flowseal => {
+            std::fs::create_dir_all(target)?;
+            let old_lists = target.join("lists");
+            let new_lists = staging.join("lists");
+            let _ = std::fs::create_dir_all(&new_lists);
+            for name in [
+                "list-general-user.txt",
+                "list-exclude-user.txt",
+                "ipset-exclude-user.txt",
+            ] {
+                let src = old_lists.join(name);
+                if src.exists() {
+                    let _ = std::fs::copy(&src, new_lists.join(name));
+                }
+            }
+            move_dir_contents(&staging, target)?;
+            let _ = std::fs::remove_dir_all(&staging);
+            let exe = crate::components::flowseal::winws_exe(target);
+            if !exe.exists() {
+                anyhow::bail!("после распаковки {asset_name} не найден winws");
+            }
+            Ok(exe)
+        }
     }
-    if target.exists() {
-        std::fs::rename(target, &backup).ok();
-    }
-    std::fs::create_dir_all(target)?;
-    move_dir_contents(&staging, target)?;
-    let _ = std::fs::remove_dir_all(&staging);
-    let _ = std::fs::remove_dir_all(&backup);
-
-    let exe = match _component {
-        Component::SingBox => find_file(target, "sing-box.exe", 5),
-    };
-    exe.with_context(|| format!("после распаковки {asset_name} не найден исполняемый файл"))
 }
 
 fn asset_matches(component: Component, name: &str) -> bool {
     let n = name.to_ascii_lowercase();
     match component {
         Component::SingBox => n.contains("windows-amd64") && n.ends_with(".zip"),
+        Component::Flowseal => n.starts_with("zapret-discord-youtube-") && n.ends_with(".zip"),
     }
 }
 
 fn extract_zip(zip_path: &Path, dest: &Path) -> anyhow::Result<()> {
+    use std::io::Read as _;
+    const MAX_TOTAL_BYTES: u64 = 256 * 1024 * 1024;
     let file = std::fs::File::open(zip_path)?;
     let mut archive = zip::ZipArchive::new(file)?;
+    let mut total_bytes: u64 = 0;
     for i in 0..archive.len() {
-        let mut entry = archive.by_index(i)?;
+        let entry = archive.by_index(i)?;
         let Some(rel) = entry.enclosed_name() else {
             continue;
         };
@@ -280,8 +317,17 @@ fn extract_zip(zip_path: &Path, dest: &Path) -> anyhow::Result<()> {
         if let Some(parent) = out.parent() {
             std::fs::create_dir_all(parent)?;
         }
+        let remaining = MAX_TOTAL_BYTES.saturating_sub(total_bytes);
+        if remaining == 0 {
+            anyhow::bail!("архив превышает лимит распаковки 256 МБ");
+        }
         let mut f = std::fs::File::create(&out)?;
-        std::io::copy(&mut entry, &mut f)?;
+        let mut limited = entry.take(remaining.saturating_add(1));
+        let copied = std::io::copy(&mut limited, &mut f)?;
+        total_bytes = total_bytes.saturating_add(copied);
+        if total_bytes > MAX_TOTAL_BYTES {
+            anyhow::bail!("архив превышает лимит распаковки 256 МБ");
+        }
     }
     Ok(())
 }

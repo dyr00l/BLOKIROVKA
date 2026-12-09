@@ -30,15 +30,24 @@ pub struct TargetSet {
     pub ip_prefixes: Vec<(IpNet, Target)>,
     /// UDP port ranges that look like Discord voice (RTP shape).
     pub discord_voice_udp_ports: Vec<(u16, u16)>,
+    /// Режим ipset = All: применять обход ко всем внешним TCP-потокам при отсутствии SNI-совпадения.
+    #[serde(default)]
+    pub ipset_all: bool,
 }
 
 impl TargetSet {
     pub fn identify(&self, pkt: &Packet, flow: &Flow) -> Option<Target> {
-        // 1. TLS SNI
+        // 1. TLS SNI или HTTP Host (актуально для портов 80/8080 без TLS)
         if pkt.proto == crate::flow::L4Proto::Tcp {
-            if let Some(host) = extract_sni(pkt.payload()) {
+            if let Some(host) = extract_sni(pkt.payload())
+                .or_else(|| extract_http_host(pkt.payload()))
+            {
                 for (needle, t) in &self.sni_patterns {
-                    if host == *needle || host.ends_with(&format!(".{needle}")) {
+                    if host == *needle
+                        || (host.len() > needle.len()
+                            && host.ends_with(needle.as_str())
+                            && host.as_bytes()[host.len() - needle.len() - 1] == b'.')
+                    {
                         return Some(*t);
                     }
                 }
@@ -63,21 +72,32 @@ impl TargetSet {
             }
             // Unknown destination → leave it alone. fall through.
         }
-        // 3. Discord voice RTP shape
+        // 3. Discord voice RTP shape (strictly external/routable endpoints)
         if pkt.proto == crate::flow::L4Proto::Udp
+            && !is_non_routable(&pkt.dst)
             && self.is_discord_voice_port(pkt.dst_port)
             && (looks_like_discord_rtp(pkt.payload()) || looks_like_ip_discovery(pkt.payload()))
         {
             return Some(Target::DiscordVoice);
         }
-        // 4. IP-prefix fallback
+        // 5. IP-prefix fallback
         for (net, t) in &self.ip_prefixes {
             if net.contains(&pkt.dst) {
                 return Some(*t);
             }
         }
-        // 5. Sticky inheritance
-        flow.target
+        // 6. Sticky inheritance
+        if flow.target.is_some() {
+            return flow.target;
+        }
+        // 7. Full ipset (`any`): любые внешние (неприватные) TCP-соединения.
+        if self.ipset_all
+            && pkt.proto == crate::flow::L4Proto::Tcp
+            && !is_non_routable(&pkt.dst)
+        {
+            return Some(Target::YouTube);
+        }
+        None
     }
 
     fn is_discord_voice_port(&self, port: u16) -> bool {
@@ -85,16 +105,123 @@ impl TargetSet {
             .iter()
             .any(|&(lo, hi)| port >= lo && port <= hi)
     }
+
+    /// Добавляет расширенные IP-диапазоны для режима ipset Full/All
+    /// (Cloudflare, Discord ASN, Google/YouTube CDN, CloudFront, Fastly).
+    pub fn add_full_ipset_presets(&mut self) {
+        const PRESETS: &[(&str, Target)] = &[
+            ("162.159.128.0/20", Target::DiscordCloudflare),
+            ("162.159.192.0/19", Target::DiscordCloudflare),
+            ("104.16.0.0/12", Target::DiscordCloudflare),
+            ("172.64.0.0/13", Target::DiscordCloudflare),
+            ("66.22.192.0/18", Target::DiscordGateway),
+            ("35.213.0.0/16", Target::DiscordGateway),
+            ("142.250.0.0/15", Target::YouTube),
+            ("172.217.0.0/16", Target::YouTube),
+            ("216.58.192.0/19", Target::YouTube),
+            ("74.125.0.0/16", Target::YouTube),
+            ("13.32.0.0/15", Target::YouTube),
+            ("151.101.0.0/16", Target::YouTube),
+        ];
+        for (cidr, target) in PRESETS {
+            if let Ok(net) = cidr.parse::<IpNet>() {
+                if !self.ip_prefixes.iter().any(|(existing, _)| existing == &net) {
+                    self.ip_prefixes.push((net, *target));
+                }
+            }
+        }
+    }
 }
 
-/// Discord voice over RTP: V=2, payload type 120 (Opus).
-///   byte0: 0x80 (no ext) or 0x90 (ext set)
-///   byte1: 0x78 (PT 120) or 0xF8 (PT 120 + marker bit)
+fn is_non_routable(ip: &std::net::IpAddr) -> bool {
+    match ip {
+        std::net::IpAddr::V4(v4) => {
+            v4.is_private()
+                || v4.is_loopback()
+                || v4.is_link_local()
+                || v4.is_multicast()
+                || v4.is_broadcast()
+                || v4.is_unspecified()
+        }
+        std::net::IpAddr::V6(v6) => {
+            v6.is_loopback() || v6.is_multicast() || v6.is_unspecified()
+        }
+    }
+}
+
+/// Discord voice & screen-share media over RTP (V=2, PT 96..=127), RTCP (200..=209),
+/// or STUN packets with magic cookie `0x2112A442`.
 fn looks_like_discord_rtp(p: &[u8]) -> bool {
-    p.len() >= 12 && (p[0] == 0x80 || p[0] == 0x90) && (p[1] == 0x78 || p[1] == 0xF8)
+    if p.len() >= 12 && (p[0] & 0xC0) == 0x80 {
+        let pt = p[1] & 0x7F;
+        if pt >= 96 || (200..=209).contains(&p[1]) {
+            return true;
+        }
+    }
+    p.len() >= 20 && (p[0] & 0xFC) == 0x00 && p[4..8] == [0x21, 0x12, 0xA4, 0x42]
 }
 
-/// Discord IP-Discovery first datagram: 74 bytes, type=0x0001, length=0x0046.
+/// Discord IP-Discovery first datagram: 74 bytes (type=0x0001, len=0x0046) or legacy 70 bytes (len=0x0042).
 fn looks_like_ip_discovery(p: &[u8]) -> bool {
-    p.len() == 74 && p[0] == 0x00 && p[1] == 0x01 && p[2] == 0x00 && p[3] == 0x46
+    (p.len() == 74 && p[0] == 0x00 && p[1] == 0x01 && p[2] == 0x00 && p[3] == 0x46)
+        || (p.len() == 70 && p[0] == 0x00 && p[1] == 0x01 && p[2] == 0x00 && p[3] == 0x42)
+}
+
+fn extract_http_host(payload: &[u8]) -> Option<String> {
+    const METHODS: [&[u8]; 7] = [
+        b"GET ",
+        b"POST ",
+        b"HEAD ",
+        b"PUT ",
+        b"DELETE ",
+        b"OPTIONS ",
+        b"CONNECT ",
+    ];
+    if !METHODS.iter().any(|m| payload.starts_with(m)) {
+        return None;
+    }
+    let head = std::str::from_utf8(&payload[..payload.len().min(2048)]).ok()?;
+    for line in head.lines().skip(1) {
+        if line.trim().is_empty() {
+            break;
+        }
+        if let Some((name, val)) = line.split_once(':') {
+            if name.trim().eq_ignore_ascii_case("host") {
+                let host = val.trim().split(':').next()?.trim().to_ascii_lowercase();
+                if !host.is_empty() && host.contains('.') {
+                    return Some(host);
+                }
+            }
+        }
+    }
+    None
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn recognizes_discord_audio_video_rtcp_and_stun() {
+        let mut opus = [0u8; 20];
+        opus[0] = 0x80;
+        opus[1] = 0x78;
+        assert!(looks_like_discord_rtp(&opus));
+
+        let mut vp8_screen = [0u8; 20];
+        vp8_screen[0] = 0x90;
+        vp8_screen[1] = 0x60; // PT 96 (VP8/Screen Share)
+        assert!(looks_like_discord_rtp(&vp8_screen));
+
+        let mut rtcp = [0u8; 16];
+        rtcp[0] = 0x80;
+        rtcp[1] = 201; // Receiver Report
+        assert!(looks_like_discord_rtp(&rtcp));
+
+        let mut stun = [0u8; 20];
+        stun[0] = 0x00;
+        stun[1] = 0x01;
+        stun[4..8].copy_from_slice(&[0x21, 0x12, 0xA4, 0x42]);
+        assert!(looks_like_discord_rtp(&stun));
+    }
 }

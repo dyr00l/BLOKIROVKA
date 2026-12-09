@@ -1,4 +1,4 @@
-//! Встроенный обход DPI (Zapret) — без отдельного `winws.exe`.
+//! Встроенный обход DPI (Zapret) - без отдельного `winws.exe`.
 //!
 //! Раньше приложение запускало `winws.exe` из сборки Flowseal: ещё один
 //! процесс с драйвером WinDivert. Теперь движок обхода (вендор
@@ -25,9 +25,24 @@ use sonicdpi_engine::profile::{
 use sonicdpi_engine::{Profile, Target};
 use sonicdpi_platform::{DefaultInterceptor, Interceptor, InterceptorConfig, PortRange};
 
+use crate::core::config::{GameFilter, IpsetMode};
+
+/// Параметры встроенного обхода DPI из настроек Zapret.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub struct DpiOptions {
+    pub drop_quic: bool,
+    pub ipset_mode: IpsetMode,
+    pub game_filter: GameFilter,
+}
+
 /// Порт-«будильник»: нужен только чтобы разбудить блокирующий `recv()`
 /// при выключении обхода. Пакет на него не переинжектируется.
 const WAKE_PORT: u16 = 55_555;
+/// Диапазон локальных портов для фонового параллельного подбора стратегий
+/// без остановки живого Zapret (ниже динамического пула Windows 49152..=65535,
+/// чтобы случайные сокеты Discord и браузеров не попадали в исключение).
+pub const PROBE_PORT_START: u16 = 39_500;
+pub const PROBE_PORT_END: u16 = 39_563;
 
 #[derive(Debug, Clone, Copy)]
 pub struct ProfileInfo {
@@ -36,94 +51,130 @@ pub struct ProfileInfo {
     pub hint: &'static str,
 }
 
-/// Порядок важен: Auto перебирает профили сверху вниз. Первым идёт ALT11 —
-/// именно он проверен на живом Zapret (fake+multisplit 681/664 + голос
-/// Discord). Остальные ALT перенесены из `general (ALTn).bat`, чтобы Auto
-/// мог перебрать их без ручного выбора.
+/// Полный набор стратегий Flowseal (`zapret-discord-youtube`) плюс нативные варианты
+/// в едином стиле именования. Первыми идут самые стабильные стратегии для РФ.
 pub const PROFILES: &[ProfileInfo] = &[
     ProfileInfo {
         id: "native-alt11",
-        name: "ALT11 (основная)",
-        hint: "fake+multisplit 681/664 и голос Discord — как ALT11 в Zapret",
+        name: "Alt11",
+        hint: "Основная стратегия Flowseal: fake+multisplit 681/664 и голос Discord",
     },
     ProfileInfo {
-        id: "native-default",
-        name: "Мягкая",
-        hint: "fake+multidisorder (badseq) — если ALT11 режется провайдером",
+        id: "native-general",
+        name: "General",
+        hint: "Базовый general Flowseal: multisplit 681 (google) и 568 (4pda.to)",
     },
     ProfileInfo {
-        id: "native-split",
-        name: "Мультисплит",
-        hint: "дробление ClientHello без фейков — мягче для Cloudflare",
+        id: "native-fake-tls-auto",
+        name: "Fake1",
+        hint: "FAKE TLS AUTO: fake+multidisorder (badseq) + multisplit 681",
+    },
+    ProfileInfo {
+        id: "native-fake-tls-auto-alt",
+        name: "Fake2",
+        hint: "FAKE TLS AUTO ALT: ts-фейки max.ru + multidisorder",
+    },
+    ProfileInfo {
+        id: "native-fake-tls-auto-alt2",
+        name: "Fake3",
+        hint: "FAKE TLS AUTO ALT2: hostfakesplit badseq + multisplit 4pda.to",
+    },
+    ProfileInfo {
+        id: "native-fake-tls-auto-alt3",
+        name: "Fake4",
+        hint: "FAKE TLS AUTO ALT3: ts,md5sig + fake_multisplit + multidisorder",
+    },
+    ProfileInfo {
+        id: "native-simple-fake",
+        name: "Fake5",
+        hint: "SIMPLE FAKE: лёгкие fake-пакеты google с fooling=ts",
+    },
+    ProfileInfo {
+        id: "native-simple-fake-alt",
+        name: "Fake6",
+        hint: "SIMPLE FAKE ALT: лёгкие fake-пакеты max.ru с fooling=badseq",
+    },
+    ProfileInfo {
+        id: "native-simple-fake-alt2",
+        name: "Fake7",
+        hint: "SIMPLE FAKE ALT2: усиленные fake 4pda.to (ts,md5sig, 8 повторов)",
     },
     ProfileInfo {
         id: "native-aggressive",
-        name: "Alt 12 (агрессия)",
-        hint: "ALT11 + hostfakesplit для Discord — как ALT12",
+        name: "Alt12",
+        hint: "Alt11 + hostfakesplit для Discord",
+    },
+    ProfileInfo {
+        id: "native-alt13",
+        name: "Alt13",
+        hint: "fake+multisplit + hostfakesplit (seqovl=664)",
     },
     ProfileInfo {
         id: "native-alt1",
-        name: "Alt 1",
-        hint: "fake + hostfakesplit — как alt 1 в Zapret",
+        name: "Alt1",
+        hint: "fake + hostfakesplit (ts)",
     },
     ProfileInfo {
         id: "native-alt2",
-        name: "Alt 2",
-        hint: "multisplit seqovl=652 — как alt 2 в Zapret",
+        name: "Alt2",
+        hint: "multisplit seqovl=652",
     },
     ProfileInfo {
         id: "native-alt3",
-        name: "Alt 3",
+        name: "Alt3",
         hint: "fake + hostfakesplit с пятью повторами",
     },
     ProfileInfo {
         id: "native-alt4",
-        name: "Alt 4",
+        name: "Alt4",
         hint: "fake + multisplit с fooling=badseq",
     },
     ProfileInfo {
         id: "native-alt5",
-        name: "Alt 5",
-        hint: "fake + multidisorder (без syndata)",
+        name: "Alt5",
+        hint: "fake + multidisorder без syndata",
     },
     ProfileInfo {
         id: "native-alt6",
-        name: "Alt 6",
+        name: "Alt6",
         hint: "multisplit seqovl=681",
     },
     ProfileInfo {
         id: "native-alt7",
-        name: "Alt 7",
+        name: "Alt7",
         hint: "multisplit seqovl=679, позиция 2",
     },
     ProfileInfo {
         id: "native-alt8",
-        name: "Alt 8",
-        hint: "fake с fooling=badseq",
+        name: "Alt8",
+        hint: "fake с fooling=badseq (ozon.ru)",
     },
     ProfileInfo {
         id: "native-alt9",
-        name: "Alt 9",
-        hint: "hostfakesplit — как alt 9 в Zapret",
+        name: "Alt9",
+        hint: "hostfakesplit (ozon.ru)",
     },
     ProfileInfo {
         id: "native-alt10",
-        name: "Alt 10",
+        name: "Alt10",
         hint: "fake с fooling=ts",
     },
     ProfileInfo {
-        id: "native-alt13",
-        name: "Alt 13",
-        hint: "fake+multisplit + hostfakesplit (seqovl=664)",
+        id: "native-default",
+        name: "Soft",
+        hint: "fake+multidisorder (badseq) - мягкий режим без multisplit",
     },
     ProfileInfo {
-        id: "native-media",
-        name: "YouTube + Discord",
-        hint: "то же, что ALT11 — для медиа и голосовых сервисов",
+        id: "native-split",
+        name: "Split",
+        hint: "дробление ClientHello без фейков - мягче для Cloudflare",
     },
 ];
 
 pub fn profile(id: &str) -> Option<ProfileInfo> {
+    if id == "native-media" {
+        return PROFILES.first().copied();
+    }
     PROFILES.iter().copied().find(|p| p.id == id)
 }
 
@@ -138,6 +189,7 @@ pub struct Handle {
     thread: Option<std::thread::JoinHandle<()>>,
     error: Arc<Mutex<Option<String>>>,
     profile: ProfileInfo,
+    engine: Arc<sonicdpi_engine::Engine>,
     /// Сырой дескриптор WinDivert: позволяет прервать блокирующий `recv`
     /// даже когда сеть уже недоступна (обычный «будильник» пакетом тогда
     /// просто не отправляется).
@@ -147,6 +199,17 @@ pub struct Handle {
 impl Handle {
     pub fn profile(&self) -> ProfileInfo {
         self.profile
+    }
+
+    /// Горячее добавление доменов в уже работающий движок без перезапуска WinDivert.
+    pub fn add_domains(&self, domains: &[String]) {
+        self.engine.add_sni_domains(domains);
+    }
+
+    /// Полная горячая замена списка доменов без остановки WinDivert.
+    pub fn update_domains(&self, domains: &[String]) {
+        let profile = build_profile(self.profile.id, domains);
+        self.engine.update_sni_patterns(profile.targets.sni_patterns);
     }
 
     /// Поток завершился сам (ошибка драйвера, паника).
@@ -162,23 +225,26 @@ impl Handle {
     }
 
     /// Останавливает обход и ждёт поток. Сначала будим `recv` через
-    /// `WinDivertShutdown` — это работает и без сети; пакет-«будильник»
+    /// `WinDivertShutdown` - это работает и без сети; пакет-«будильник»
     /// остаётся запасным вариантом для старых драйверов.
     pub fn stop(mut self) {
+        self.stop_inner();
+    }
+
+    fn stop_inner(&mut self) {
         self.stop.store(true, Ordering::SeqCst);
         if let Some(raw) = self.raw {
             let _ = sonicdpi_platform::shutdown(raw);
         }
         wake();
-        if self.finished.recv_timeout(Duration::from_secs(3)).is_err() {
-            // Драйвер не ответил на первый shutdown — повторяем и ждём ещё.
+        if self.finished.recv_timeout(Duration::from_secs(1)).is_err() {
             if let Some(raw) = self.raw {
                 let _ = sonicdpi_platform::shutdown(raw);
             }
             wake();
-            if self.finished.recv_timeout(Duration::from_secs(2)).is_err() {
+            if self.finished.recv_timeout(Duration::from_millis(500)).is_err() {
                 tracing::warn!(
-                    "встроенный обход DPI не остановился за 5 с — дескриптор останется до выхода"
+                    "встроенный обход DPI не остановился за 1,5 с - дескриптор останется до выхода"
                 );
             }
         }
@@ -186,8 +252,14 @@ impl Handle {
             if thread.is_finished() {
                 let _ = thread.join();
             }
-            // Поток всё ещё жив: не блокируем движок. `WinDivertShutdown` уже
-            // вызван, поэтому `recv` вернётся с ошибкой и цикл завершится.
+        }
+    }
+}
+
+impl Drop for Handle {
+    fn drop(&mut self) {
+        if self.thread.is_some() {
+            self.stop_inner();
         }
     }
 }
@@ -209,6 +281,14 @@ fn sys_path() -> Option<PathBuf> {
 fn build_profile(id: &str, domains: &[String]) -> Profile {
     let mut profile = match profile(id).map(|p| p.id).unwrap_or_else(default_profile_id) {
         "native-alt11" => alt11(),
+        "native-general" => flowseal_general(),
+        "native-fake-tls-auto" => fake_tls_auto(),
+        "native-fake-tls-auto-alt" => fake_tls_auto_alt(),
+        "native-fake-tls-auto-alt2" => fake_tls_auto_alt2(),
+        "native-fake-tls-auto-alt3" => fake_tls_auto_alt3(),
+        "native-simple-fake" => simple_fake(),
+        "native-simple-fake-alt" => simple_fake_alt(),
+        "native-simple-fake-alt2" => simple_fake_alt2(),
         "native-default" => Profile::builtin_youtube_discord(),
         "native-split" => Profile::builtin_multidisorder(),
         "native-aggressive" => alt12(),
@@ -226,6 +306,36 @@ fn build_profile(id: &str, domains: &[String]) -> Profile {
         "native-media" => alt11(),
         _ => alt11(),
     };
+    const KITTYTUNE_CF_DOMAINS: &[&str] = &[
+        "soundcloud.com",
+        "w.soundcloud.com",
+        "api.soundcloud.com",
+        "sndcdn.com",
+        "cf-media.sndcdn.com",
+        "cf-hls-media.sndcdn.com",
+        "cf-hls-opus-media.sndcdn.com",
+        "api-v2.soundcloud.com",
+        "api-mobile.soundcloud.com",
+        "graph.soundcloud.com",
+        "soundcloud.cloud",
+        "wave.sndcdn.com",
+        "playback.sndcdn.com",
+        "i1.sndcdn.com",
+        "i2.sndcdn.com",
+        "i3.sndcdn.com",
+        "i4.sndcdn.com",
+        "a1.sndcdn.com",
+        "lrclib.net",
+        "musixmatch.com",
+    ];
+    for host in KITTYTUNE_CF_DOMAINS {
+        if !profile.targets.sni_patterns.iter().any(|(k, _)| k == host) {
+            profile
+                .targets
+                .sni_patterns
+                .push(((*host).to_string(), Target::DiscordCloudflare));
+        }
+    }
     for domain in domains {
         let host = domain
             .trim()
@@ -241,8 +351,32 @@ fn build_profile(id: &str, domains: &[String]) -> Profile {
             .iter()
             .any(|(known, _)| known == &host)
         {
-            // Все наши домены обрабатываем как обычный TLS-целевой поток.
-            profile.targets.sni_patterns.push((host, Target::YouTube));
+            let target = if host.contains("sndcdn") || host.contains("soundcloud") {
+                Target::DiscordCloudflare
+            } else {
+                Target::YouTube
+            };
+            profile.targets.sni_patterns.push((host, target));
+        }
+    }
+    // Cloudflare-зеркала TgWsProxy (cfproxy-domains) при включённом Zapret тоже
+    // нуждаются в обходе SNI, чтобы TgWsProxy работал без VPN.
+    let tg_cf = tg_ws_proxy_plus::routing::Domains::new(
+        &tg_ws_proxy_plus::config::Config::default(),
+    );
+    for domain in tg_cf.list {
+        let host = domain.trim().trim_end_matches('.').to_ascii_lowercase();
+        if !host.is_empty()
+            && !profile
+                .targets
+                .sni_patterns
+                .iter()
+                .any(|(known, _)| known == &host)
+        {
+            profile
+                .targets
+                .sni_patterns
+                .push((host, Target::DiscordCloudflare));
         }
     }
     profile
@@ -481,14 +615,234 @@ fn alt13() -> Profile {
     profile
 }
 
+fn flowseal_general() -> Profile {
+    let mut profile = alt11();
+    profile.name = "General".into();
+    profile.strategies.fake_multisplit.clear();
+    profile.strategies.tls_multisplit = vec![
+        TlsMultisplitCfg {
+            split_pos: 1,
+            seqovl: 681,
+            seqovl_decoy_host: Some("www.google.com".into()),
+            fake_filler_byte: 0,
+            targets: vec![Target::YouTube, Target::DiscordGateway],
+        },
+        TlsMultisplitCfg {
+            split_pos: 1,
+            seqovl: 568,
+            seqovl_decoy_host: Some("4pda.to".into()),
+            fake_filler_byte: 0,
+            targets: vec![Target::DiscordCloudflare],
+        },
+    ];
+    profile
+}
+
+fn fake_tls_auto() -> Profile {
+    let mut profile = alt11();
+    profile.name = "FAKE TLS AUTO".into();
+    profile.strategies.fake_multisplit.clear();
+    profile.strategies.fake_multidisorder = Some(FakeMultidisorderCfg {
+        fooling: "badseq".into(),
+        repeats: 6,
+        fake_payload_path: None,
+        decoy_host: "www.google.com".into(),
+    });
+    profile.strategies.tls_multisplit = vec![TlsMultisplitCfg {
+        split_pos: 1,
+        seqovl: 681,
+        seqovl_decoy_host: Some("www.google.com".into()),
+        fake_filler_byte: 0,
+        targets: tls_targets(),
+    }];
+    profile
+}
+
+fn fake_tls_auto_alt() -> Profile {
+    let mut profile = alt11();
+    profile.name = "FAKE TLS AUTO ALT".into();
+    profile.strategies.fake_multisplit.clear();
+    profile.strategies.fake_multidisorder = Some(FakeMultidisorderCfg {
+        fooling: "ts".into(),
+        repeats: 6,
+        fake_payload_path: None,
+        decoy_host: "max.ru".into(),
+    });
+    profile.strategies.tls_multidisorder = Some(TlsMultidisorderCfg { split_pos: 2 });
+    profile
+}
+
+fn fake_tls_auto_alt2() -> Profile {
+    let mut profile = alt11();
+    profile.name = "FAKE TLS AUTO ALT2".into();
+    profile.strategies.fake_multisplit.clear();
+    profile.strategies.host_fake_split = vec![HostFakeSplitCfg {
+        fake_host: "www.google.com".into(),
+        targets: tls_targets(),
+        repeats: 6,
+        fooling: "badseq".into(),
+    }];
+    profile.strategies.tls_multisplit = vec![TlsMultisplitCfg {
+        split_pos: 1,
+        seqovl: 568,
+        seqovl_decoy_host: Some("4pda.to".into()),
+        fake_filler_byte: 0,
+        targets: tls_targets(),
+    }];
+    profile
+}
+
+fn fake_tls_auto_alt3() -> Profile {
+    let mut profile = alt11();
+    profile.name = "FAKE TLS AUTO ALT3".into();
+    profile.strategies.fake_multisplit = vec![
+        FakeMultisplitCfg {
+            fooling: "ts,md5sig".into(),
+            repeats: 6,
+            decoy_host: "max.ru".into(),
+            split_pos: 1,
+            seqovl: 664,
+            targets: tls_targets(),
+        },
+    ];
+    profile.strategies.tls_multidisorder = Some(TlsMultidisorderCfg { split_pos: 1 });
+    profile
+}
+
+fn simple_fake() -> Profile {
+    let mut profile = alt11();
+    profile.name = "SIMPLE FAKE".into();
+    profile.strategies.fake_multisplit.clear();
+    profile.strategies.fake_multidisorder = Some(FakeMultidisorderCfg {
+        fooling: "ts".into(),
+        repeats: 6,
+        fake_payload_path: None,
+        decoy_host: "www.google.com".into(),
+    });
+    profile.strategies.tls_multisplit = vec![TlsMultisplitCfg {
+        split_pos: 1,
+        seqovl: 681,
+        seqovl_decoy_host: Some("www.google.com".into()),
+        fake_filler_byte: 0,
+        targets: tls_targets(),
+    }];
+    profile
+}
+
+fn simple_fake_alt() -> Profile {
+    let mut profile = alt11();
+    profile.name = "SIMPLE FAKE ALT".into();
+    profile.strategies.fake_multisplit.clear();
+    profile.strategies.fake_multidisorder = Some(FakeMultidisorderCfg {
+        fooling: "badseq".into(),
+        repeats: 6,
+        fake_payload_path: None,
+        decoy_host: "max.ru".into(),
+    });
+    profile.strategies.tls_multisplit = vec![TlsMultisplitCfg {
+        split_pos: 1,
+        seqovl: 664,
+        seqovl_decoy_host: Some("max.ru".into()),
+        fake_filler_byte: 0,
+        targets: tls_targets(),
+    }];
+    profile
+}
+
+fn simple_fake_alt2() -> Profile {
+    let mut profile = alt11();
+    profile.name = "SIMPLE FAKE ALT2".into();
+    profile.strategies.fake_multisplit.clear();
+    profile.strategies.fake_multidisorder = Some(FakeMultidisorderCfg {
+        fooling: "ts,md5sig".into(),
+        repeats: 8,
+        fake_payload_path: None,
+        decoy_host: "4pda.to".into(),
+    });
+    profile.strategies.tls_multisplit = vec![TlsMultisplitCfg {
+        split_pos: 1,
+        seqovl: 568,
+        seqovl_decoy_host: Some("4pda.to".into()),
+        fake_filler_byte: 0,
+        targets: tls_targets(),
+    }];
+    profile
+}
+
+/// Запускает изолированный экземпляр обхода для диапазона локальных портов
+/// (параллельный фоновый подбор стратегий без остановки живого Zapret).
+pub fn start_isolated_probe_range(
+    profile_id: &str,
+    domains: &[String],
+    port_range: (u16, u16),
+    drop_quic: bool,
+) -> Result<Handle, String> {
+    start_inner(
+        profile_id,
+        domains,
+        DpiOptions {
+            drop_quic,
+            ..DpiOptions::default()
+        },
+        None,
+        Some(port_range),
+    )
+}
+
 /// Запускает обход. Вызывать из tokio-потока: сама функция не блокирует.
-pub fn start(profile_id: &str, domains: &[String]) -> Result<Handle, String> {
+pub fn start(profile_id: &str, domains: &[String], drop_quic: bool) -> Result<Handle, String> {
+    start_with_options(
+        profile_id,
+        domains,
+        DpiOptions {
+            drop_quic,
+            ..DpiOptions::default()
+        },
+    )
+}
+
+/// Запускает обход с настройками ipset, GameFilter и блокировки QUIC.
+pub fn start_with_options(
+    profile_id: &str,
+    domains: &[String],
+    opts: DpiOptions,
+) -> Result<Handle, String> {
+    start_inner(profile_id, domains, opts, None, None)
+}
+
+/// Запускает изолированный экземпляр обхода для одного локального порта
+/// (параллельный фоновый подбор стратегий без остановки живого Zapret).
+pub fn start_isolated_probe(
+    profile_id: &str,
+    domains: &[String],
+    local_port: u16,
+    drop_quic: bool,
+) -> Result<Handle, String> {
+    start_inner(
+        profile_id,
+        domains,
+        DpiOptions {
+            drop_quic,
+            ..DpiOptions::default()
+        },
+        Some(local_port),
+        None,
+    )
+}
+
+fn start_inner(
+    profile_id: &str,
+    domains: &[String],
+    opts: DpiOptions,
+    probe_local_port: Option<u16>,
+    probe_local_port_range: Option<(u16, u16)>,
+) -> Result<Handle, String> {
     let Some(sys) = sys_path() else {
         return Err("не удалось определить каталог приложения".into());
     };
     if !sys.exists() {
         return Err(format!(
-            "нет {} — встроенный обход не сможет загрузить драйвер",
+            "нет {} - встроенный обход не сможет загрузить драйвер",
             sys.display()
         ));
     }
@@ -496,24 +850,70 @@ pub fn start(profile_id: &str, domains: &[String]) -> Result<Handle, String> {
     let info = profile(profile_id)
         .or_else(|| profile(default_profile_id()))
         .expect("профиль по умолчанию");
-    let engine = Arc::new(sonicdpi_engine::Engine::new(build_profile(
-        info.id, domains,
-    )));
-    let cfg = InterceptorConfig {
-        tcp_ports: vec![80, 443, 2053, 2083, 2087, 2096, 8443],
-        udp_ports: vec![
+    let mut built = build_profile(info.id, domains);
+    match opts.ipset_mode {
+        IpsetMode::Basic => {}
+        IpsetMode::Full => built.targets.add_full_ipset_presets(),
+        IpsetMode::All => {
+            built.targets.add_full_ipset_presets();
+            built.targets.ipset_all = true;
+        }
+    }
+    let mut raw_engine = sonicdpi_engine::Engine::new(built);
+    raw_engine.set_drop_youtube_quic(opts.drop_quic);
+    let engine = Arc::new(raw_engine);
+    let cfg = if probe_local_port.is_some() || probe_local_port_range.is_some() {
+        InterceptorConfig {
+            tcp_ports: vec![443, 80, 8080],
+            tcp_port_ranges: Vec::new(),
+            udp_ports: Vec::new(),
+            include_inbound: true,
+            drop_quic_udp: false,
+            priority: 5,
+            exclude_local_port_range: None,
+            probe_local_port,
+            probe_local_port_range,
+        }
+    } else {
+        let tcp_port_ranges = match opts.game_filter {
+            GameFilter::Tcp | GameFilter::Both => vec![PortRange {
+                lo: 1024,
+                hi: 65_535,
+            }],
+            GameFilter::Off | GameFilter::Udp => Vec::new(),
+        };
+        let mut udp_ports = vec![
+            PortRange::single(53),
             PortRange::single(443),
             PortRange::single(WAKE_PORT),
             PortRange {
                 lo: 19_294,
                 hi: 19_344,
             },
+            // Узкий диапазон UDP-портов голоса Discord (как в Flowseal + небольшой запас
+            // для ICE/RTC): не перехватываем высокий эфемерный пул Windows и порты игр.
             PortRange {
                 lo: 50_000,
-                hi: 50_100,
+                hi: 50_200,
             },
-        ],
-        include_inbound: true,
+        ];
+        if matches!(opts.game_filter, GameFilter::Udp | GameFilter::Both) {
+            udp_ports.push(PortRange {
+                lo: 1024,
+                hi: 65_535,
+            });
+        }
+        InterceptorConfig {
+            tcp_ports: vec![80, 443, 2053, 2083, 2087, 2096, 8080, 8443],
+            tcp_port_ranges,
+            udp_ports,
+            include_inbound: true,
+            drop_quic_udp: false,
+            priority: 0,
+            exclude_local_port_range: Some((PROBE_PORT_START, PROBE_PORT_END)),
+            probe_local_port: None,
+            probe_local_port_range: None,
+        }
     };
 
     let mut interceptor = DefaultInterceptor::open(&cfg).map_err(|err| format!("{err:#}"))?;
@@ -523,13 +923,18 @@ pub fn start(profile_id: &str, domains: &[String]) -> Result<Handle, String> {
     let (done_tx, done_rx) = mpsc::channel::<()>();
     let error = Arc::new(Mutex::new(None));
     let slot = error.clone();
+    let engine_run = engine.clone();
 
     let thread = std::thread::Builder::new()
-        .name("dpi-native".into())
+        .name(if probe_local_port.is_some() {
+            "dpi-probe".into()
+        } else {
+            "dpi-native".into()
+        })
         .spawn(move || {
             let checker: Arc<dyn Fn() -> bool + Send + Sync> =
                 Arc::new(move || stop_flag.load(Ordering::SeqCst));
-            let result = interceptor.run(engine, checker);
+            let result = interceptor.run(engine_run, checker);
             let _ = interceptor.close();
             if let Err(err) = result {
                 let text = format!("{err:#}");
@@ -546,6 +951,7 @@ pub fn start(profile_id: &str, domains: &[String]) -> Result<Handle, String> {
         thread: Some(thread),
         error,
         profile: info,
+        engine,
         raw,
     })
 }
@@ -591,7 +997,7 @@ mod tests {
 
     /// Каждый профиль из списка должен собираться и содержать хотя бы одну
     /// рабочую TCP-стратегию: пустой профиль выглядит в UI рабочим, но трафик
-    /// не трогает — именно так «профиль есть, а обхода нет».
+    /// не трогает - именно так «профиль есть, а обхода нет».
     #[test]
     fn every_profile_builds_a_real_strategy() {
         for info in PROFILES {
@@ -639,13 +1045,13 @@ mod tests {
     #[ignore = "диагностика: нужны права администратора и драйвер WinDivert"]
     fn stop_interrupts_blocked_recv() {
         if !crate::platform::winapi::is_admin() {
-            eprintln!("нет прав администратора — пропуск");
+            eprintln!("нет прав администратора - пропуск");
             return;
         }
-        let handle = match start("native-default", &[]) {
+        let handle = match start("native-default", &[], false) {
             Ok(handle) => handle,
             Err(err) => {
-                eprintln!("не удалось запустить обход: {err} — пропуск");
+                eprintln!("не удалось запустить обход: {err} - пропуск");
                 return;
             }
         };

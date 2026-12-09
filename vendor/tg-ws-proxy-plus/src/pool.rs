@@ -8,7 +8,7 @@ use futures_util::{FutureExt, StreamExt};
 use std::{
     collections::{BTreeMap, VecDeque},
     sync::{
-        Arc,
+        Arc, RwLock,
         atomic::{AtomicBool, Ordering::Relaxed},
     },
     time::{Duration, Instant},
@@ -22,6 +22,7 @@ use tokio::{
 pub enum Key {
     Direct(u16, bool, bool),
     Worker(u16, bool),
+    Cf(u16),
 }
 
 struct Bucket {
@@ -36,12 +37,12 @@ struct Bucket {
 impl Bucket {
     fn target(&mut self, limit: usize) -> usize {
         self.idle
-            .retain(|(_, created)| created.elapsed() < Duration::from_secs(100));
-        if self.used.elapsed() >= Duration::from_secs(30) {
+            .retain(|(_, created)| created.elapsed() < Duration::from_secs(20));
+        if self.used.elapsed() >= Duration::from_secs(15) {
             self.demand = 1;
             self.idle.truncate(1);
         }
-        if self.used.elapsed() >= Duration::from_secs(120) {
+        if self.used.elapsed() >= Duration::from_secs(45) {
             self.demand = 0;
             self.idle.clear();
         }
@@ -55,6 +56,8 @@ pub struct Pool {
     network: Arc<Network>,
     stats: Arc<Stats>,
     fronting_first: AtomicBool,
+    cf_domains: RwLock<Vec<String>>,
+    cf_preferred: RwLock<BTreeMap<u16, String>>,
     wake: Notify,
 }
 
@@ -70,14 +73,35 @@ pub fn ws_domains(dc: u16, media: bool) -> Vec<String> {
 
 impl Pool {
     pub fn new(config: Arc<Config>, network: Arc<Network>, stats: Arc<Stats>) -> Arc<Self> {
+        let initial_domains = crate::routing::Domains::new(&config).list;
         Arc::new(Self {
             buckets: Mutex::new(BTreeMap::new()),
             config,
             network,
             stats,
             fronting_first: AtomicBool::new(false),
+            cf_domains: RwLock::new(initial_domains),
+            cf_preferred: RwLock::new(BTreeMap::new()),
             wake: Notify::new(),
         })
+    }
+
+    pub fn prefer_cf(&self, dc: u16, base: &str) {
+        if let Ok(mut guard) = self.cf_preferred.write() {
+            guard.insert(dc, base.to_string());
+        }
+    }
+
+    pub fn set_cf_domains(&self, domains: Vec<String>) {
+        if let Ok(mut guard) = self.cf_domains.write() {
+            *guard = domains;
+        }
+        if let Ok(mut pref) = self.cf_preferred.write() {
+            let list = self.cf_domains.read().ok();
+            if let Some(list) = list {
+                pref.retain(|_, dom| list.contains(dom));
+            }
+        }
     }
 
     pub async fn take(&self, key: Key) -> Option<WebSocket> {
@@ -94,7 +118,7 @@ impl Pool {
         bucket.demand = (bucket.demand + 1).min(self.config.pool_size);
         self.wake.notify_one();
         while let Some((mut socket, created)) = bucket.idle.pop_front() {
-            if created.elapsed() >= Duration::from_secs(100) {
+            if created.elapsed() >= Duration::from_secs(20) {
                 continue;
             }
             if socket.next().now_or_never().is_some() {
@@ -107,6 +131,19 @@ impl Pool {
         None
     }
 
+    /// Сбрасывает только пул медиа-соединений (фото/видео/файлы), не трогая каналы чатов.
+    pub async fn invalidate_media(&self) {
+        let mut buckets = self.buckets.lock().await;
+        for (key, bucket) in buckets.iter_mut() {
+            if matches!(key, Key::Direct(_, true, _)) {
+                bucket.idle.clear();
+                bucket.failures = 0;
+                bucket.retry = Instant::now();
+            }
+        }
+        self.wake.notify_one();
+    }
+
     pub async fn connect(&self, key: Key) -> Result<WebSocket> {
         match key {
             Key::Direct(dc, media, test) => {
@@ -117,8 +154,14 @@ impl Pool {
                     .to_string();
                 let path = if test { "/apiws_test" } else { "/apiws" };
                 for domain in ws_domains(dc, media) {
-                    let first = self.fronting_first.load(Relaxed);
-                    for fronting in [first, !first] {
+                    let via_vpn = self.network.has_upstream_socks();
+                    let tries: &[bool] = if via_vpn {
+                        &[false]
+                    } else {
+                        let first = self.fronting_first.load(Relaxed);
+                        if first { &[true, false] } else { &[false, true] }
+                    };
+                    for &fronting in tries {
                         match self
                             .network
                             .websocket(&ip, &domain, path, true, fronting)
@@ -156,6 +199,47 @@ impl Pool {
                 }
                 anyhow::bail!("Worker routes unavailable for DC{dc}")
             }
+            Key::Cf(dc) => {
+                let mut domains = self
+                    .cf_domains
+                    .read()
+                    .map(|g| g.clone())
+                    .unwrap_or_default();
+                if let Ok(pref) = self.cf_preferred.read()
+                    && let Some(best) = pref.get(&dc)
+                    && let Some(idx) = domains.iter().position(|d| d == best)
+                {
+                    domains.swap(0, idx);
+                }
+                for base in domains.iter().take(4) {
+                    let host = format!("kws{dc}.{base}");
+                    if let Ok(Ok(socket)) = tokio::time::timeout(
+                        Duration::from_millis(2500),
+                        self.network
+                            .websocket(&host, &host, "/apiws", !self.config.no_secure, false),
+                    )
+                    .await
+                    {
+                        self.prefer_cf(dc, base);
+                        return Ok(socket);
+                    }
+                }
+                if !self.config.no_secure {
+                    for base in domains.iter().take(2) {
+                        let host = format!("kws{dc}.{base}");
+                        if let Ok(Ok(socket)) = tokio::time::timeout(
+                            Duration::from_millis(2500),
+                            self.network.websocket(&host, &host, "/apiws", false, false),
+                        )
+                        .await
+                        {
+                            self.prefer_cf(dc, base);
+                            return Ok(socket);
+                        }
+                    }
+                }
+                anyhow::bail!("CF WebSocket routes unavailable for DC{dc}")
+            }
         }
     }
 
@@ -169,6 +253,11 @@ impl Pool {
         {
             let mut buckets = self.buckets.lock().await;
             let mut keys = Vec::new();
+            if self.config.cfproxy && !self.config.force_test_dc {
+                for dc in [2u16, 4] {
+                    keys.push(Key::Cf(dc));
+                }
+            }
             for dc in redirects.keys() {
                 for media in [false, true] {
                     keys.push(Key::Direct(*dc, media, self.config.force_test_dc));

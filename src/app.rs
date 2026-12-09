@@ -1,4 +1,4 @@
-﻿use std::time::{Duration, Instant};
+use std::time::{Duration, Instant};
 
 use eframe::egui;
 
@@ -16,7 +16,7 @@ pub struct App {
     inputs: Inputs,
     toast: Option<(String, Instant)>,
     maximized: bool,
-    /// Ширина левой панели: только два состояния — 220 и 64, без перетаскивания.
+    /// Ширина левой панели: только два состояния - 220 и 64, без перетаскивания.
     nav_width: f32,
     hide_frames: u8,
     /// Окно уже было на экране (или мы сами его скрыли): только тогда можно
@@ -27,15 +27,31 @@ pub struct App {
     history_pos: usize,
     size_dirty: Option<Instant>,
     last_size: Option<egui::Vec2>,
-    /// Когда последний раз читали системную тему (реестр — не на каждый кадр).
+    /// Когда последний раз читали системную тему (реестр - не на каждый кадр).
     theme_checked: Option<Instant>,
     /// Скругление и рамку окна через DWM ставим один раз, когда окно уже есть.
     frame_styled: bool,
-    /// Открыт экран диагностики — движок собирает тяжёлые метрики только тогда.
+    /// Открыт экран диагностики - движок собирает тяжёлые метрики только тогда.
     watching_metrics: bool,
     /// Окно уже видели видимым. Пока это так, `FindWindow` каждый кадр не нужен:
     /// спрятать окно можем только мы сами.
     window_visible: bool,
+    was_minimized: bool,
+    last_input_at: Instant,
+    startup_trimmed: bool,
+    last_trim_at: Instant,
+    nav_trim_at: Option<Instant>,
+    last_paint_at: Instant,
+    last_wheel_at: Instant,
+    /// Номер последнего показанного уведомления «Починить интернет».
+    last_repair_seq: u64,
+    /// Плавная анимация смены раздела.
+    transition_screen: Screen,
+    transition_at: Instant,
+    /// Отслеживание смены подвкладки и плавный сброс скролла.
+    last_subtab_key: (Screen, usize),
+    last_scroll_y: f32,
+    scroll_reset_from: Option<(f32, Instant)>,
 }
 
 impl App {
@@ -70,6 +86,7 @@ impl App {
                 _ => {}
             }
         }
+        schedule_trim();
         Self {
             handle,
             cfg,
@@ -90,11 +107,23 @@ impl App {
             frame_styled: false,
             watching_metrics: false,
             window_visible: false,
+            was_minimized: start_hidden,
+            last_input_at: Instant::now(),
+            startup_trimmed: false,
+            last_trim_at: Instant::now(),
+            nav_trim_at: None,
+            last_paint_at: Instant::now() - Duration::from_secs(1),
+            last_wheel_at: Instant::now() - Duration::from_secs(1),
+            last_repair_seq: 0,
+            transition_screen: screen,
+            transition_at: Instant::now() - Duration::from_secs(1),
+            last_subtab_key: (screen, tab.unwrap_or(0)),
+            last_scroll_y: 0.0,
+            scroll_reset_from: None,
         }
     }
 
     fn titlebar(&mut self, ui: &mut egui::Ui, ctx: &egui::Context) {
-        let snap = self.handle.snapshot();
         let full = ui.max_rect();
         let controls = 150.0;
         // Тянем окно за всю свободную часть панели, включая логотип и статус.
@@ -116,41 +145,35 @@ impl App {
         }
 
         let painter = ui.painter();
-        // Заголовок окна — только знак и название: имя экрана и так
-        // подсвечено в сайдбаре, дублировать его в шапке не нужно.
+        // Заголовок окна - компактная 38 px полоса: знак 1-в-1 из панели задач и название.
         let logo_rect = egui::Rect::from_min_size(
-            egui::pos2(full.left() + 20.0, full.center().y - 9.0),
-            egui::vec2(18.0, 18.0),
+            egui::pos2(full.left() + 16.0, (full.center().y - 10.0).round()),
+            egui::vec2(20.0, 20.0),
         );
-        crate::platform::icon::draw_logo(painter, logo_rect);
-        let word = painter.layout_no_wrap(
-            "BLOKIROVKA".to_owned(),
-            crate::theme::medium(11.0),
-            crate::theme::text(),
-        );
-        let word_x = full.left() + 46.0;
-        painter.galley(
-            egui::pos2(word_x, full.center().y - word.size().y * 0.5),
-            word,
+        crate::platform::icon::draw_logo(ui.ctx(), painter, logo_rect);
+        crate::platform::icon::draw_wordmark(
+            painter,
+            full.left() + 44.0,
+            full.center().y,
+            13.5,
             crate::theme::text(),
         );
 
-        // Волосяная линия под заголовком: отделяет окно от содержимого,
-        // не превращаясь в «панель».
-        painter.line_segment(
-            [
-                egui::pos2(full.left(), full.bottom() - 0.5),
-                egui::pos2(full.right(), full.bottom() - 0.5),
-            ],
-            egui::Stroke::new(1.0_f32, crate::theme::stroke()),
-        );
+        if let Some(real_max) = ctx
+            .input(|i| i.viewport().maximized)
+            .or_else(|| crate::platform::winapi::is_window_maximized_by_title("BLOKIROVKA"))
+        {
+            self.maximized = real_max;
+        }
 
         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
             ui.spacing_mut().item_spacing.x = 0.0;
             if window_button(ui, Caption::Close, self.maximized) {
                 if self.cfg.ui.close_to_tray {
-                    hide_to_tray(ctx);
+                    self.hide_frames = 3;
+                    self.seen_visible = true;
                     self.window_visible = false;
+                    hide_to_tray(ctx);
                 } else {
                     self.allow_close = true;
                     self.handle.send(Command::Shutdown);
@@ -162,18 +185,16 @@ impl App {
                 ctx.send_viewport_cmd(egui::ViewportCommand::Maximized(self.maximized));
             }
             if window_button(ui, Caption::Minimize, self.maximized) {
-                // Тире — обычное сворачивание в панель задач, не в трей.
+                // Тире - обычное сворачивание в панель задач, не в трей.
                 ctx.send_viewport_cmd(egui::ViewportCommand::Minimized(true));
             }
-            ui.add_space(16.0);
-            self.titlebar_status(ui, &snap);
         });
     }
 
     /// Состояние и текущая операция в заголовке: нижней полосы больше нет,
     /// поэтому всё, что раньше жило внизу, показывается здесь.
     fn titlebar_status(&self, ui: &mut egui::Ui, snap: &Snapshot) {
-        // Пропал интернет — это важнее любой текущей операции: пишем прямо в
+        // Пропал интернет - это важнее любой текущей операции: пишем прямо в
         // заголовок, а не отдельной полосой, которая съедает высоту экрана.
         // Причина появляется только после реальной пробы: до неё `online`
         // ещё false, и красная плашка на старте была бы ложной тревогой.
@@ -211,7 +232,7 @@ impl App {
                 .on_hover_cursor(egui::CursorIcon::PointingHand)
                 .on_hover_text(match cause {
                     crate::core::runtime::NetCause::Warp => {
-                        "WARP забирает трафик или DNS. Выключите его — остальные сервисы продолжат работать."
+                        "WARP забирает трафик или DNS. Выключите его - остальные сервисы продолжат работать."
                     }
                     crate::core::runtime::NetCause::Cable => "Проверьте кабель, Wi-Fi и роутер.",
                     crate::core::runtime::NetCause::Vpn => {
@@ -219,6 +240,15 @@ impl App {
                     }
                     crate::core::runtime::NetCause::Dns => {
                         "Проверьте DNS или выключите WARP/VPN и повторите проверку."
+                    }
+                    crate::core::runtime::NetCause::Captive => {
+                        "Откройте браузер и пройдите страницу входа в сеть (Wi-Fi / провайдер)."
+                    }
+                    crate::core::runtime::NetCause::Isp => {
+                        "Роутер и локальная сеть подключены, но внешний канал не отвечает - проблема на стороне провайдера."
+                    }
+                    crate::core::runtime::NetCause::ForeignVpn => {
+                        "Другой VPN (Happ и т.п.) забрал интернет себе. Кнопка «Починить» отключит его."
                     }
                     crate::core::runtime::NetCause::Unknown => {
                         "Нажмите, чтобы проверить сеть ещё раз."
@@ -261,111 +291,73 @@ impl App {
             return;
         }
 
-        // Спокойное состояние: короткая подпись, без жирного текста.
-        // Отсутствие прав важнее режима: без администратора VPN работает
-        // только локальным прокси, а Zapret недоступен.
-        let (text, color) = if !snap.admin {
-            ("без прав администратора", crate::theme::warn())
-        } else if snap.auto {
-            // Auto управляет всем — значит, всё работает, а не «управляется».
-            ("работает", crate::theme::accent())
-        } else if snap.want_vpn || snap.want_dpi || snap.want_tg {
-            ("ручной режим", crate::theme::text_dim())
-        } else {
-            ("выключено", crate::theme::text_faint())
-        };
-        ui.add_space(12.0);
-        ui.label(
-            egui::RichText::new(text)
-                .font(crate::theme::medium(11.0))
-                .color(color),
-        );
-        ui.add_space(4.0);
-        crate::ui::widgets::status_dot(ui, color);
+        // Спокойное состояние в шапке не подписываем: «точка + работает»
+        // читалось как индикатор из панели задач. Одно слово живёт в нижней
+        // крупной строкой состояния на «Обзоре».
     }
 
-    fn sidebar(&mut self, ui: &mut egui::Ui) {
-        // Панель имеет ровно два состояния: открытая и свёрнутая до иконок.
-        let collapsed = self.nav_width < 150.0;
-        // Волосяная граница панели: она отделяет навигацию от сцены,
-        // не создавая второй «панельный» цвет.
-        let full = ui.max_rect();
-        let pad = crate::theme::shape().nav_pad_x as f32;
-        ui.painter().line_segment(
-            [
-                egui::pos2(full.right() + pad, full.top() - 18.0),
-                egui::pos2(full.right() + pad, full.bottom() + 18.0),
-            ],
-            egui::Stroke::new(1.0_f32, crate::theme::stroke()),
-        );
+    fn sidebar(&mut self, ui: &mut egui::Ui, open_t: f32) {
+        let collapsed = self.cfg.ui.nav_collapsed;
 
-        if collapsed {
-            ui.add_space(12.0);
-        } else {
-            crate::ui::widgets::nav_section(ui, "РАЗДЕЛЫ");
-        }
+        // Одинаковые отступы сверху и снизу в обоих состояниях: иконки не скачут по Y.
+        ui.add_space(6.0);
         ui.spacing_mut().item_spacing.y = 3.0;
         for screen in Screen::ALL {
-            if crate::ui::widgets::nav_item_state(
+            if crate::ui::widgets::nav_item_animated(
                 ui,
                 self.screen == screen,
                 screen.icon(),
                 screen.title(),
-                collapsed,
+                open_t,
             ) {
                 self.screen = screen;
             }
         }
 
-        // Внизу — переключатель панели, «Настройки» и версия: журнал и
-        // служебная информация живут внутри настроек.
         ui.with_layout(egui::Layout::bottom_up(egui::Align::Min), |ui| {
-            ui.add_space(2.0);
+            ui.add_space(4.0);
             let (icon, label) = if collapsed {
                 (crate::ui::widgets::Icon::ChevronRight, "Развернуть")
             } else {
                 (crate::ui::widgets::Icon::ChevronLeft, "Свернуть")
             };
-            if crate::ui::widgets::nav_item_state(ui, false, icon, label, collapsed) {
+            if crate::ui::widgets::nav_item_animated(ui, false, icon, label, open_t) {
                 self.toggle_nav(collapsed);
             }
             ui.add_space(3.0);
-            if crate::ui::widgets::nav_item_state(
+            if crate::ui::widgets::nav_item_animated(
                 ui,
                 self.screen == Screen::Settings,
                 Screen::Settings.icon(),
                 Screen::Settings.title(),
-                collapsed,
+                open_t,
             ) {
                 self.screen = Screen::Settings;
-            }
-            if !collapsed {
-                ui.add_space(10.0);
-                ui.label(
-                    egui::RichText::new(format!("версия {}", env!("CARGO_PKG_VERSION")))
-                        .size(10.0)
-                        .color(crate::theme::text_faint().gamma_multiply(0.85)),
-                );
             }
             ui.add_space(4.0);
         });
     }
 
-    /// Переключение панели между двумя состояниями. Конфиг пишется сразу:
-    /// ждать паузы, как при перетаскивании, больше не нужно.
+    /// Переключение панели между двумя состояниями (с плавной анимацией в update).
     fn toggle_nav(&mut self, collapsed: bool) {
-        self.nav_width = if collapsed {
-            crate::theme::NAV_W
-        } else {
+        let next_collapsed = !collapsed;
+        self.cfg.ui.nav_collapsed = next_collapsed;
+        self.cfg.ui.nav_width = if next_collapsed {
             crate::theme::NAV_W_COLLAPSED
+        } else {
+            crate::theme::NAV_W
         };
-        self.cfg.ui.nav_width = self.nav_width;
-        self.cfg.ui.nav_collapsed = !collapsed;
-        self.handle
-            .send(Command::SaveConfig(Box::new(self.cfg.clone())));
+        // Сохраняем только геометрию UI, не затрагивая VPN и Zapret.
+        self.handle.send(Command::SaveUiLayout {
+            nav_collapsed: self.cfg.ui.nav_collapsed,
+            nav_width: self.cfg.ui.nav_width,
+            window_width: self.cfg.ui.window_width,
+            window_height: self.cfg.ui.window_height,
+            window_maximized: self.cfg.ui.window_maximized,
+        });
     }
 
-    /// Что происходит прямо сейчас — для строки в заголовке. `None` — тишина.
+    /// Что происходит прямо сейчас - для строки в заголовке. `None` - тишина.
     fn activity_text(snap: &Snapshot) -> Option<(String, Option<f32>, bool)> {
         if let Some(install) = &snap.install {
             if install.active {
@@ -387,9 +379,6 @@ impl App {
         {
             return Some((text, None, false));
         }
-        if snap.probing {
-            return Some(("проверяю сервисы…".into(), None, false));
-        }
         if snap.bench.running {
             return Some(("подбираю сервер…".into(), None, false));
         }
@@ -398,12 +387,39 @@ impl App {
 
     fn content(&mut self, ui: &mut egui::Ui) {
         let snapshot = self.handle.snapshot();
-        let screen = self.screen;
-        // Черновик настроек не должен переживать уход с экрана: иначе он
-        // затрёт изменения, сделанные на отдельных экранах VPN/Zapret/TgWsProxy.
-        if screen != Screen::Settings {
-            self.inputs.settings = None;
+        // Списки, которыми владеет движок: интерфейс показывает свежую копию и
+        // отдаёт её же при сохранении. Иначе сохранение настроек затирало бы
+        // домены и маршруты, добавленные сенсором, а экран их не показывал.
+        let hold_vpn = self
+            .inputs
+            .vpn_sync_hold_until
+            .is_some_and(|t| t > Instant::now());
+        if !hold_vpn {
+            sync_list(&mut self.cfg.vpn.split_domains, &snapshot.split_domains);
         }
+        sync_list(&mut self.cfg.vpn.split_ips, &snapshot.split_ips);
+        sync_list(&mut self.cfg.vpn.split_processes, &snapshot.split_processes);
+        sync_list(&mut self.cfg.vpn.bypass_processes, &snapshot.bypass_processes);
+        let hold_dpi = self
+            .inputs
+            .dpi_sync_hold_until
+            .is_some_and(|t| t > Instant::now());
+        if !hold_dpi {
+            sync_list(&mut self.cfg.dpi.hostlist_extra, &snapshot.hostlist_extra);
+            sync_list(&mut self.cfg.dpi.hostlist_exclude, &snapshot.hostlist_exclude);
+        }
+        if self.screen != self.transition_screen {
+            match self.transition_screen {
+                Screen::Vpn => self.inputs.vpn_tab = 0,
+                Screen::Zapret => self.inputs.zapret_tab = 0,
+                Screen::Tgws => self.inputs.tg_tab = 0,
+                Screen::Settings => self.inputs.settings_tab = 0,
+                _ => {}
+            }
+            self.transition_screen = self.screen;
+            self.transition_at = Instant::now();
+        }
+        let screen = self.screen;
         let mut ctx = UiCtx {
             snap: &snapshot,
             cfg: &mut self.cfg,
@@ -425,7 +441,7 @@ impl App {
     }
 
     /// Баннер конфликта с WARP: VPN включён, но приостановлен, пока чужой
-    /// туннель забирает маршруты. WARP сами не выключаем — только предлагаем.
+    /// туннель забирает маршруты. WARP сами не выключаем - только предлагаем.
     /// В режиме локального прокси WARP не конфликтует и баннера нет.
     fn warp_banner(&self, ui: &mut egui::Ui) {
         let snap = self.handle.snapshot();
@@ -490,7 +506,7 @@ impl App {
         let expired = self
             .toast
             .as_ref()
-            .map(|(_, at)| at.elapsed() > Duration::from_secs(4))
+            .map(|(_, at)| at.elapsed() > Duration::from_secs(6))
             .unwrap_or(false);
         if expired {
             self.toast = None;
@@ -510,14 +526,18 @@ impl App {
                     .corner_radius(egui::CornerRadius::same(crate::theme::radius_card()))
                     .inner_margin(egui::Margin::symmetric(16, 10))
                     .show(ui, |ui| {
-                        ui.label(
-                            egui::RichText::new(text)
-                                .size(12.5)
-                                .color(crate::theme::text()),
+                        ui.set_max_width(380.0);
+                        ui.add(
+                            egui::Label::new(
+                                egui::RichText::new(text)
+                                    .size(12.5)
+                                    .color(crate::theme::text()),
+                            )
+                            .wrap(),
                         );
                     });
             });
-        ctx.request_repaint_after(Duration::from_millis(200));
+        ctx.request_repaint_after(Duration::from_millis(350));
     }
 }
 
@@ -533,12 +553,13 @@ impl eframe::App for App {
             self.theme_checked = Some(Instant::now());
             if crate::theme::refresh_theme() {
                 crate::theme::reapply(ctx);
+                crate::platform::winapi::apply_tray_menu_theme(crate::theme::is_light());
                 // Рамка и режим DWM тоже зависят от светлой/тёмной стороны.
                 self.frame_styled = false;
             }
         }
 
-        // Боковые кнопки мыши — назад/вперёд, как в браузере.
+        // Боковые кнопки мыши - назад/вперёд, как в браузере.
         if ctx.input(|i| i.pointer.button_pressed(egui::PointerButton::Extra1)) {
             self.go_back();
         }
@@ -546,7 +567,14 @@ impl eframe::App for App {
             self.go_forward();
         }
 
-        // У окна без системной рамки нет своих зон изменения размера — рисуем
+        // Ускоряем прокрутку колёсиком во всём приложении (~2.8x), чтобы длинные
+        // списки серверов, доменов и логов пролистывались быстро и отзывчиво.
+        ctx.input_mut(|i| {
+            i.raw_scroll_delta *= 2.8;
+            i.smooth_scroll_delta *= 2.8;
+        });
+
+        // У окна без системной рамки нет своих зон изменения размера - рисуем
         // их сами по краям: 6 px, курсор и BeginResize по нажатию.
         handle_resize(ctx, self.maximized);
 
@@ -567,8 +595,10 @@ impl eframe::App for App {
         if ctx.input(|i| i.viewport().close_requested()) && !self.allow_close {
             if self.cfg.ui.close_to_tray {
                 ctx.send_viewport_cmd(egui::ViewportCommand::CancelClose);
-                hide_to_tray(ctx);
+                self.hide_frames = 3;
+                self.seen_visible = true;
                 self.window_visible = false;
+                hide_to_tray(ctx);
             } else {
                 self.allow_close = true;
                 self.handle.send(Command::Shutdown);
@@ -576,16 +606,62 @@ impl eframe::App for App {
         }
 
         // Окно в трее: интерфейс не рисуем. Иначе winit продолжает присылать
-        // кадры, и после скрытия окно крутит одно ядро на 100% — проверено.
-        // Пока окно видимо, `FindWindow` не дёргаем на каждом кадре: спрятать
-        // его можем только мы сами, а проверка нужна после «показать из трея».
-        let visible = if self.window_visible {
-            true
+        // кадры, и после скрытия окно крутит одно ядро на 100% - проверено.
+        // Пока активен hide_frames (прячем окно в трей/при --silent), не фиксируем
+        // window_visible = true: иначе после hide_frames == 0 флаг застрянет в true.
+        let visible = if self.hide_frames > 0 {
+            self.window_visible = false;
+            false
+        } else if self.window_visible {
+            if self.last_paint_at.elapsed() >= Duration::from_millis(500) {
+                let real = crate::platform::winapi::window_visible_by_title("BLOKIROVKA");
+                self.window_visible = real;
+                real
+            } else {
+                true
+            }
         } else {
             let visible = crate::platform::winapi::window_visible_by_title("BLOKIROVKA");
             self.window_visible = visible;
+            if visible {
+                self.frame_styled = false;
+                self.last_input_at = Instant::now();
+            }
             visible
         };
+        let minimized = ctx.input(|i| i.viewport().minimized.unwrap_or(false));
+        if minimized && !self.was_minimized {
+            schedule_trim();
+        }
+        self.was_minimized = minimized;
+        self.handle.set_window_visible(visible && !minimized);
+
+        let had_input = ctx.input(|i| {
+            i.pointer.any_pressed()
+                || i.pointer.any_released()
+                || i.events
+                    .iter()
+                    .any(|e| !matches!(e, egui::Event::PointerMoved(_)))
+        });
+        let nav_trim_due = self
+            .nav_trim_at
+            .is_some_and(|at| Instant::now() >= at);
+        if had_input {
+            self.last_input_at = Instant::now();
+        } else if visible
+            && !minimized
+            && (nav_trim_due
+                || (!self.startup_trimmed
+                    && self.last_trim_at.elapsed() >= Duration::from_millis(500)))
+        {
+            self.startup_trimmed = true;
+            self.nav_trim_at = None;
+            self.last_trim_at = Instant::now();
+            std::thread::spawn(|| {
+                crate::platform::winapi::trim_memory();
+            });
+        }
+
         if visible {
             self.seen_visible = true;
             if !self.frame_styled {
@@ -594,9 +670,12 @@ impl eframe::App for App {
                 crate::platform::winapi::apply_window_frame(crate::theme::is_light());
                 self.frame_styled = true;
             }
+            if !minimized && self.hide_frames == 0 {
+                self.last_paint_at = Instant::now();
+            }
         } else if self.seen_visible && self.hide_frames == 0 {
             // В трее кадры не нужны. Важно: не ставим здесь
-            // `request_repaint_after` — eframe под ближайший дедлайн включает
+            // `request_repaint_after` - eframe под ближайший дедлайн включает
             // `ControlFlow::Poll`, а скрытому окну Windows не присылает
             // RedrawRequested, и цикл событий крутится вхолостую на 100% ядра
             // (проверено). Разбудит трей или движок своим request_repaint.
@@ -607,6 +686,7 @@ impl eframe::App for App {
         let shape = crate::theme::shape();
         egui::TopBottomPanel::top("titlebar")
             .exact_height(shape.title_h)
+            .show_separator_line(false)
             .frame(
                 egui::Frame::new()
                     .fill(crate::theme::bg())
@@ -614,36 +694,55 @@ impl eframe::App for App {
             )
             .show(ctx, |ui| self.titlebar(ui, ctx));
 
+        let open_t = ctx.animate_bool_with_time(
+            egui::Id::new("nav_expand"),
+            !self.cfg.ui.nav_collapsed,
+            0.22,
+        );
+        let ease_t = open_t * open_t * (3.0 - 2.0 * open_t);
+        self.nav_width = egui::lerp(
+            crate::theme::NAV_W_COLLAPSED..=crate::theme::NAV_W,
+            ease_t,
+        );
         let nav_panel = egui::SidePanel::left("nav")
             .exact_width(self.nav_width)
             .resizable(false)
+            .show_separator_line(false)
             .frame(
                 egui::Frame::new()
                     .fill(crate::theme::bg())
                     .inner_margin(egui::Margin::symmetric(shape.nav_pad_x, shape.nav_pad_y)),
             )
-            .show(ctx, |ui| self.sidebar(ui));
+            .show(ctx, |ui| self.sidebar(ui, ease_t));
         let _ = nav_panel;
 
-        // Содержимое не растягивается на весь широкий монитор: колонка
-        // ограничена ~1000 px и центрируется, как на студийных сайтах.
+        let snap = self.handle.snapshot();
+        if let Some((seq, ref msg)) = snap.repair_notice {
+            if seq != self.last_repair_seq {
+                self.last_repair_seq = seq;
+                self.toast = Some((msg.clone(), Instant::now()));
+            }
+        }
+
+        // На большом/полноэкранном окне даём контенту шире раскрываться, оставляя
+        // аккуратные поля по бокам внутри ScrollArea (тогда полоса прокрутки у правого края).
         let inner_w = (ctx.screen_rect().width() - self.nav_width).max(320.0);
-        let side_pad = ((inner_w - 1000.0) * 0.5).clamp(28.0, 200.0);
+        let side_pad = ((inner_w - 1320.0) * 0.5).clamp(24.0, 120.0);
 
         egui::CentralPanel::default()
             .frame(
                 egui::Frame::new()
                     .fill(crate::theme::bg())
                     .inner_margin(egui::Margin {
-                        left: side_pad as i8,
-                        right: (side_pad - 8.0).max(14.0) as i8,
-                        top: 30,
-                        bottom: shape.content_pad_y,
+                        left: 0,
+                        right: 0,
+                        top: 0,
+                        bottom: 0,
                     }),
             )
             .show(ctx, |ui| {
                 // Фоновое свечение окна: два очень слабых пятна, как в Raycast.
-                // Оно не прокручивается вместе с содержимым — сцена стоит.
+                // Оно не прокручивается вместе с содержимым - сцена стоит.
                 let scene = ui.max_rect();
                 let painter = ui.painter().with_clip_rect(scene);
                 crate::ui::widgets::aura_strength(
@@ -660,16 +759,123 @@ impl eframe::App for App {
                     egui::Color32::from_rgb(0x8B, 0x6C, 0xF0),
                     9,
                 );
-                self.warp_banner(ui);
-                // Полоса прокрутки появляется только когда содержимое не
-                // помещается: на «Обзоре» её быть не должно.
-                egui::ScrollArea::vertical()
+                // Единая S-образная скруглённая граница панели: снизу у «Свернуть» скруглена
+                // влево к краю сайдбара, а сверху - вправо над рабочей зоной.
+                {
+                    let screen = ctx.screen_rect();
+                    let bx = self.nav_width + 0.5;
+                    let ty = shape.title_h + 0.5;
+                    let by = screen.bottom() - 0.5;
+                    let r = 14.0_f32;
+                    let mut bp = ctx.layer_painter(ui.layer_id());
+                    bp.set_clip_rect(screen);
+
+                    // Приглушаем фоновое свечение за внешним верхним скруглённым уголком.
+                    let bg = crate::theme::bg();
+                    let top_cx = bx + r;
+                    let top_cy = ty + r;
+                    let mut top_cut = Vec::with_capacity(17);
+                    top_cut.push(egui::pos2(bx - 0.5, ty - 0.5));
+                    for i in 0..=14 {
+                        let a = std::f32::consts::PI
+                            + std::f32::consts::FRAC_PI_2 * (i as f32 / 14.0);
+                        top_cut.push(egui::pos2(top_cx + r * a.cos(), top_cy + r * a.sin()));
+                    }
+                    bp.add(egui::epaint::PathShape::convex_polygon(
+                        top_cut,
+                        bg,
+                        egui::Stroke::NONE,
+                    ));
+
+                    let bot_cx = (bx - r).max(screen.left() + 0.5);
+                    let bot_cy = by - r;
+                    let mut pts = Vec::with_capacity(34);
+                    pts.push(egui::pos2(screen.left() + 0.5, by));
+                    for i in 0..=14 {
+                        let a = std::f32::consts::FRAC_PI_2
+                            * (1.0 - i as f32 / 14.0);
+                        pts.push(egui::pos2(bot_cx + r * a.cos(), bot_cy + r * a.sin()));
+                    }
+                    for i in 0..=14 {
+                        let a = std::f32::consts::PI
+                            + std::f32::consts::FRAC_PI_2 * (i as f32 / 14.0);
+                        pts.push(egui::pos2(top_cx + r * a.cos(), top_cy + r * a.sin()));
+                    }
+                    pts.push(egui::pos2(screen.right(), ty));
+                    bp.add(egui::epaint::PathShape::line(
+                        pts,
+                        egui::Stroke::new(1.0_f32, crate::theme::stroke()),
+                    ));
+                }
+                let cur_subtab = match self.screen {
+                    Screen::Vpn => self.inputs.vpn_tab,
+                    Screen::Zapret => self.inputs.zapret_tab,
+                    Screen::Tgws => self.inputs.tg_tab,
+                    Screen::Settings => self.inputs.settings_tab,
+                    _ => 0,
+                };
+                if (self.screen, cur_subtab) != self.last_subtab_key {
+                    self.last_subtab_key = (self.screen, cur_subtab);
+                    self.nav_trim_at = Some(Instant::now() + Duration::from_millis(250));
+                    if self.screen == Screen::Vpn
+                        && cur_subtab == 0
+                        && self.cfg.vpn.auto_ping_on_open
+                        && self
+                            .inputs
+                            .vpn_last_auto_ping
+                            .is_none_or(|t| t.elapsed() >= Duration::from_secs(90))
+                    {
+                        self.inputs.vpn_last_auto_ping = Some(Instant::now());
+                        self.handle.send(Command::PingNow);
+                    }
+                    if self.last_scroll_y > 2.0 {
+                        self.scroll_reset_from = Some((self.last_scroll_y, Instant::now()));
+                    }
+                }
+                let mut scroll_area = egui::ScrollArea::vertical()
                     .id_salt("content")
-                    .scroll_bar_visibility(
-                        egui::scroll_area::ScrollBarVisibility::VisibleWhenNeeded,
-                    )
-                    .auto_shrink([false, false])
-                    .show(ui, |ui| self.content(ui));
+                    .scroll_source(egui::scroll_area::ScrollSource {
+                        drag: false,
+                        ..egui::scroll_area::ScrollSource::ALL
+                    })
+                    .scroll_bar_visibility(egui::scroll_area::ScrollBarVisibility::VisibleWhenNeeded)
+                    .auto_shrink([false, false]);
+                if let Some((from_y, started)) = self.scroll_reset_from {
+                    let p = (started.elapsed().as_secs_f32() / 0.12).clamp(0.0, 1.0);
+                    let ease = p * p * (3.0 - 2.0 * p);
+                    let y = from_y * (1.0 - ease);
+                    scroll_area = scroll_area.vertical_scroll_offset(y);
+                    if p >= 1.0 {
+                        self.scroll_reset_from = None;
+                    } else {
+                        ctx.request_repaint_after(Duration::from_millis(33));
+                    }
+                }
+                let out = ui
+                    .scope(|ui| {
+                        // Плавающий скроллбар внутри правого поля: контент не сдвигается влево
+                        // на прокручиваемых вкладках (например, «Домены»), поля слева и справа равны.
+                        ui.spacing_mut().scroll.floating = true;
+                        ui.spacing_mut().scroll.bar_outer_margin = 4.0;
+                        scroll_area.show(ui, |ui| {
+                            egui::Frame::new()
+                                .inner_margin(egui::Margin {
+                                    left: side_pad as i8,
+                                    right: side_pad as i8,
+                                    top: shape.content_pad_y,
+                                    bottom: shape.content_pad_y,
+                                })
+                                .show(ui, |ui| {
+                                    self.warp_banner(ui);
+                                    self.content(ui);
+                                });
+                        })
+                    })
+                    .inner;
+                if (out.state.offset.y - self.last_scroll_y).abs() > 0.2 {
+                    self.last_wheel_at = Instant::now();
+                }
+                self.last_scroll_y = out.state.offset.y;
             });
 
         // Запоминаем переходы, чтобы боковые кнопки мыши работали как в браузере.
@@ -681,7 +887,7 @@ impl eframe::App for App {
 
         self.track_window(ctx);
 
-        // Экран диагностики — единственный потребитель CPU/RAM/процессов.
+        // Экран диагностики - единственный потребитель CPU/RAM/процессов.
         let watch = self.screen == Screen::Services;
         if watch != self.watching_metrics {
             self.watching_metrics = watch;
@@ -690,7 +896,7 @@ impl eframe::App for App {
 
         self.draw_toast(ctx);
         // Отдельного «тика» интерфейса нет: движок присылает снимок и сам
-        // просит перерисовку, а анимации (спиннер, тост) — каждая своя.
+        // просит перерисовку, а анимации (спиннер, тост) - каждая своя.
         // Раньше здесь был request_repaint_after(500 мс), из-за которого
         // открытое окно рисовалось вхолостую даже без изменений.
     }
@@ -747,8 +953,13 @@ impl App {
             self.cfg.ui.window_height = size.y;
         }
         self.cfg.ui.window_maximized = self.maximized;
-        self.handle
-            .send(Command::SaveConfig(Box::new(self.cfg.clone())));
+        self.handle.send(Command::SaveUiLayout {
+            nav_collapsed: self.cfg.ui.nav_collapsed,
+            nav_width: self.cfg.ui.nav_width,
+            window_width: self.cfg.ui.window_width,
+            window_height: self.cfg.ui.window_height,
+            window_maximized: self.cfg.ui.window_maximized,
+        });
     }
 }
 
@@ -811,13 +1022,14 @@ fn handle_resize(ctx: &egui::Context, maximized: bool) {
 }
 
 fn hide_to_tray(ctx: &egui::Context) {
+    crate::platform::winapi::hide_window_by_title("BLOKIROVKA");
     ctx.send_viewport_cmd(egui::ViewportCommand::Visible(false));
     schedule_trim();
 }
 
 /// Через мгновение после скрытия отдаёт рабочие страницы процесса системе.
 ///
-/// У egui+OpenGL почти вся память — куча драйвера видеокарты (на NVIDIA это
+/// У egui+OpenGL почти вся память - куча драйвера видеокарты (на NVIDIA это
 /// ~70 МБ даже у пустого окна). В фоне эти страницы не нужны: `EmptyWorkingSet`
 /// отправляет их в файл подкачки, в диспетчере задач остаётся несколько
 /// мегабайт. Перед вызовом проверяем, что окно всё ещё скрыто: если
@@ -825,7 +1037,7 @@ fn hide_to_tray(ctx: &egui::Context) {
 /// обратно и первый кадр подвис бы на подкачке.
 fn schedule_trim() {
     std::thread::spawn(|| {
-        std::thread::sleep(Duration::from_millis(800));
+        std::thread::sleep(Duration::from_millis(350));
         if !crate::platform::winapi::window_visible_by_title("BLOKIROVKA") {
             crate::platform::winapi::trim_memory();
         }
@@ -869,7 +1081,9 @@ fn spawn_tray(handle: Handle, initial: TrayState, ui_ctx: egui::Context) {
             }
             TrayAction::Quit => {
                 action_handle.send(Command::Shutdown);
-                std::thread::sleep(Duration::from_millis(450));
+                std::thread::sleep(Duration::from_millis(1000));
+                crate::platform::sysproxy::clear();
+                crate::platform::sysproxy::clear_split_dns();
                 std::process::exit(0);
             }
         },
@@ -877,16 +1091,16 @@ fn spawn_tray(handle: Handle, initial: TrayState, ui_ctx: egui::Context) {
 }
 
 fn tray_state(snap: &Snapshot) -> TrayState {
+    let sub_error = [snap.vpn.state, snap.dpi.state, snap.tg.state]
+        .iter()
+        .any(|s| *s == crate::core::runtime::SubState::Error);
+    let net_down = !snap.online && snap.cause.is_some();
     TrayState {
         auto: snap.auto,
         vpn: snap.want_vpn,
         dpi: snap.want_dpi,
         tg: snap.want_tg,
-        health: match snap.health {
-            crate::core::health::HealthLevel::Down => 2,
-            crate::core::health::HealthLevel::Degraded => 1,
-            _ => 0,
-        },
+        health: if net_down || sub_error { 2 } else { 0 },
     }
 }
 
@@ -901,7 +1115,8 @@ enum Caption {
 /// красный ховер у «закрыть». Минимизация рисуется линией по центру: глиф
 /// шрифта в Segoe Fluent сидит ниже середины и выглядел съехавшим вниз.
 fn window_button(ui: &mut egui::Ui, kind: Caption, maximized: bool) -> bool {
-    let (rect, resp) = ui.allocate_exact_size(egui::vec2(46.0, 32.0), egui::Sense::click());
+    let h = crate::theme::shape().title_h.min(38.0);
+    let (rect, resp) = ui.allocate_exact_size(egui::vec2(44.0, h), egui::Sense::click());
     let hovered = resp.hovered();
     let pressed = resp.is_pointer_button_down_on();
     let is_close = matches!(kind, Caption::Close);
@@ -914,8 +1129,8 @@ fn window_button(ui: &mut egui::Ui, kind: Caption, maximized: bool) -> bool {
             crate::theme::overlay(18)
         };
         ui.painter().rect_filled(
-            rect.shrink2(egui::vec2(2.0, 3.0)),
-            egui::CornerRadius::same(6),
+            rect,
+            egui::CornerRadius::ZERO,
             bg,
         );
     }
@@ -938,14 +1153,14 @@ fn window_button(ui: &mut egui::Ui, kind: Caption, maximized: bool) -> bool {
             );
         }
         Caption::Maximize if maximized => {
-            // «Восстановить»: два квадрата со смещением, как в Windows 11.
-            let size = 8.0;
+            // «Восстановить»: два наложенных квадрата, передний перекрывает задний.
+            let size = 7.5;
             let back = egui::Rect::from_min_size(
-                egui::pos2(c.x - 4.0, c.y - 5.0),
+                egui::pos2(c.x - 2.5, c.y - 5.0),
                 egui::vec2(size, size),
             );
             let front = egui::Rect::from_min_size(
-                egui::pos2(c.x - 2.0, c.y - 3.0),
+                egui::pos2(c.x - 5.0, c.y - 2.5),
                 egui::vec2(size, size),
             );
             painter.rect(
@@ -958,7 +1173,7 @@ fn window_button(ui: &mut egui::Ui, kind: Caption, maximized: bool) -> bool {
             painter.rect(
                 front,
                 1.0,
-                egui::Color32::TRANSPARENT,
+                crate::theme::bg(),
                 stroke,
                 egui::StrokeKind::Inside,
             );
@@ -974,22 +1189,17 @@ fn window_button(ui: &mut egui::Ui, kind: Caption, maximized: bool) -> bool {
             );
         }
         Caption::Close => {
-            let d = 5.0;
-            painter.line_segment(
-                [
-                    egui::pos2(c.x - d, c.y - d),
-                    egui::pos2(c.x + d, c.y + d),
-                ],
-                stroke,
-            );
-            painter.line_segment(
-                [
-                    egui::pos2(c.x + d, c.y - d),
-                    egui::pos2(c.x - d, c.y + d),
-                ],
-                stroke,
-            );
+            let icon_rect = egui::Rect::from_center_size(c, egui::vec2(13.0, 13.0));
+            crate::ui::widgets::draw_icon(painter, icon_rect, crate::ui::widgets::Icon::Close, color);
         }
     }
     resp.on_hover_cursor(egui::CursorIcon::PointingHand).clicked()
+}
+
+/// Копирует список движка в конфиг интерфейса, только если тот изменился:
+/// на каждый кадр аллокаций нет.
+fn sync_list(dst: &mut Vec<String>, src: &[String]) {
+    if dst.as_slice() != src {
+        *dst = src.to_vec();
+    }
 }

@@ -60,7 +60,7 @@ pub fn format_bytes(n: u64) -> String {
 
 pub fn format_eta_secs(secs: i64) -> String {
     if secs <= 0 {
-        return "—".into();
+        return "-".into();
     }
     let days = secs / 86_400;
     if days > 0 {
@@ -184,20 +184,26 @@ pub fn clamp_text(s: &str, max: usize) -> String {
 }
 
 /// Убрать эмодзи, не трогая пробелы и отступы: для журнала, где важно
-/// выравнивание строк. Имена серверов чистятся `display_name` — он ещё и
+/// выравнивание строк. Имена серверов чистятся `display_name` - он ещё и
 /// схлопывает лишние пробелы.
 pub fn strip_emoji(text: &str) -> String {
     text.chars().filter(|ch| !is_emoji(*ch)).collect()
 }
 
-/// Имя сервера для показа: убираем эмодзи (Windows рисует флаги как пару букв
-/// в рамках, а огонь/молнию — блёклым монохромным глифом) и лишние пробелы.
-/// Само имя в конфиге не меняем.
+/// Флаг-эмодзи: два символа-буквы региона. Их не пишем текстом - рисуем
+/// своей иконкой (draw_flag_for_name), иначе получается пара букв в рамках.
+pub fn is_flag_emoji(ch: char) -> bool {
+    ('\u{1F1E6}'..='\u{1F1FF}').contains(&ch)
+}
+
+/// Имя сервера для показа: флаги-эмодзи убираем (рисуем их сами), остальные
+/// эмодзи остаются в имени. Лишние пробелы схлопываем. Само имя в конфиге
+/// не меняем.
 pub fn display_name(name: &str) -> String {
     let mut out = String::with_capacity(name.len());
     let mut prev_space = false;
     for ch in name.chars() {
-        if is_emoji(ch) {
+        if is_flag_emoji(ch) {
             continue;
         }
         if ch.is_whitespace() {
@@ -216,6 +222,35 @@ pub fn display_name(name: &str) -> String {
     } else {
         trimmed.to_string()
     }
+}
+
+/// Разбирает имя сервера на чистый текст без флагов/эмодзи и список уникальных эмодзи
+/// для аккуратной цветной векторной отрисовки в UI (egui не умеет цветные шрифты COLR).
+pub fn split_name_emojis(name: &str) -> (String, Vec<char>) {
+    let mut text = String::with_capacity(name.len());
+    let mut emojis = Vec::new();
+    let mut prev_space = false;
+    for ch in name.chars() {
+        if is_flag_emoji(ch) || ch == '\u{FE0F}' || ch == '\u{200D}' {
+            continue;
+        }
+        if is_emoji(ch) {
+            if !emojis.contains(&ch) && emojis.len() < 3 {
+                emojis.push(ch);
+            }
+            continue;
+        }
+        if ch.is_whitespace() {
+            if !prev_space && !text.is_empty() {
+                text.push(' ');
+            }
+            prev_space = true;
+        } else {
+            text.push(ch);
+            prev_space = false;
+        }
+    }
+    (text.trim().to_string(), emojis)
 }
 
 /// Короткое имя подписки из адреса: `shop.shukaha.stile` → «Shukaha».
@@ -284,7 +319,7 @@ pub fn short_network_error(error: &str) -> String {
     }
 }
 
-/// Убирает из текста ошибки ссылки: в подсказке они не нужны, а подписка —
+/// Убирает из текста ошибки ссылки: в подсказке они не нужны, а подписка -
 /// секрет, который нельзя светить даже в интерфейсе.
 pub fn without_urls(text: &str) -> String {
     let mut out = String::with_capacity(text.len());
@@ -361,55 +396,56 @@ const COUNTRIES: &[&str] = &[
 ];
 
 const COUNTRY_WORDS: &[(&str, &str)] = &[
-    ("нидерланд", "NL"), ("голланд", "NL"), ("netherland", "NL"), ("holland", "NL"),
-    ("германи", "DE"), ("german", "DE"), ("deutsch", "DE"),
-    ("финлянди", "FI"), ("finland", "FI"),
-    ("франци", "FR"), ("france", "FR"),
-    ("швеци", "SE"), ("sweden", "SE"),
-    ("норвеги", "NO"), ("norway", "NO"),
-    ("дания", "DK"), ("denmark", "DK"),
-    ("швейцари", "CH"), ("switzerland", "CH"),
-    ("австри", "AT"), ("austria", "AT"),
-    ("польш", "PL"), ("poland", "PL"),
-    ("чехи", "CZ"), ("czech", "CZ"),
+    ("нидерланд", "NL"), ("голланд", "NL"), ("netherland", "NL"), ("holland", "NL"), ("амстердам", "NL"), ("amsterdam", "NL"),
+    ("германи", "DE"), ("german", "DE"), ("deutsch", "DE"), ("франкфурт", "DE"), ("frankfurt", "DE"), ("берлин", "DE"), ("berlin", "DE"),
+    ("финлянди", "FI"), ("finland", "FI"), ("хельсинки", "FI"), ("helsinki", "FI"),
+    ("франци", "FR"), ("france", "FR"), ("париж", "FR"), ("paris", "FR"),
+    ("швеци", "SE"), ("sweden", "SE"), ("стокгольм", "SE"), ("stockholm", "SE"),
+    ("норвеги", "NO"), ("norway", "NO"), ("осло", "NO"), ("oslo", "NO"),
+    ("дания", "DK"), ("denmark", "DK"), ("копенгаген", "DK"), ("copenhagen", "DK"),
+    ("швейцари", "CH"), ("switzerland", "CH"), ("цюрих", "CH"), ("zurich", "CH"),
+    ("австри", "AT"), ("austria", "AT"), ("вена", "AT"), ("vienna", "AT"),
+    ("польш", "PL"), ("poland", "PL"), ("варшав", "PL"), ("warsaw", "PL"),
+    ("чехи", "CZ"), ("czech", "CZ"), ("праг", "CZ"), ("prague", "CZ"),
     ("словаки", "SK"), ("slovak", "SK"),
-    ("венгри", "HU"), ("hungary", "HU"),
-    ("румыни", "RO"), ("romania", "RO"),
-    ("болгари", "BG"), ("bulgaria", "BG"),
-    ("серби", "RS"), ("serbia", "RS"),
+    ("венгри", "HU"), ("hungary", "HU"), ("будапешт", "HU"), ("budapest", "HU"),
+    ("румыни", "RO"), ("romania", "RO"), ("бухарест", "RO"), ("bucharest", "RO"),
+    ("болгари", "BG"), ("bulgaria", "BG"), ("софия", "BG"), ("sofia", "BG"),
+    ("серби", "RS"), ("serbia", "RS"), ("белград", "RS"), ("belgrade", "RS"),
     ("хорвати", "HR"), ("croatia", "HR"),
     ("словени", "SI"), ("slovenia", "SI"),
-    ("эстони", "EE"), ("estonia", "EE"),
-    ("латви", "LV"), ("latvia", "LV"),
-    ("литв", "LT"), ("lithuania", "LT"),
+    ("эстони", "EE"), ("estonia", "EE"), ("таллин", "EE"), ("tallinn", "EE"),
+    ("латви", "LV"), ("latvia", "LV"), ("рига", "LV"), ("riga", "LV"),
+    ("литв", "LT"), ("lithuania", "LT"), ("вильнюс", "LT"), ("vilnius", "LT"),
     ("исланди", "IS"), ("iceland", "IS"),
-    ("ирланди", "IE"), ("ireland", "IE"),
+    ("ирланди", "IE"), ("ireland", "IE"), ("дублин", "IE"), ("dublin", "IE"),
     ("великобритани", "GB"), ("британи", "GB"), ("англи", "GB"), ("united kingdom", "GB"),
     ("london", "GB"), ("лондон", "GB"),
-    ("испани", "ES"), ("spain", "ES"),
+    ("испани", "ES"), ("spain", "ES"), ("мадрид", "ES"), ("madrid", "ES"),
     ("португали", "PT"), ("portugal", "PT"),
-    ("итали", "IT"), ("italy", "IT"),
+    ("итали", "IT"), ("italy", "IT"), ("рим", "IT"), ("rome", "IT"), ("милан", "IT"), ("milan", "IT"),
     ("греци", "GR"), ("greece", "GR"),
     ("кипр", "CY"), ("cyprus", "CY"),
-    ("турци", "TR"), ("turkey", "TR"), ("türkiye", "TR"),
-    ("украин", "UA"), ("ukraine", "UA"),
-    ("казахстан", "KZ"), ("kazakhstan", "KZ"),
-    ("грузи", "GE"), ("georgia", "GE"),
-    ("армени", "AM"), ("armenia", "AM"),
-    ("молдов", "MD"), ("moldova", "MD"),
+    ("турци", "TR"), ("turkey", "TR"), ("türkiye", "TR"), ("стамбул", "TR"), ("istanbul", "TR"),
+    ("украин", "UA"), ("ukraine", "UA"), ("киев", "UA"), ("kyiv", "UA"),
+    ("казахстан", "KZ"), ("kazakhstan", "KZ"), ("алматы", "KZ"), ("almaty", "KZ"),
+    ("грузи", "GE"), ("georgia", "GE"), ("тбилиси", "GE"), ("tbilisi", "GE"),
+    ("армени", "AM"), ("armenia", "AM"), ("ереван", "AM"), ("yerevan", "AM"),
+    ("молдов", "MD"), ("moldova", "MD"), ("кишинев", "MD"), ("chisinau", "MD"),
     ("израил", "IL"), ("israel", "IL"),
     ("оаэ", "AE"), ("эмират", "AE"), ("emirates", "AE"), ("dubai", "AE"), ("дубай", "AE"),
     ("сингапур", "SG"), ("singapore", "SG"),
     ("гонконг", "HK"), ("hong kong", "HK"),
     ("япони", "JP"), ("japan", "JP"), ("tokyo", "JP"), ("токио", "JP"),
-    ("коре", "KR"), ("korea", "KR"), ("seoul", "KR"),
+    ("коре", "KR"), ("korea", "KR"), ("seoul", "KR"), ("сеул", "KR"),
     ("китай", "CN"), ("china", "CN"),
     ("инди", "IN"), ("india", "IN"),
     ("сша", "US"), ("америк", "US"), ("united states", "US"), ("usa", "US"),
-    ("канад", "CA"), ("canada", "CA"),
+    ("нью-йорк", "US"), ("new york", "US"), ("майами", "US"), ("miami", "US"), ("ашберн", "US"), ("ashburn", "US"),
+    ("канад", "CA"), ("canada", "CA"), ("торонто", "CA"), ("toronto", "CA"),
     ("бразили", "BR"), ("brazil", "BR"),
-    ("австрали", "AU"), ("australia", "AU"),
-    ("росси", "RU"), ("russia", "RU"), ("москва", "RU"), ("moscow", "RU"),
+    ("австрали", "AU"), ("australia", "AU"), ("сидней", "AU"), ("sydney", "AU"),
+    ("росси", "RU"), ("russia", "RU"), ("москва", "RU"), ("moscow", "RU"), ("санкт-петербург", "RU"), ("spb", "RU"),
 ];
 
 /// Серверы «белых списков» и российские узлы часто показывают минимальный пинг,
@@ -480,11 +516,12 @@ mod tests {
     }
 
     #[test]
-    fn display_name_strips_flags() {
-        assert_eq!(display_name("🇫🇷 Франция 🔥"), "Франция");
+    fn display_name_strips_flags_keeps_emoji() {
+        // Флаги рисуются своей иконкой, остальные эмодзи остаются в имени.
+        assert_eq!(display_name("🇫🇷 Франция 🔥"), "Франция 🔥");
         assert_eq!(display_name("  🇩🇪  Германия  "), "Германия");
         assert_eq!(display_name("🇺🇸"), "🇺🇸");
-        assert_eq!(display_name("Финляндия ⚡"), "Финляндия");
+        assert_eq!(display_name("Финляндия ⚡"), "Финляндия ⚡");
     }
 
     #[test]

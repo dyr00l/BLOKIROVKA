@@ -78,6 +78,11 @@ pub struct Inputs {
     pub server_link: String,
     pub sub_url: String,
     pub vpn_domain: String,
+    pub vpn_domain_search: String,
+    pub vpn_expanded_cats: std::collections::BTreeSet<String>,
+    pub vpn_ip: String,
+    pub vpn_process: String,
+    pub vpn_bypass_process: String,
     pub vpn_tab: usize,
     /// Какая подписка раскрыта: id или `None`.
     pub vpn_expanded: Option<String>,
@@ -87,19 +92,35 @@ pub struct Inputs {
     pub vpn_help_open: bool,
     /// Раскрыто поле для отдельного ключа (vmess/trojan/ss).
     pub vpn_link_open: bool,
-    /// Вкладка Zapret: 0 — профили, 1 — домены, 2 — настройка.
+    /// Вкладка Zapret: 0 - обход, 1 - домены.
     pub zapret_tab: usize,
-    /// Вкладка TgWsProxy: 0 — профили, 1 — домены, 2 — настройка.
+    /// Вкладка TgWsProxy: 0 - подключение, 1 - настройка.
     pub tg_tab: usize,
     pub zapret_domain: String,
-    pub settings: Option<settings::SettingsDraft>,
-    /// Вкладка настроек: 0 — параметры, 1 — журнал, 2 — диагностика.
+    pub zapret_domain_search: String,
+    pub zapret_show_all_profiles: bool,
+    pub vpn_show_all_servers: bool,
+    pub zapret_expanded_cats: std::collections::BTreeSet<String>,
+    /// Вкладка настроек: 0 - параметры, 1 - журнал, 2 - диагностика.
     pub settings_tab: usize,
     pub errors_only: bool,
+    /// В журнале показывать только решения Auto.
+    pub auto_only: bool,
+    pub logs_verbose: bool,
     pub autoscroll: bool,
     pub confirm_delete_sub: Option<String>,
     pub confirm_delete_server: Option<String>,
-    pub settings_error: Option<String>,
+    pub vpn_sub_menu: Option<String>,
+    pub vpn_last_auto_ping: Option<Instant>,
+    pub vpn_advanced_open: bool,
+    pub tg_advanced_open: bool,
+    pub tg_picker_open: bool,
+    pub tg_clients: Vec<(String, String)>,
+    pub settings_advanced_open: bool,
+    pub zapret_auto_domains_open: bool,
+    pub dpi_sync_hold_until: Option<Instant>,
+    pub vpn_sync_hold_until: Option<Instant>,
+    pub auto_spin_until: Option<Instant>,
 }
 
 impl Inputs {

@@ -1,4 +1,4 @@
-﻿//! Журнал: события движка и вывод компонентов.
+//! Журнал: события движка и вывод компонентов.
 
 use eframe::egui;
 
@@ -44,20 +44,22 @@ pub fn show(ui: &mut egui::Ui, ctx: &mut UiCtx) {
     body(ui, ctx);
 }
 
-/// Список журнала без заголовка — для вкладки в настройках.
+/// Список журнала без заголовка - для вкладки в настройках.
 pub fn body(ui: &mut egui::Ui, ctx: &mut UiCtx) {
     let s = ctx.snap;
     ui.add_space(6.0);
     ui.horizontal(|ui| {
         ui.spacing_mut().item_spacing.x = 16.0;
+        check(ui, &mut ctx.inputs.auto_only, "только действия Авто");
         check(ui, &mut ctx.inputs.errors_only, "только проблемы");
+        check(ui, &mut ctx.inputs.logs_verbose, "подробный лог");
         check(ui, &mut ctx.inputs.autoscroll, "прокручивать автоматически");
     });
     ui.add_space(6.0);
 
     egui::Frame::new()
         .fill(theme::bg_raised())
-        .stroke(egui::Stroke::new(1.0_f32, theme::stroke()))
+        .stroke(egui::Stroke::NONE)
         .corner_radius(egui::CornerRadius::same(theme::radius_card()))
         .inner_margin(egui::Margin::symmetric(12, 10))
         .show(ui, |ui| {
@@ -71,12 +73,26 @@ pub fn body(ui: &mut egui::Ui, ctx: &mut UiCtx) {
                 .auto_shrink([false, false])
                 .stick_to_bottom(ctx.inputs.autoscroll)
                 .show(ui, |ui| {
-                    // Журнал — плотный список строк, а не карточки: без этого
-                    // между записями остаются «дыры» по 8 px.
+                    // Журнал переносит длинные строки по ширине окна, чтобы ничего
+                    // не обрезалось и не уезжало за правый край.
                     ui.spacing_mut().item_spacing.y = 2.0;
                     for line in s.logs.iter() {
+                        // Решения Auto - с источником «auto» или «sensor» (сенсор
+                        // только сообщает, решение принимает Auto).
+                        let is_auto = matches!(line.source.as_str(), "auto" | "sensor");
+                        if ctx.inputs.auto_only && !is_auto {
+                            continue;
+                        }
                         if ctx.inputs.errors_only
                             && !matches!(line.level, LogLevel::Warn | LogLevel::Error)
+                        {
+                            continue;
+                        }
+                        if !ctx.inputs.logs_verbose
+                            && matches!(line.level, LogLevel::Info)
+                            && (line.source == "probe"
+                                || line.text.starts_with("проба ")
+                                || line.text.starts_with("пинг серверов"))
                         {
                             continue;
                         }
@@ -89,13 +105,12 @@ pub fn body(ui: &mut egui::Ui, ctx: &mut UiCtx) {
                             "vpn" => theme::accent(),
                             "zapret" => theme::accent(),
                             "tgws" => theme::accent(),
-                            "auto" => theme::ok(),
+                            "auto" | "sensor" => theme::ok(),
                             _ => theme::text_faint(),
                         };
-                        // Одна строка — одна запись: длинные пути процессов раньше
-                        // переносились на несколько строк и журнал превращался
-                        // в кашу. Полный текст доступен по наведению.
-                        ui.horizontal(|ui| {
+                        // Бейдж «АВТО» выделяем закруглённой плашкой, чтобы решения
+                        // автоматического режима сразу читались в журнале.
+                        ui.horizontal_top(|ui| {
                             ui.spacing_mut().item_spacing.x = 8.0;
                             ui.label(
                                 egui::RichText::new(&line.at)
@@ -103,39 +118,31 @@ pub fn body(ui: &mut egui::Ui, ctx: &mut UiCtx) {
                                     .size(10.5)
                                     .color(theme::text_faint()),
                             );
-                            ui.label(
-                                egui::RichText::new(format!("{:<7}", line.source))
-                                    .monospace()
-                                    .size(10.5)
-                                    .color(source_color),
-                            );
-                            // Старые записи могли сохранить имя сервера с
-                            // эмодзи-флагом: в Inter таких глифов нет, поэтому
-                            // чистим и в журнале, а не только при записи.
-                            // Отступы сохраняем: это моноширинный текст.
-                            let clean = crate::util::strip_emoji(&line.text);
-                            let short = crate::util::clamp_text(&clean, 400);
-                            let resp = ui.add(
+                            if is_auto {
+                                auto_log_badge(ui);
+                                ui.add_space(6.0);
+                            } else {
+                                ui.label(
+                                    egui::RichText::new(format!("{:<7}", line.source))
+                                        .monospace()
+                                        .size(10.5)
+                                        .color(source_color),
+                                );
+                            }
+                            let clean = crate::util::strip_emoji(&line.text)
+                                .replace(['\r', '\n'], " ");
+                            ui.add(
                                 egui::Label::new(
-                                    egui::RichText::new(short)
+                                    egui::RichText::new(clean)
                                         .monospace()
                                         .size(11.5)
                                         .color(color),
                                 )
-                                .truncate()
+                                .wrap_mode(egui::TextWrapMode::Wrap)
                                 .sense(egui::Sense::hover()),
                             );
-                            if clean.chars().count() > 40 {
-                                resp.on_hover_text(&clean);
-                            }
                         });
                     }
                 });
         });
-
-    ui.add_space(6.0);
-    small(
-        ui,
-        "Секреты (UUID, ключи, пароли) маскируются при записи. Полный журнал — в папке logs.",
-    );
 }

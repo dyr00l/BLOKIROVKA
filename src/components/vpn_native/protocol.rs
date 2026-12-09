@@ -37,8 +37,8 @@ pub struct Target {
 }
 
 impl Target {
-    /// Адрес в формате SOCKS5 / Trojan: 1 — IPv4, 3 — домен, 4 — IPv6.
-    fn write_socks(&self, out: &mut Vec<u8>) {
+    /// Адрес в формате SOCKS5 / Trojan: 1 - IPv4, 3 - домен, 4 - IPv6.
+    fn write_socks(&self, out: &mut Vec<u8>) -> Result<()> {
         match &self.addr {
             Addr::Ip(IpAddr::V4(ip)) => {
                 out.push(1);
@@ -49,16 +49,19 @@ impl Target {
                 out.extend_from_slice(&ip.octets());
             }
             Addr::Domain(name) => {
+                let len = u8::try_from(name.len())
+                    .map_err(|_| anyhow::anyhow!("имя домена длиннее 255 байт"))?;
                 out.push(3);
-                out.push(name.len().min(255) as u8);
+                out.push(len);
                 out.extend_from_slice(name.as_bytes());
             }
         }
         out.extend_from_slice(&self.port.to_be_bytes());
+        Ok(())
     }
 
-    /// Адрес в формате VLESS: 1 — IPv4, 2 — домен, 3 — IPv6.
-    fn write_vless(&self, out: &mut Vec<u8>) {
+    /// Адрес в формате VLESS: 1 - IPv4, 2 - домен, 3 - IPv6.
+    fn write_vless(&self, out: &mut Vec<u8>) -> Result<()> {
         match &self.addr {
             Addr::Ip(IpAddr::V4(ip)) => {
                 out.push(1);
@@ -69,12 +72,15 @@ impl Target {
                 out.extend_from_slice(&ip.octets());
             }
             Addr::Domain(name) => {
+                let len = u8::try_from(name.len())
+                    .map_err(|_| anyhow::anyhow!("имя домена длиннее 255 байт"))?;
                 out.push(2);
-                out.push(name.len().min(255) as u8);
+                out.push(len);
                 out.extend_from_slice(name.as_bytes());
             }
         }
         out.extend_from_slice(&self.port.to_be_bytes());
+        Ok(())
     }
 }
 
@@ -109,22 +115,41 @@ pub(crate) struct Shadowsocks {
 }
 
 #[derive(Debug, Clone)]
+pub(crate) struct Socks5 {
+    host: String,
+    port: u16,
+    username: Option<String>,
+    password: Option<String>,
+}
+
+#[derive(Debug, Clone)]
+pub(crate) struct HttpProxy {
+    host: String,
+    port: u16,
+    username: Option<String>,
+    password: Option<String>,
+    tls: Option<TlsConfig>,
+}
+
+#[derive(Debug, Clone)]
 pub enum Dialer {
     Vless(Vless),
     Trojan(Trojan),
     Shadowsocks(Shadowsocks),
+    Socks5(Socks5),
+    Http(HttpProxy),
 }
 
 impl Dialer {
-    /// Разбирает outbound из подписки. `None` — протокол/транспорт не наш.
+    /// Разбирает outbound из подписки. `None` - протокол/транспорт не наш.
     pub fn from_outbound(value: &Value) -> Option<Self> {
         let kind = value.get("type")?.as_str()?;
         let host = value.get("server")?.as_str()?.to_string();
-        let port = value.get("server_port")?.as_u64()? as u16;
+        let port = u16::try_from(value.get("server_port")?.as_u64()?).ok()?;
         if host.is_empty() || port == 0 {
             return None;
         }
-        // Любой не-TCP транспорт — WebSocket, gRPC, HTTP/2 — пока не наш.
+        // Любой не-TCP транспорт - WebSocket, gRPC, HTTP/2 - пока не наш.
         if let Some(transport) = value.get("transport") {
             let kind = transport.get("type").and_then(|v| v.as_str()).unwrap_or("");
             if !kind.is_empty() && kind != "tcp" {
@@ -179,6 +204,48 @@ impl Dialer {
                     master,
                 }))
             }
+            "socks" => {
+                let version = value.get("version").and_then(|v| v.as_str()).unwrap_or("5");
+                if version != "5" {
+                    return None;
+                }
+                let username = value
+                    .get("username")
+                    .and_then(|v| v.as_str())
+                    .filter(|s| !s.is_empty())
+                    .map(str::to_string);
+                let password = value
+                    .get("password")
+                    .and_then(|v| v.as_str())
+                    .filter(|s| !s.is_empty())
+                    .map(str::to_string);
+                Some(Self::Socks5(Socks5 {
+                    host,
+                    port,
+                    username,
+                    password,
+                }))
+            }
+            "http" => {
+                let tls = tls_from(value, &host)?;
+                let username = value
+                    .get("username")
+                    .and_then(|v| v.as_str())
+                    .filter(|s| !s.is_empty())
+                    .map(str::to_string);
+                let password = value
+                    .get("password")
+                    .and_then(|v| v.as_str())
+                    .filter(|s| !s.is_empty())
+                    .map(str::to_string);
+                Some(Self::Http(HttpProxy {
+                    host,
+                    port,
+                    username,
+                    password,
+                    tls,
+                }))
+            }
             _ => None,
         }
     }
@@ -188,6 +255,8 @@ impl Dialer {
             Self::Vless(_) => "VLESS",
             Self::Trojan(_) => "Trojan",
             Self::Shadowsocks(_) => "Shadowsocks",
+            Self::Socks5(_) => "SOCKS5",
+            Self::Http(_) => "HTTP",
         }
     }
 
@@ -196,6 +265,8 @@ impl Dialer {
             Self::Vless(cfg) => Ok((open_vless(cfg, target).await?, None)),
             Self::Trojan(cfg) => Ok((open_trojan(cfg, target).await?, None)),
             Self::Shadowsocks(cfg) => open_ss(cfg, target).await,
+            Self::Socks5(cfg) => Ok((open_socks5(cfg, target).await?, None)),
+            Self::Http(cfg) => Ok((open_http_proxy(cfg, target).await?, None)),
         }
     }
 }
@@ -303,6 +374,114 @@ impl ServerCertVerifier for NoVerify {
     }
 }
 
+struct VlessStream {
+    inner: Stream,
+    state: VlessReadState,
+}
+
+enum VlessReadState {
+    NeedHeader([u8; 2], usize),
+    NeedAddons(usize),
+    Ready,
+}
+
+impl VlessStream {
+    fn new(inner: Stream) -> Self {
+        Self {
+            inner,
+            state: VlessReadState::NeedHeader([0u8; 2], 0),
+        }
+    }
+}
+
+impl AsyncRead for VlessStream {
+    fn poll_read(
+        mut self: std::pin::Pin<&mut Self>,
+        cx: &mut std::task::Context<'_>,
+        buf: &mut tokio::io::ReadBuf<'_>,
+    ) -> std::task::Poll<std::io::Result<()>> {
+        loop {
+            match &mut self.state {
+                VlessReadState::Ready => {
+                    return std::pin::Pin::new(&mut self.inner).poll_read(cx, buf);
+                }
+                VlessReadState::NeedHeader(hdr, pos) => {
+                    let mut p = *pos;
+                    let mut h = *hdr;
+                    let mut rbuf = tokio::io::ReadBuf::new(&mut h[p..]);
+                    match std::pin::Pin::new(&mut self.inner).poll_read(cx, &mut rbuf) {
+                        std::task::Poll::Pending => return std::task::Poll::Pending,
+                        std::task::Poll::Ready(Err(e)) => return std::task::Poll::Ready(Err(e)),
+                        std::task::Poll::Ready(Ok(())) => {
+                            let n = rbuf.filled().len();
+                            if n == 0 {
+                                return std::task::Poll::Ready(Ok(()));
+                            }
+                            p += n;
+                            if p == 2 {
+                                let addons = h[1] as usize;
+                                self.state = if addons > 0 {
+                                    VlessReadState::NeedAddons(addons)
+                                } else {
+                                    VlessReadState::Ready
+                                };
+                            } else {
+                                self.state = VlessReadState::NeedHeader(h, p);
+                            }
+                        }
+                    }
+                }
+                VlessReadState::NeedAddons(rem) => {
+                    let mut r = *rem;
+                    let mut scratch = [0u8; 256];
+                    let take = r.min(scratch.len());
+                    let mut rbuf = tokio::io::ReadBuf::new(&mut scratch[..take]);
+                    match std::pin::Pin::new(&mut self.inner).poll_read(cx, &mut rbuf) {
+                        std::task::Poll::Pending => return std::task::Poll::Pending,
+                        std::task::Poll::Ready(Err(e)) => return std::task::Poll::Ready(Err(e)),
+                        std::task::Poll::Ready(Ok(())) => {
+                            let n = rbuf.filled().len();
+                            if n == 0 {
+                                return std::task::Poll::Ready(Ok(()));
+                            }
+                            r -= n;
+                            self.state = if r == 0 {
+                                VlessReadState::Ready
+                            } else {
+                                VlessReadState::NeedAddons(r)
+                            };
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+impl AsyncWrite for VlessStream {
+    fn poll_write(
+        mut self: std::pin::Pin<&mut Self>,
+        cx: &mut std::task::Context<'_>,
+        buf: &[u8],
+    ) -> std::task::Poll<std::io::Result<usize>> {
+        std::pin::Pin::new(&mut self.inner).poll_write(cx, buf)
+    }
+
+    fn poll_flush(
+        mut self: std::pin::Pin<&mut Self>,
+        cx: &mut std::task::Context<'_>,
+    ) -> std::task::Poll<std::io::Result<()>> {
+        std::pin::Pin::new(&mut self.inner).poll_flush(cx)
+    }
+
+    fn poll_shutdown(
+        mut self: std::pin::Pin<&mut Self>,
+        cx: &mut std::task::Context<'_>,
+    ) -> std::task::Poll<std::io::Result<()>> {
+        std::pin::Pin::new(&mut self.inner).poll_shutdown(cx)
+    }
+}
+
 async fn open_vless(cfg: &Vless, target: &Target) -> Result<Stream> {
     let stream = tcp(&cfg.host, cfg.port).await?;
     let mut stream: Stream = match &cfg.tls {
@@ -315,17 +494,9 @@ async fn open_vless(cfg: &Vless, target: &Target) -> Result<Stream> {
     header.extend_from_slice(&cfg.uuid);
     header.push(0); // длина addons
     header.push(1); // команда TCP
-    target.write_vless(&mut header);
+    target.write_vless(&mut header)?;
     stream.write_all(&header).await?;
-
-    // Ответ: версия, длина addons, сами addons.
-    let mut reply = [0u8; 2];
-    stream.read_exact(&mut reply).await?;
-    if reply[1] > 0 {
-        let mut addons = vec![0u8; reply[1] as usize];
-        stream.read_exact(&mut addons).await?;
-    }
-    Ok(stream)
+    Ok(Box::new(VlessStream::new(stream)))
 }
 
 async fn open_trojan(cfg: &Trojan, target: &Target) -> Result<Stream> {
@@ -340,7 +511,7 @@ async fn open_trojan(cfg: &Trojan, target: &Target) -> Result<Stream> {
     header.extend_from_slice(hex::encode(hash).as_bytes());
     header.extend_from_slice(b"\r\n");
     header.push(1); // CONNECT
-    target.write_socks(&mut header);
+    target.write_socks(&mut header)?;
     header.extend_from_slice(b"\r\n");
     stream.write_all(&header).await?;
     Ok(stream)
@@ -357,7 +528,7 @@ async fn open_ss(
 
     let mut writer = Cipher::new(cfg.method, &cfg.master, &salt)?;
     let mut addr = Vec::new();
-    target.write_socks(&mut addr);
+    target.write_socks(&mut addr)?;
     let frame = ss_frame(&mut writer, &addr)?;
     stream.write_all(&frame).await?;
     Ok((
@@ -379,4 +550,113 @@ pub fn ss_frame(cipher: &mut Cipher, plain: &[u8]) -> Result<Vec<u8>> {
     let mut out = cipher.seal(&len)?;
     out.extend_from_slice(&cipher.seal(plain)?);
     Ok(out)
+}
+
+async fn open_socks5(cfg: &Socks5, target: &Target) -> Result<Stream> {
+    let mut stream = tcp(&cfg.host, cfg.port).await?;
+    let has_auth = cfg.username.is_some();
+    if has_auth {
+        stream.write_all(&[5, 2, 0, 2]).await?;
+    } else {
+        stream.write_all(&[5, 1, 0]).await?;
+    }
+    let mut greet = [0u8; 2];
+    stream.read_exact(&mut greet).await?;
+    if greet[0] != 5 {
+        bail!("SOCKS5: неверная версия ответа");
+    }
+    match greet[1] {
+        0 => {}
+        2 => {
+            let user = cfg.username.as_deref().unwrap_or("");
+            let pass = cfg.password.as_deref().unwrap_or("");
+            let mut auth = Vec::with_capacity(3 + user.len() + pass.len());
+            auth.push(1);
+            auth.push(user.len().min(255) as u8);
+            auth.extend_from_slice(&user.as_bytes()[..user.len().min(255)]);
+            auth.push(pass.len().min(255) as u8);
+            auth.extend_from_slice(&pass.as_bytes()[..pass.len().min(255)]);
+            stream.write_all(&auth).await?;
+            let mut status = [0u8; 2];
+            stream.read_exact(&mut status).await?;
+            if status[1] != 0 {
+                bail!("SOCKS5: неверный логин или пароль");
+            }
+        }
+        _ => bail!("SOCKS5: сервер отклонил метод авторизации"),
+    }
+    let mut req = Vec::with_capacity(32);
+    req.extend_from_slice(&[5, 1, 0]);
+    target.write_socks(&mut req)?;
+    stream.write_all(&req).await?;
+    let mut head = [0u8; 4];
+    stream.read_exact(&mut head).await?;
+    if head[1] != 0 {
+        bail!("SOCKS5: отказ подключения (код {})", head[1]);
+    }
+    match head[3] {
+        1 => {
+            let mut rest = [0u8; 6];
+            stream.read_exact(&mut rest).await?;
+        }
+        3 => {
+            let mut len = [0u8; 1];
+            stream.read_exact(&mut len).await?;
+            let mut rest = vec![0u8; len[0] as usize + 2];
+            stream.read_exact(&mut rest).await?;
+        }
+        4 => {
+            let mut rest = [0u8; 18];
+            stream.read_exact(&mut rest).await?;
+        }
+        _ => bail!("SOCKS5: неизвестный тип адреса"),
+    }
+    Ok(Box::new(stream))
+}
+
+async fn open_http_proxy(cfg: &HttpProxy, target: &Target) -> Result<Stream> {
+    use base64::Engine as _;
+    let stream = tcp(&cfg.host, cfg.port).await?;
+    let mut stream: Stream = match &cfg.tls {
+        Some(tls) => tls_wrap(stream, tls).await?,
+        None => Box::new(stream),
+    };
+    let dest = match &target.addr {
+        Addr::Ip(IpAddr::V6(v6)) => format!("[{v6}]:{}", target.port),
+        Addr::Ip(IpAddr::V4(v4)) => format!("{v4}:{}", target.port),
+        Addr::Domain(d) => {
+            if d.contains(['\r', '\n']) {
+                bail!("HTTP-прокси: недопустимый символ в имени хоста");
+            }
+            format!("{d}:{}", target.port)
+        }
+    };
+    let mut req = format!("CONNECT {dest} HTTP/1.1\r\nHost: {dest}\r\n");
+    if let Some(user) = &cfg.username {
+        let pass = cfg.password.as_deref().unwrap_or("");
+        let token = base64::engine::general_purpose::STANDARD.encode(format!("{user}:{pass}"));
+        req.push_str(&format!("Proxy-Authorization: Basic {token}\r\n"));
+    }
+    req.push_str("\r\n");
+    stream.write_all(req.as_bytes()).await?;
+
+    let mut resp = Vec::with_capacity(512);
+    let mut byte = [0u8; 1];
+    while !resp.ends_with(b"\r\n\r\n") {
+        if resp.len() > 8192 {
+            bail!("HTTP-прокси: слишком длинный заголовок ответа");
+        }
+        stream.read_exact(&mut byte).await?;
+        resp.push(byte[0]);
+    }
+    let head = std::str::from_utf8(&resp).unwrap_or("");
+    let ok = head
+        .lines()
+        .next()
+        .map(|line| line.contains(" 200 "))
+        .unwrap_or(false);
+    if !ok {
+        bail!("HTTP-прокси отклонил CONNECT");
+    }
+    Ok(stream)
 }
