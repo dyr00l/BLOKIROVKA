@@ -236,6 +236,8 @@ pub struct Snapshot {
     pub repair_notice: Option<(u64, String)>,
     /// Доступное обновление Zapret (Flowseal): версия с GitHub, если новее.
     pub zapret_update: Option<String>,
+    /// Доступное обновление самого приложения BLOKIROVKA.
+    pub app_update: Option<AppUpdateState>,
     pub logs: Arc<Vec<LogLine>>,
     pub install: Option<InstallView>,
     pub bench: BenchView,
@@ -283,6 +285,29 @@ pub struct Snapshot {
     pub metrics: crate::core::metrics::Metrics,
 }
 
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum AppUpdateState {
+    Available {
+        version: String,
+        download_url: String,
+        sha256: Option<String>,
+    },
+    Downloading {
+        version: String,
+        pct: u8,
+    },
+    ReadyToRestart {
+        version: String,
+        new_exe: std::path::PathBuf,
+    },
+    Failed {
+        version: String,
+        download_url: String,
+        sha256: Option<String>,
+        error: String,
+    },
+}
+
 #[derive(Debug, Clone)]
 pub enum Command {
     SetAuto(bool),
@@ -327,6 +352,10 @@ pub enum Command {
     Install(download::Component),
     /// Обновить пакет Zapret (Flowseal) с GitHub Releases.
     UpdateZapret,
+    /// Скачать обновление самого приложения BLOKIROVKA.
+    DownloadAppUpdate,
+    /// Перезапуститься с новым exe после скачивания обновления.
+    RestartForAppUpdate,
     /// Исправить один сервис: включить Zapret/TgWsProxy и добавить домены.
     FixService(String),
     Benchmark,
@@ -483,6 +512,7 @@ fn initial_snapshot(cfg: &AppConfig) -> Snapshot {
         recent_sensor_blocks: Vec::new(),
         repair_notice: None,
         zapret_update: None,
+        app_update: None,
         logs: Arc::new(Vec::new()),
         install: None,
         bench: BenchView::default(),

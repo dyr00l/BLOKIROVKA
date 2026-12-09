@@ -238,6 +238,10 @@ pub struct Engine {
     zapret_update_check: Option<Instant>,
     zapret_update_tx: UnboundedSender<String>,
     zapret_update_rx: UnboundedReceiver<String>,
+    app_update: Option<AppUpdateState>,
+    app_update_check: Option<Instant>,
+    app_update_tx: UnboundedSender<AppUpdateState>,
+    app_update_rx: UnboundedReceiver<AppUpdateState>,
     flowseal_auto_install: Option<Instant>,
     /// Чужой VPN-адаптер (Happ и т.п.), который сейчас держит маршрут по
     /// умолчанию. Пока он есть, наш dial до узла уходит в его туннель.
@@ -473,6 +477,10 @@ impl Engine {
         let (tg_probe_tx, tg_probe_rx) = unbounded_channel();
         let (dpi_verify_tx, dpi_verify_rx) = unbounded_channel();
         let (zapret_update_tx, zapret_update_rx) = unbounded_channel::<String>();
+        let (app_update_tx, app_update_rx) = unbounded_channel::<AppUpdateState>();
+        if let Ok(exe) = std::env::current_exe() {
+            let _ = std::fs::remove_file(exe.with_extension("prev.exe"));
+        }
         // Сначала наш экземпляр пакета 2.0.0 в data\components\flowseal,
         // затем старые типовые места (D:\useless\zapret и т.п.). Считаем до
         // конструирования Engine: paths там переезжает в поле.
@@ -716,6 +724,10 @@ impl Engine {
             zapret_update_check: None,
             zapret_update_rx,
             zapret_update_tx,
+            app_update: None,
+            app_update_check: None,
+            app_update_tx,
+            app_update_rx,
             flowseal_auto_install: None,
             foreign_vpn: None,
             foreign_check: None,
@@ -1139,6 +1151,28 @@ impl Engine {
                 );
                 self.zapret_update = Some(version);
             }
+        }
+        // Обновление самого приложения BLOKIROVKA: проверка раз в 6 часов.
+        if self.app_update.is_none()
+            && self
+                .app_update_check
+                .map(|t| t.elapsed() >= Duration::from_secs(6 * 3600))
+                .unwrap_or(true)
+        {
+            self.app_update_check = Some(Instant::now());
+            self.check_app_update();
+        }
+        while let Ok(next) = self.app_update_rx.try_recv() {
+            if let AppUpdateState::Available { ref version, .. } = next {
+                if self.app_update.is_none() {
+                    self.log(
+                        LogLevel::Info,
+                        "core",
+                        format!("доступно обновление BLOKIROVKA v{version}"),
+                    );
+                }
+            }
+            self.app_update = Some(next);
         }
         // Чужой VPN рядом: раз в 2 с смотрим, чей адаптер держит маршрут
         // по умолчанию. Свой TUN пропускаем - он и должен его держать.
@@ -1620,6 +1654,12 @@ impl Engine {
                 // его бинарник не был занят.
                 self.stop_dpi().await;
                 self.spawn_install(download::Component::Flowseal);
+            }
+            Command::DownloadAppUpdate => {
+                self.start_app_update_download();
+            }
+            Command::RestartForAppUpdate => {
+                self.apply_app_update_and_restart().await;
             }
             Command::FixService(id) => {
                 if let Some(service) = targets::by_id(&id) {
@@ -3131,6 +3171,129 @@ impl Engine {
         self.settling_until = Some(Instant::now() + Duration::from_secs(6));
         self.probe_epoch = self.probe_epoch.wrapping_add(1);
         self.repair = Some(RepairStep::Diagnose);
+    }
+
+    /// Сверяет версию BLOKIROVKA с последним релизом на GitHub.
+    fn check_app_update(&mut self) {
+        let tx = self.app_update_tx.clone();
+        tokio::spawn(async move {
+            if let Some(rel) = download::check_app_update(env!("CARGO_PKG_VERSION")).await {
+                let _ = tx.send(AppUpdateState::Available {
+                    version: rel.version,
+                    download_url: rel.download_url,
+                    sha256: rel.sha256,
+                });
+            }
+        });
+    }
+
+    fn start_app_update_download(&mut self) {
+        let (version, download_url, sha256) = match self.app_update.clone() {
+            Some(AppUpdateState::Available {
+                version,
+                download_url,
+                sha256,
+            })
+            | Some(AppUpdateState::Failed {
+                version,
+                download_url,
+                sha256,
+                ..
+            }) => (version, download_url, sha256),
+            _ => return,
+        };
+        self.app_update = Some(AppUpdateState::Downloading {
+            version: version.clone(),
+            pct: 0,
+        });
+        let tx = self.app_update_tx.clone();
+        let paths = self.paths.clone();
+        tokio::spawn(async move {
+            let ver_prog = version.clone();
+            let tx_prog = tx.clone();
+            let res = download::download_app_update(
+                &download_url,
+                sha256.as_deref(),
+                &paths,
+                move |pct| {
+                    let _ = tx_prog.send(AppUpdateState::Downloading {
+                        version: ver_prog.clone(),
+                        pct,
+                    });
+                },
+            )
+            .await;
+            match res {
+                Ok(new_exe) => {
+                    let _ = tx.send(AppUpdateState::ReadyToRestart { version, new_exe });
+                }
+                Err(err) => {
+                    let _ = tx.send(AppUpdateState::Failed {
+                        version,
+                        download_url,
+                        sha256,
+                        error: format!("{err:#}"),
+                    });
+                }
+            }
+        });
+    }
+
+    async fn apply_app_update_and_restart(&mut self) {
+        let Some(AppUpdateState::ReadyToRestart { version, new_exe }) = self.app_update.clone()
+        else {
+            return;
+        };
+        if !new_exe.exists() {
+            self.log(LogLevel::Error, "core", "файл обновления не найден");
+            return;
+        }
+        let Ok(current_exe) = std::env::current_exe() else {
+            return;
+        };
+
+        self.log(
+            LogLevel::Info,
+            "core",
+            format!("устанавливаю обновление v{version} и перезапускаюсь"),
+        );
+        self.stop_vpn().await;
+        self.stop_dpi().await;
+        self.stop_tg().await;
+
+        let prev = current_exe.with_extension("prev.exe");
+        let _ = std::fs::remove_file(&prev);
+        if std::fs::copy(&new_exe, &current_exe).is_err() {
+            if let Err(err) = std::fs::rename(&current_exe, &prev) {
+                self.log(
+                    LogLevel::Error,
+                    "core",
+                    format!("не удалось заменить exe: {err}"),
+                );
+                return;
+            }
+            if let Err(err) = std::fs::copy(&new_exe, &current_exe) {
+                let _ = std::fs::rename(&prev, &current_exe);
+                self.log(
+                    LogLevel::Error,
+                    "core",
+                    format!("не удалось скопировать новый exe: {err}"),
+                );
+                return;
+            }
+        }
+        let _ = std::fs::remove_file(&new_exe);
+
+        let mut cmd = std::process::Command::new(&current_exe);
+        if winapi::is_admin() {
+            cmd.arg("--elevated");
+        }
+        if let Some(dir) = current_exe.parent() {
+            cmd.current_dir(dir);
+        }
+        if cmd.spawn().is_ok() {
+            std::process::exit(0);
+        }
     }
 
     /// Сверяет версию пакета Flowseal с GitHub. Результат приходит каналом.
@@ -8388,6 +8551,7 @@ impl Engine {
             recent_sensor_blocks,
             repair_notice: self.repair_notice.clone(),
             zapret_update: self.zapret_update.clone(),
+            app_update: self.app_update.clone(),
             logs,
             install,
             bench,

@@ -9,7 +9,7 @@ use eframe::egui;
 use super::widgets::*;
 use super::UiCtx;
 use crate::core::health::HealthLevel;
-use crate::core::runtime::{Command, SubState};
+use crate::core::runtime::{AppUpdateState, Command, SubState};
 use crate::theme;
 
 pub fn show(ui: &mut egui::Ui, ctx: &mut UiCtx) {
@@ -17,6 +17,11 @@ pub fn show(ui: &mut egui::Ui, ctx: &mut UiCtx) {
 
     if !s.admin {
         admin_banner(ui, ctx);
+        ui.add_space(14.0);
+    }
+
+    if let Some(upd) = s.app_update.clone() {
+        app_update_banner(ui, ctx, upd);
         ui.add_space(14.0);
     }
 
@@ -37,6 +42,69 @@ pub fn show(ui: &mut egui::Ui, ctx: &mut UiCtx) {
 }
 
 // ─────────────────────────────────────── заголовок
+
+fn app_update_banner(ui: &mut egui::Ui, ctx: &mut UiCtx, upd: AppUpdateState) {
+    card(ui, |ui| {
+        ui.horizontal(|ui| {
+            match &upd {
+                AppUpdateState::Available { version, .. } => {
+                    ui.label(
+                        egui::RichText::new(format!("Доступно обновление BLOKIROVKA v{version}"))
+                            .font(theme::semibold(14.0))
+                            .color(theme::text()),
+                    );
+                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                        if action_button(ui, "Загрузить", theme::accent(), true) {
+                            ctx.send(Command::DownloadAppUpdate);
+                            ctx.toast("Загружаю обновление…");
+                        }
+                    });
+                }
+                AppUpdateState::Downloading { version, pct } => {
+                    ui.label(
+                        egui::RichText::new(format!(
+                            "Загружаю обновление v{version}… {pct}%"
+                        ))
+                        .font(theme::semibold(14.0))
+                        .color(theme::text()),
+                    );
+                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                        let bar = egui::ProgressBar::new(*pct as f32 / 100.0)
+                            .desired_width(140.0)
+                            .fill(theme::accent());
+                        ui.add(bar);
+                    });
+                }
+                AppUpdateState::ReadyToRestart { version, .. } => {
+                    ui.label(
+                        egui::RichText::new(format!(
+                            "Обновление v{version} загружено и готово к установке"
+                        ))
+                        .font(theme::semibold(14.0))
+                        .color(theme::accent()),
+                    );
+                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                        if action_button(ui, "Перезагрузить", theme::accent(), true) {
+                            ctx.send(Command::RestartForAppUpdate);
+                        }
+                    });
+                }
+                AppUpdateState::Failed { version, error, .. } => {
+                    ui.label(
+                        egui::RichText::new(format!("Ошибка загрузки v{version}: {error}"))
+                            .size(13.0)
+                            .color(theme::danger()),
+                    );
+                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                        if action_button(ui, "Повторить", theme::warn(), true) {
+                            ctx.send(Command::DownloadAppUpdate);
+                        }
+                    });
+                }
+            }
+        });
+    });
+}
 
 fn sub_expired_or_exhausted(s: &crate::core::runtime::Snapshot) -> bool {
     if s.proxy_ok != Some(false) {
