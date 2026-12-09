@@ -2906,7 +2906,7 @@ impl Engine {
             .servers
             .iter()
             .filter(|e| !e.parsed.is_placeholder())
-            .take(40)
+            .take(200)
             .map(|e| {
                 (
                     e.id.clone(),
@@ -8691,6 +8691,7 @@ async fn fetch_subscription(
     let resp = client
         .get(&sub.url)
         .header("Accept", "*/*")
+        .header("User-Agent", "v2rayNG/1.9.10")
         .send()
         .await
         .map_err(|e| format!("сеть: {}", e.without_url()))?
@@ -8718,17 +8719,23 @@ async fn fetch_subscription(
         return Err(err);
     }
 
+    if !outcome.errors.is_empty() {
+        tracing::warn!(
+            "подписка «{}»: пропущено записей ({}): {}",
+            sub.name,
+            outcome.errors.len(),
+            outcome.errors.iter().take(3).cloned().collect::<Vec<_>>().join("; ")
+        );
+    }
+
     let mut servers = Vec::new();
     let mut seen = std::collections::HashSet::new();
     for parsed in outcome.servers.into_iter().take(500) {
-        let raw = format!("{}-{}", parsed.protocol.as_str(), crate::util::sha256_hex(
-            format!("{}:{}:{}", parsed.host, parsed.port, parsed.name).as_bytes(),
-        ));
-        if !seen.insert(raw.clone()) {
+        if !seen.insert(parsed.raw_link.clone()) {
             continue;
         }
         servers.push(crate::core::config::ServerEntry {
-            id: crate::util::sha256_hex(raw.as_bytes())[..16].to_string(),
+            id: crate::util::sha256_hex(parsed.raw_link.as_bytes())[..16].to_string(),
             name: parsed.name,
             protocol: parsed.protocol.as_str().to_string(),
             host: parsed.host,
