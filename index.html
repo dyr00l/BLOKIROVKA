@@ -1092,128 +1092,166 @@
     gsap.ticker.add((time) => { lenis.raf(time * 1000); });
     gsap.ticker.lagSmoothing(0);
 
-    /* 2. Real Three.js r160 WebGL 3D Scene (CatmullRom camera flight + Instanced vortex + GPU particles) */
+    /* 2. Real Three.js r160 WebGL 3D Scene: Extruded 3D BLOKIROVKA Padlock + 3D Wave Terrain + Floating Monoliths */
     const canvas = document.getElementById("webglCanvas");
     const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true, powerPreference: "high-performance" });
     renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
     renderer.setSize(window.innerWidth, window.innerHeight);
 
     const scene = new THREE.Scene();
-    scene.fog = new THREE.FogExp2(0x07080b, 0.032);
+    scene.fog = new THREE.FogExp2(0x06070a, 0.042);
 
-    const camera = new THREE.PerspectiveCamera(48, window.innerWidth / window.innerHeight, 0.1, 200);
+    const camera = new THREE.PerspectiveCamera(50, window.innerWidth / window.innerHeight, 0.1, 200);
 
-    // Camera flight path along CatmullRomCurve3 (inspired by prompt2!)
+    // 3D Camera flight path flying THROUGH the 3D corridor & around the 3D BLOKIROVKA logo
     const camPath = new THREE.CatmullRomCurve3([
-      new THREE.Vector3(0, 0.6, 13.5),
-      new THREE.Vector3(4.5, 1.8, 9.2),
-      new THREE.Vector3(-4.2, -0.4, 7.5),
-      new THREE.Vector3(3.2, -2.2, 8.8),
-      new THREE.Vector3(0, 0.2, 11.5)
+      new THREE.Vector3(0, 1.2, 11.5),
+      new THREE.Vector3(3.8, 2.2, 6.2),
+      new THREE.Vector3(-4.5, 0.8, 1.0),
+      new THREE.Vector3(3.2, 1.5, -5.5),
+      new THREE.Vector3(0, 2.4, -12.0)
     ]);
     const tgtPath = new THREE.CatmullRomCurve3([
-      new THREE.Vector3(0, 0, 0),
-      new THREE.Vector3(0.4, 0.3, -1.5),
-      new THREE.Vector3(-0.5, -0.2, -1.0),
-      new THREE.Vector3(0.3, -0.5, -1.2),
-      new THREE.Vector3(0, 0, 0)
+      new THREE.Vector3(0, 0.4, 0),
+      new THREE.Vector3(0, 0.2, -2.0),
+      new THREE.Vector3(0, 0.0, -7.0),
+      new THREE.Vector3(0, 0.3, -13.0),
+      new THREE.Vector3(0, 0.8, -22.0)
     ]);
 
-    // Lights
-    scene.add(new THREE.HemisphereLight(0xd8f5e2, 0x0b0e14, 1.4));
-    const keyLight = new THREE.DirectionalLight(0x74d696, 3.2);
-    keyLight.position.set(6, 8, 10);
+    // Studio 3D Lighting
+    scene.add(new THREE.HemisphereLight(0xdff7e8, 0x090b10, 1.5));
+    const keyLight = new THREE.DirectionalLight(0x74d696, 3.8);
+    keyLight.position.set(5, 9, 8);
     scene.add(keyLight);
-    const rimLight = new THREE.PointLight(0x4ecdc4, 18, 30);
-    rimLight.position.set(-7, -4, 6);
-    scene.add(rimLight);
+    const fillLight = new THREE.PointLight(0x74d696, 26, 28);
+    fillLight.position.set(0, 2.5, 4.5);
+    scene.add(fillLight);
+    const backLight = new THREE.PointLight(0x4ecdc4, 22, 34);
+    backLight.position.set(-6, 3, -10);
+    scene.add(backLight);
 
-    // Central 3D Core Sculpture (Obsidian Icosahedron + Glowing Emerald Wireframe + Dual Gyro Rings)
-    const coreGroup = new THREE.Group();
-    scene.add(coreGroup);
+    // A. Real 3D Extruded BLOKIROVKA Open Padlock Logo (NO spheres/planets!)
+    const lockGroup = new THREE.Group();
+    lockGroup.position.set(0, 0.5, 1.2);
+    scene.add(lockGroup);
 
-    const coreGeo = new THREE.IcosahedronGeometry(2.15, 1);
-    const coreMat = new THREE.MeshStandardMaterial({
-      color: 0x0c1311,
-      roughness: 0.22,
-      metalness: 0.85,
-      flatShading: true
+    const bodyShape = new THREE.Shape();
+    const bw = 1.65, bh = 1.25, br = 0.32;
+    bodyShape.moveTo(-bw + br, -bh);
+    bodyShape.lineTo(bw - br, -bh);
+    bodyShape.quadraticCurveTo(bw, -bh, bw, -bh + br);
+    bodyShape.lineTo(bw, bh - br);
+    bodyShape.quadraticCurveTo(bw, bh, bw - br, bh);
+    bodyShape.lineTo(-bw + br, bh);
+    bodyShape.quadraticCurveTo(-bw, bh, -bw, bh - br);
+    bodyShape.lineTo(-bw, -bh + br);
+    bodyShape.quadraticCurveTo(-bw, -bh, -bw + br, -bh);
+
+    const bodyGeo = new THREE.ExtrudeGeometry(bodyShape, {
+      depth: 0.72,
+      bevelEnabled: true,
+      bevelThickness: 0.14,
+      bevelSize: 0.12,
+      bevelSegments: 4
     });
-    const coreMesh = new THREE.Mesh(coreGeo, coreMat);
-    coreGroup.add(coreMesh);
+    bodyGeo.center();
 
-    const wireMat = new THREE.MeshBasicMaterial({
+    const metalMat = new THREE.MeshStandardMaterial({
+      color: 0x121917,
+      roughness: 0.18,
+      metalness: 0.88
+    });
+    const lockBody = new THREE.Mesh(bodyGeo, metalMat);
+    lockBody.position.y = -0.55;
+    lockGroup.add(lockBody);
+
+    // Glowing emerald edge outline on the 3D padlock body
+    const bodyEdges = new THREE.LineSegments(
+      new THREE.EdgesGeometry(bodyGeo, 24),
+      new THREE.LineBasicMaterial({ color: 0x74d696, transparent: true, opacity: 0.65 })
+    );
+    bodyEdges.position.copy(lockBody.position);
+    lockGroup.add(bodyEdges);
+
+    // Glowing keyhole core
+    const keyhole = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.24, 0.24, 1.05, 24),
+      new THREE.MeshBasicMaterial({ color: 0x74d696 })
+    );
+    keyhole.rotation.x = Math.PI / 2;
+    keyhole.position.set(0, -0.55, 0);
+    lockGroup.add(keyhole);
+
+    // 3D Open Shackle (TubeGeometry arc, lifted & pivoted open!)
+    const shackleGroup = new THREE.Group();
+    shackleGroup.position.set(-0.92, 0.65, 0);
+    lockGroup.add(shackleGroup);
+
+    const shackleCurve = new THREE.CatmullRomCurve3([
+      new THREE.Vector3(0, -0.2, 0),
+      new THREE.Vector3(0, 0.95, 0),
+      new THREE.Vector3(0.45, 1.55, 0),
+      new THREE.Vector3(1.38, 1.55, 0),
+      new THREE.Vector3(1.84, 0.95, 0),
+      new THREE.Vector3(1.84, 0.25, 0)
+    ]);
+    const shackleGeo = new THREE.TubeGeometry(shackleCurve, 44, 0.22, 16, false);
+    const shackleMat = new THREE.MeshStandardMaterial({
+      color: 0x74d696,
+      emissive: 0x267549,
+      emissiveIntensity: 0.7,
+      roughness: 0.2,
+      metalness: 0.75
+    });
+    const shackleMesh = new THREE.Mesh(shackleGeo, shackleMat);
+    shackleGroup.add(shackleMesh);
+    shackleGroup.rotation.y = -0.35;
+    shackleGroup.rotation.z = 0.14;
+
+    // B. Infinite 3D Displaced Wave Terrain (floor & ceiling cyber-waves)
+    const waveGeo = new THREE.PlaneGeometry(70, 70, 56, 56);
+    waveGeo.rotateX(-Math.PI / 2);
+    const waveBaseY = new Float32Array(waveGeo.attributes.position.count);
+    for (let i = 0; i < waveBaseY.length; i++) waveBaseY[i] = 0;
+
+    const waveMat = new THREE.MeshBasicMaterial({
       color: 0x74d696,
       wireframe: true,
       transparent: true,
-      opacity: 0.32
+      opacity: 0.16
     });
-    const wireMesh = new THREE.Mesh(new THREE.IcosahedronGeometry(2.26, 1), wireMat);
-    coreGroup.add(wireMesh);
+    const waveFloor = new THREE.Mesh(waveGeo, waveMat);
+    waveFloor.position.set(0, -4.6, -12);
+    scene.add(waveFloor);
 
-    const ringGeo1 = new THREE.TorusGeometry(3.7, 0.022, 16, 120);
-    const ringMat1 = new THREE.MeshBasicMaterial({ color: 0x74d696, transparent: true, opacity: 0.48 });
-    const ring1 = new THREE.Mesh(ringGeo1, ringMat1);
-    ring1.rotation.x = Math.PI * 0.36;
-    coreGroup.add(ring1);
-
-    const ringGeo2 = new THREE.TorusGeometry(4.6, 0.015, 16, 120);
-    const ringMat2 = new THREE.MeshBasicMaterial({ color: 0x8be4c7, transparent: true, opacity: 0.24 });
-    const ring2 = new THREE.Mesh(ringGeo2, ringMat2);
-    ring2.rotation.x = -Math.PI * 0.28;
-    ring2.rotation.y = Math.PI * 0.22;
-    coreGroup.add(ring2);
-
-    // InstancedMesh 3D Vortex Stream (inspired by prompt2's instanced flock along CatmullRom loop!)
-    const vortexPts = [];
-    for (let i = 0; i < 8; i++) {
-      const a = (i / 8) * Math.PI * 2;
-      vortexPts.push(new THREE.Vector3(Math.cos(a) * 6.2, Math.sin(a * 2) * 1.4, Math.sin(a) * 6.2));
-    }
-    const vortexCurve = new THREE.CatmullRomCurve3(vortexPts, true, "catmullrom", 0.8);
-    const INST_COUNT = window.innerWidth < 768 ? 140 : 280;
-    const shardGeo = new THREE.OctahedronGeometry(0.085, 0);
-    const shardMat = new THREE.MeshStandardMaterial({
-      color: 0x74d696,
-      emissive: 0x2a8f58,
-      emissiveIntensity: 0.85,
-      roughness: 0.2,
-      metalness: 0.6
-    });
-    const instMesh = new THREE.InstancedMesh(shardGeo, shardMat, INST_COUNT);
-    scene.add(instMesh);
-
-    const shardData = Array.from({ length: INST_COUNT }, () => ({
-      start: Math.random(),
-      speed: 0.035 + Math.random() * 0.045,
-      ox: (Math.random() - 0.5) * 2.4,
-      oy: (Math.random() - 0.5) * 2.2,
-      oz: (Math.random() - 0.5) * 2.4,
-      sc: 0.5 + Math.random() * 1.1
-    }));
-
-    // Soft GPU Bokeh Particle Field (1,400 points)
-    const P_COUNT = window.innerWidth < 768 ? 700 : 1400;
-    const posArr = new Float32Array(P_COUNT * 3);
-    for (let i = 0; i < P_COUNT; i++) {
-      posArr[i * 3]     = (Math.random() - 0.5) * 38;
-      posArr[i * 3 + 1] = (Math.random() - 0.5) * 28;
-      posArr[i * 3 + 2] = (Math.random() - 0.5) * 34;
-    }
-    const pGeo = new THREE.BufferGeometry();
-    pGeo.setAttribute("position", new THREE.BufferAttribute(posArr, 3));
-    const pMat = new THREE.PointsMaterial({
-      color: 0x9ef0be,
-      size: 0.075,
+    // C. Floating 3D Glass Monolith Pillars lining the flight corridor
+    const monoGeo = new THREE.BoxGeometry(1.1, 4.2, 1.1);
+    const monoMat = new THREE.MeshStandardMaterial({
+      color: 0x0d1412,
+      roughness: 0.15,
+      metalness: 0.85,
       transparent: true,
-      opacity: 0.55,
-      blending: THREE.AdditiveBlending,
-      depthWrite: false
+      opacity: 0.88
     });
-    const pointsMesh = new THREE.Points(pGeo, pMat);
-    scene.add(pointsMesh);
+    const monoEdgeMat = new THREE.LineBasicMaterial({ color: 0x74d696, transparent: true, opacity: 0.45 });
+    const monoliths = [];
+    for (let i = 0; i < 24; i++) {
+      const side = i % 2 === 0 ? -1 : 1;
+      const g = new THREE.Group();
+      const mesh = new THREE.Mesh(monoGeo, monoMat);
+      const edges = new THREE.LineSegments(new THREE.EdgesGeometry(monoGeo), monoEdgeMat);
+      g.add(mesh, edges);
+      const x = side * (6.2 + (i % 3) * 2.4);
+      const y = -1.5 + ((i * 7) % 5) * 0.9;
+      const z = 4 - i * 1.9;
+      g.position.set(x, y, z);
+      g.scale.set(0.7 + (i % 3) * 0.3, 0.6 + (i % 4) * 0.45, 0.7 + (i % 2) * 0.3);
+      scene.add(g);
+      monoliths.push({ g, baseY: y, phase: i * 0.7 });
+    }
 
-    // Smooth Pointer Parallax (from prompt2!)
+    // Smooth Pointer Parallax
     const pointer = { x: 0, y: 0, sx: 0, sy: 0 };
     window.addEventListener("pointermove", (e) => {
       pointer.x = (e.clientX / window.innerWidth) * 2 - 1;
@@ -1226,10 +1264,7 @@
       renderer.setSize(window.innerWidth, window.innerHeight);
     });
 
-    const dummy = new THREE.Object3D();
-    const tmpPos = new THREE.Vector3();
     const scrollState = { progress: 0 };
-
     ScrollTrigger.create({
       trigger: document.body,
       start: "top top",
@@ -1244,39 +1279,41 @@
     const clock = new THREE.Clock();
     function animate3D() {
       const t = clock.getElapsedTime();
-      pointer.sx += (pointer.x - pointer.sx) * 0.04;
-      pointer.sy += (pointer.y - pointer.sy) * 0.04;
+      pointer.sx += (pointer.x - pointer.sx) * 0.045;
+      pointer.sy += (pointer.y - pointer.sy) * 0.045;
 
       const u = Math.min(0.999, Math.max(0, scrollState.progress));
       const cp = camPath.getPointAt(u);
       const tp = tgtPath.getPointAt(u);
-      // Brownian gentle float + pointer parallax
       camera.position.set(
-        cp.x + pointer.sx * 1.15 + Math.sin(t * 0.45) * 0.14,
-        cp.y + pointer.sy * 0.75 + Math.cos(t * 0.35) * 0.12,
+        cp.x + pointer.sx * 1.4 + Math.sin(t * 0.4) * 0.16,
+        cp.y + pointer.sy * 0.9 + Math.cos(t * 0.35) * 0.14,
         cp.z
       );
       camera.lookAt(tp);
 
-      // Core & Rings spin faster with scroll!
-      coreGroup.rotation.y = t * 0.18 + u * Math.PI * 2.2;
-      coreGroup.rotation.x = Math.sin(t * 0.3) * 0.15 + u * 0.8;
-      ring1.rotation.z = t * 0.35;
-      ring2.rotation.z = -t * 0.24;
-      pointsMesh.rotation.y = t * 0.02 + u * 0.6;
+      // Animate 3D BLOKIROVKA Padlock (spins & opens wider on scroll!)
+      lockGroup.rotation.y = t * 0.35 + u * Math.PI * 3.0 + pointer.sx * 0.55;
+      lockGroup.rotation.x = Math.sin(t * 0.5) * 0.14 - pointer.sy * 0.35;
+      lockGroup.position.y = 0.5 + Math.sin(t * 1.2) * 0.22;
+      shackleGroup.rotation.y = -0.35 - Math.sin(t * 0.9) * 0.18 - u * 0.6;
 
-      // Update Instanced Vortex
-      for (let i = 0; i < INST_COUNT; i++) {
-        const d = shardData[i];
-        const pu = (d.start + t * d.speed + u * 0.45) % 1;
-        vortexCurve.getPointAt(pu, tmpPos);
-        dummy.position.set(tmpPos.x + d.ox, tmpPos.y + d.oy, tmpPos.z + d.oz);
-        dummy.rotation.set(t + i, t * 0.7 + i, 0);
-        dummy.scale.setScalar(d.sc);
-        dummy.updateMatrix();
-        instMesh.setMatrixAt(i, dummy.matrix);
+      // Animate 3D Terrain Wave Mesh
+      const posAttr = waveGeo.attributes.position;
+      for (let i = 0; i < posAttr.count; i++) {
+        const vx = posAttr.getX(i);
+        const vz = posAttr.getZ(i);
+        const vy = Math.sin(vx * 0.18 + t * 1.1) * Math.cos(vz * 0.16 + t * 0.8) * 1.35;
+        posAttr.setY(i, vy);
       }
-      instMesh.instanceMatrix.needsUpdate = true;
+      posAttr.needsUpdate = true;
+
+      // Levitate 3D Monolith Pillars
+      for (let i = 0; i < monoliths.length; i++) {
+        const m = monoliths[i];
+        m.g.position.y = m.baseY + Math.sin(t * 0.9 + m.phase) * 0.45;
+        m.g.rotation.y = t * 0.12 + m.phase;
+      }
 
       renderer.render(scene, camera);
       requestAnimationFrame(animate3D);
