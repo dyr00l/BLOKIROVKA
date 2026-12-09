@@ -1,26 +1,53 @@
-# BLOKIROVKA
+<div align="center">
+  <img src="./docs/logo.png" width="112" height="112" alt="BLOKIROVKA" />
+  <h1>BLOKIROVKA</h1>
+  <p><strong>Native Windows tray app uniting VPN, Zapret DPI bypass, and TgWsProxy in one place.</strong></p>
+  <p>
+    <a href="https://dyr00l.github.io/BLOKIROVKA/">Website</a> ·
+    <a href="https://github.com/dyr00l/BLOKIROVKA/releases/latest">Releases</a> ·
+    <a href="https://t.me/BLOKIROVKA_APP">Telegram</a> ·
+    <a href="https://discord.gg/B86BVyqn6D">Discord</a>
+  </p>
+  <p><sub>English · <a href="./README.ru.md">Русский</a></sub></p>
+</div>
 
-Одно приложение для Windows вместо связки VPN, Zapret и TgWsProxy. Работает из системного трея, само проверяет доступность сайтов и выбирает подходящий путь для каждого сервиса.
+BLOKIROVKA replaces running separate VPN clients, `winws.exe` batch scripts, and `TgWsProxy.exe`. It lives quietly in the Windows tray, checks service reachability in the background, and routes each app or domain through the fastest working path.
 
-## Скачать и сообщество
+## Screenshots
 
-[Сайт проекта](https://dyr00l.github.io/BLOKIROVKA/) · [Релизы (Setup и Portable ZIP)](https://github.com/dyr00l/BLOKIROVKA/releases/latest) · [Telegram](https://t.me/BLOKIROVKA_APP) · [Discord](https://discord.gg/B86BVyqn6D)
+<p align="center">
+  <a href="./docs/screenshots/overview.png"><img src="./docs/screenshots/overview.png" width="420" alt="BLOKIROVKA Overview" /></a>
+  <a href="./docs/screenshots/vpn.png"><img src="./docs/screenshots/vpn.png" width="420" alt="BLOKIROVKA VPN" /></a>
+</p>
+<p align="center">
+  <a href="./docs/screenshots/zapret.png"><img src="./docs/screenshots/zapret.png" width="278" alt="BLOKIROVKA Zapret" /></a>
+  <a href="./docs/screenshots/tgws.png"><img src="./docs/screenshots/tgws.png" width="278" alt="BLOKIROVKA TgWsProxy" /></a>
+  <a href="./docs/screenshots/settings.png"><img src="./docs/screenshots/settings.png" width="278" alt="BLOKIROVKA Settings" /></a>
+</p>
+<p align="center"><sub>Overview · VPN · Zapret · TgWsProxy · Settings (click any screenshot to view full size)</sub></p>
 
-Поддерживается Windows 10 и 11 (x64). Доступны два варианта: стандартный установщик `BLOKIROVKA-Setup.exe` и архив `BLOKIROVKA-Portable.zip`.
+## Download
 
-## Как это работает
+Get the latest Windows 10/11 (x64) build from [Releases](https://github.com/dyr00l/BLOKIROVKA/releases/latest):
 
-**Auto** проверяет нужные сервисы и решает, что включить: прямое соединение, Zapret или точечный VPN. Рабочие профили и серверы запоминаются отдельно для каждой сети, поэтому при следующем запуске ничего не приходится перебирать заново.
+- `BLOKIROVKA-Setup.exe` for standard Windows installation with shortcuts and optional elevated autostart.
+- `BLOKIROVKA-Portable.zip` for running directly from any folder (`BLOKIROVKA.exe` + `WinDivert`).
 
-**VPN** поддерживает подписки v2rayNG/v2rayTun и отдельные ключи (`vless://`, `vmess://`, `trojan://`, `ss://`, `hy2://`, `wg://`). Есть три режима: раздельный только для нужных доменов, весь трафик через TUN и локальный SOCKS5-прокси. Кнопка «Подобрать лучший» параллельно проверяет все серверы на реальных сайтах и оставляет в списке только рабочие, а правила маршрутизации можно экспортировать и импортировать через буфер обмена.
+Local proxy mode and `TgWsProxy` work without administrator privileges. System TUN and `WinDivert` DPI bypass require a one-time UAC confirmation.
 
-**Zapret и TgWsProxy** встроены прямо в процесс: без отдельных `winws.exe`, `.bat` и `TgWsProxy.exe`. Встроенный движок обхода DPI (`sonicdpi` + `WinDivert`) умеет подбирать рабочий профиль и поддерживает пакеты Flowseal, а Telegram-прокси автоматически восстанавливает зависшие медиа-потоки и даёт готовую ссылку `tg://proxy?...` в один клик.
+## What It Does
 
-**Игровой режим** отслеживает полноэкранные игры и приостанавливает фоновые сетевые проверки, чтобы не вызывать микрофризов. Если игра мешает туннелю, её процесс можно добавить в исключения VPN одной кнопкой на вкладке «Маршруты».
+**Auto routing** tests key services and escalates only when needed: direct connection first, then built-in Zapret, then split VPN. Working profiles and VPN servers are cached per network so reconnects stay instant.
 
-## Сборка
+**VPN** supports `v2rayNG` / `v2rayTun` subscriptions and individual links (`vless://`, `vmess://`, `trojan://`, `ss://`, `hy2://`, `wg://`). Run it in Split mode (only selected domains), Full tunnel, or Local SOCKS5 proxy. The built-in parallel benchmark tests every server against real targets and lets you filter working nodes.
 
-Нужен только Rust (GNU-тулчейн подхватывается из `rust-toolchain.toml`, путь к WinDivert задан в `.cargo/config.toml`).
+**Built-in Zapret and TgWsProxy** run inside the same process without spawning `winws.exe` or `TgWsProxy.exe`. The `sonicdpi` + `WinDivert` engine picks working bypass strategies automatically (with Flowseal pack support), while the Telegram proxy recovers stalled media streams and copies a ready `tg://proxy?...` link in one click.
+
+**Game Mode** detects fullscreen games and pauses background probes to prevent micro-stutters. You can also exclude an active game from VPN in one click under the Routes tab.
+
+## Build from Source
+
+Requires Windows x64 and Rust (the GNU toolchain and WinDivert paths are configured via `rust-toolchain.toml` and `.cargo/config.toml`).
 
 ```powershell
 git clone https://github.com/dyr00l/BLOKIROVKA.git
@@ -29,8 +56,8 @@ cargo test
 .\build.ps1 -Dist -Check
 ```
 
-Готовые `BLOKIROVKA-Setup.exe` и `BLOKIROVKA-Portable.zip` появятся в папке `dist`. Данные и логи приложения хранятся в `%LOCALAPPDATA%\Blokirovka`.
+Built artifacts (`BLOKIROVKA-Setup.exe` and `BLOKIROVKA-Portable.zip`) are written to `dist/`. Local settings and logs live in `%LOCALAPPDATA%\Blokirovka`.
 
-## Лицензия
+## License
 
 [MIT](LICENSE)

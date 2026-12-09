@@ -63,8 +63,8 @@ fn embed_icon() {
     let rc_body = format!(
         "IDI_ICON1 ICON \"{icon_path}\"\n\
          1 VERSIONINFO\n\
-         FILEVERSION 0,1,0,0\n\
-         PRODUCTVERSION 0,1,0,0\n\
+         FILEVERSION 0,1,1,0\n\
+         PRODUCTVERSION 0,1,1,0\n\
          FILEFLAGSMASK 0x3fL\n\
          FILEFLAGS 0x0L\n\
          FILEOS 0x40004L\n\
@@ -77,11 +77,11 @@ fn embed_icon() {
              BEGIN\n\
                VALUE \"CompanyName\", \"BLOKIROVKA\"\n\
                VALUE \"FileDescription\", \"BLOKIROVKA\"\n\
-               VALUE \"FileVersion\", \"0.1.0.0\"\n\
+               VALUE \"FileVersion\", \"0.1.1.0\"\n\
                VALUE \"InternalName\", \"BLOKIROVKA\"\n\
                VALUE \"OriginalFilename\", \"BLOKIROVKA.exe\"\n\
                VALUE \"ProductName\", \"BLOKIROVKA\"\n\
-               VALUE \"ProductVersion\", \"0.1.0.0\"\n\
+               VALUE \"ProductVersion\", \"0.1.1.0\"\n\
              END\n\
            END\n\
            BLOCK \"VarFileInfo\"\n\
@@ -127,8 +127,8 @@ fn embed_icon() {
     let vpn_rc_body = format!(
         "IDI_ICON1 ICON \"{icon_path}\"\n\
          1 VERSIONINFO\n\
-         FILEVERSION 0,1,0,0\n\
-         PRODUCTVERSION 0,1,0,0\n\
+         FILEVERSION 0,1,1,0\n\
+         PRODUCTVERSION 0,1,1,0\n\
          FILEFLAGSMASK 0x3fL\n\
          FILEFLAGS 0x0L\n\
          FILEOS 0x40004L\n\
@@ -141,11 +141,11 @@ fn embed_icon() {
              BEGIN\n\
                VALUE \"CompanyName\", \"BLOKIROVKA\"\n\
                VALUE \"FileDescription\", \"BLOKIROVKA-VPN\"\n\
-               VALUE \"FileVersion\", \"0.1.0.0\"\n\
+               VALUE \"FileVersion\", \"0.1.1.0\"\n\
                VALUE \"InternalName\", \"BLOKIROVKA-VPN\"\n\
                VALUE \"OriginalFilename\", \"BLOKIROVKA-VPN.exe\"\n\
                VALUE \"ProductName\", \"BLOKIROVKA-VPN\"\n\
-               VALUE \"ProductVersion\", \"0.1.0.0\"\n\
+               VALUE \"ProductVersion\", \"0.1.1.0\"\n\
              END\n\
            END\n\
            BLOCK \"VarFileInfo\"\n\
