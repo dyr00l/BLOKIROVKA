@@ -1,0 +1,901 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>BLOKIROVKA — VPN + Zapret + TgWsProxy в одном приложении</title>
+  <meta name="description" content="Нативное Windows-приложение на Rust: умный Auto-маршрутизатор, встроенный обход DPI (Zapret), локальный и TUN VPN с подбором серверов и TgWsProxy для Telegram." />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet" />
+  <style>
+    :root {
+      --bg: #0B0D11;
+      --bg-raised: #0E1015;
+      --card: #101217;
+      --card-hover: #161920;
+      --field: #0B0D11;
+      --stroke: #1D2128;
+      --stroke-strong: #2E343F;
+      --text: #F2F4F8;
+      --text-dim: #C6CCD8;
+      --text-faint: #8C93A2;
+      --accent: #74D696;
+      --warn: #ECC566;
+      --danger: #FF929F;
+      --radius-card: 20px;
+      --radius-ctrl: 12px;
+      --radius-pill: 999px;
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    html { scroll-behavior: smooth; }
+    body {
+      background: var(--bg);
+      color: var(--text);
+      font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+      line-height: 1.55;
+      -webkit-font-smoothing: antialiased;
+      overflow-x: hidden;
+    }
+
+    a { color: inherit; text-decoration: none; }
+    button { font: inherit; color: inherit; cursor: pointer; background: none; border: none; }
+
+    .container {
+      width: 100%;
+      max-width: 1120px;
+      margin: 0 auto;
+      padding: 0 24px;
+    }
+
+    /* Header */
+    header {
+      position: sticky;
+      top: 0;
+      z-index: 50;
+      background: rgba(11, 13, 17, 0.86);
+      backdrop-filter: blur(14px);
+      border-bottom: 1px solid var(--stroke);
+    }
+    .nav {
+      height: 68px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+    }
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      font-weight: 700;
+      font-size: 16px;
+      letter-spacing: 0.04em;
+    }
+    .brand-dot {
+      width: 11px;
+      height: 11px;
+      border-radius: 999px;
+      background: var(--accent);
+      box-shadow: 0 0 16px rgba(116, 214, 150, 0.55);
+    }
+    .nav-links {
+      display: flex;
+      align-items: center;
+      gap: 24px;
+      color: var(--text-faint);
+      font-size: 14px;
+      font-weight: 500;
+    }
+    .nav-links a:hover { color: var(--text); }
+    .nav-actions { display: flex; align-items: center; gap: 10px; }
+
+    /* Pills & Buttons */
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+      height: 40px;
+      padding: 0 18px;
+      border-radius: var(--radius-pill);
+      font-size: 13.5px;
+      font-weight: 600;
+      transition: background 0.16s ease, border-color 0.16s ease, transform 0.12s ease;
+    }
+    .btn:active { transform: translateY(1px); }
+    .btn-primary {
+      background: var(--accent);
+      color: #08120B;
+    }
+    .btn-primary:hover { background: #86E0A5; }
+    .btn-dark {
+      background: var(--card);
+      border: 1px solid var(--stroke-strong);
+      color: var(--text);
+    }
+    .btn-dark:hover { background: var(--card-hover); border-color: #3D4554; }
+    .btn-ghost {
+      color: var(--text-dim);
+      border: 1px solid var(--stroke);
+    }
+    .btn-ghost:hover { background: var(--card); color: var(--text); }
+
+    .pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+      padding: 5px 12px;
+      border-radius: var(--radius-pill);
+      font-size: 12px;
+      font-weight: 500;
+      border: 1px solid var(--stroke);
+      background: var(--card);
+      color: var(--text-dim);
+    }
+    .pill-ok {
+      border-color: rgba(116, 214, 150, 0.35);
+      background: rgba(116, 214, 150, 0.10);
+      color: var(--accent);
+    }
+    .pill-warn {
+      border-color: rgba(236, 197, 102, 0.35);
+      background: rgba(236, 197, 102, 0.10);
+      color: var(--warn);
+    }
+
+    /* Hero */
+    .hero {
+      padding: 72px 0 56px;
+      display: grid;
+      grid-template-columns: 1.05fr 0.95fr;
+      gap: 36px;
+      align-items: center;
+    }
+    .hero-tag { margin-bottom: 18px; }
+    .hero h1 {
+      font-size: clamp(34px, 4.4vw, 52px);
+      line-height: 1.08;
+      letter-spacing: -0.025em;
+      font-weight: 700;
+      margin-bottom: 18px;
+    }
+    .hero h1 span { color: var(--accent); }
+    .hero-sub {
+      font-size: 16px;
+      color: var(--text-dim);
+      max-width: 540px;
+      margin-bottom: 28px;
+    }
+
+    /* OS Switcher + Download Box */
+    .download-box {
+      background: var(--card);
+      border: 1px solid var(--stroke);
+      border-radius: var(--radius-card);
+      padding: 18px;
+    }
+    .os-tabs {
+      display: inline-flex;
+      gap: 6px;
+      padding: 4px;
+      background: var(--field);
+      border: 1px solid var(--stroke);
+      border-radius: var(--radius-pill);
+      margin-bottom: 16px;
+    }
+    .os-tab {
+      padding: 6px 14px;
+      border-radius: var(--radius-pill);
+      font-size: 12.5px;
+      font-weight: 500;
+      color: var(--text-faint);
+      transition: all 0.15s ease;
+    }
+    .os-tab.active {
+      background: var(--card-hover);
+      color: var(--text);
+      border: 1px solid var(--stroke-strong);
+    }
+    .dl-actions {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px;
+      align-items: center;
+    }
+    .dl-meta {
+      margin-top: 12px;
+      font-size: 12.5px;
+      color: var(--text-faint);
+      display: flex;
+      flex-wrap: wrap;
+      gap: 14px;
+    }
+    .dl-unavailable {
+      display: none;
+      padding: 12px 14px;
+      background: var(--field);
+      border: 1px solid var(--stroke);
+      border-radius: var(--radius-ctrl);
+      font-size: 13px;
+      color: var(--text-dim);
+    }
+    .dl-unavailable strong { color: var(--warn); }
+
+    /* Interactive App Preview */
+    .app-window {
+      background: var(--card);
+      border: 1px solid var(--stroke-strong);
+      border-radius: var(--radius-card);
+      overflow: hidden;
+      box-shadow: 0 24px 64px rgba(0, 0, 0, 0.55);
+    }
+    .app-titlebar {
+      height: 40px;
+      padding: 0 16px;
+      border-bottom: 1px solid var(--stroke);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      font-size: 12px;
+      color: var(--text-faint);
+      background: var(--bg-raised);
+    }
+    .app-dots { display: flex; gap: 7px; }
+    .app-dots i {
+      width: 9px; height: 9px; border-radius: 999px; display: block;
+      background: var(--stroke-strong);
+    }
+    .app-body {
+      display: grid;
+      grid-template-columns: 148px 1fr;
+      min-height: 332px;
+    }
+    .app-sidebar {
+      border-right: 1px solid var(--stroke);
+      padding: 12px 10px;
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+      background: var(--bg-raised);
+    }
+    .app-nav-item {
+      text-align: left;
+      padding: 9px 12px;
+      border-radius: 10px;
+      font-size: 13px;
+      font-weight: 500;
+      color: var(--text-faint);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      transition: background 0.14s ease, color 0.14s ease;
+    }
+    .app-nav-item:hover { background: var(--card-hover); color: var(--text-dim); }
+    .app-nav-item.active {
+      background: rgba(116, 214, 150, 0.12);
+      color: var(--accent);
+    }
+    .app-content { padding: 18px; }
+    .app-panel { display: none; }
+    .app-panel.active { display: block; animation: fadeIn 0.18s ease; }
+    @keyframes fadeIn { from { opacity: 0; transform: translateY(3px); } to { opacity: 1; transform: none; } }
+
+    .mini-hero {
+      background: var(--field);
+      border: 1px solid var(--stroke);
+      border-radius: 14px;
+      padding: 14px 16px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      margin-bottom: 12px;
+    }
+    .mini-status { display: flex; align-items: center; gap: 12px; }
+    .orb {
+      width: 34px; height: 34px; border-radius: 999px;
+      border: 2px solid var(--accent);
+      background: rgba(116, 214, 150, 0.14);
+      display: grid; place-items: center;
+      color: var(--accent); font-size: 14px; font-weight: 700;
+      flex-shrink: 0;
+    }
+    .mini-title { font-size: 14px; font-weight: 600; }
+    .mini-sub { font-size: 12px; color: var(--text-faint); }
+    .mini-grid {
+      display: grid;
+      grid-template-columns: repeat(2, 1fr);
+      gap: 8px;
+    }
+    .mini-card {
+      background: var(--field);
+      border: 1px solid var(--stroke);
+      border-radius: 12px;
+      padding: 10px 12px;
+    }
+    .mini-card .k { font-size: 11.5px; color: var(--text-faint); }
+    .mini-card .v { font-size: 13px; font-weight: 600; margin-top: 2px; }
+    .ok-txt { color: var(--accent); }
+    .warn-txt { color: var(--warn); }
+
+    /* Sections */
+    section { padding: 56px 0; border-top: 1px solid var(--stroke); }
+    .sec-head { margin-bottom: 28px; }
+    .sec-eyebrow {
+      font-size: 11.5px;
+      letter-spacing: 0.12em;
+      text-transform: uppercase;
+      color: var(--accent);
+      font-weight: 600;
+      margin-bottom: 6px;
+    }
+    .sec-title { font-size: 28px; font-weight: 700; letter-spacing: -0.02em; }
+    .sec-desc { color: var(--text-faint); font-size: 15px; margin-top: 6px; max-width: 640px; }
+
+    .grid-3 {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 16px;
+    }
+    .grid-2 {
+      display: grid;
+      grid-template-columns: repeat(2, 1fr);
+      gap: 16px;
+    }
+    .card {
+      background: var(--card);
+      border: 1px solid var(--stroke);
+      border-radius: var(--radius-card);
+      padding: 22px;
+      transition: border-color 0.15s ease, background 0.15s ease;
+    }
+    .card:hover { border-color: var(--stroke-strong); background: var(--card-hover); }
+    .card h3 { font-size: 16px; font-weight: 600; margin-bottom: 8px; display: flex; align-items: center; gap: 8px; }
+    .card p { font-size: 13.5px; color: var(--text-dim); }
+
+    /* Services bar */
+    .services-wrap {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px;
+    }
+    .svc-chip {
+      background: var(--card);
+      border: 1px solid var(--stroke);
+      border-radius: var(--radius-pill);
+      padding: 8px 14px;
+      font-size: 13px;
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+    }
+    .svc-chip span.route {
+      font-size: 11px;
+      padding: 2px 8px;
+      border-radius: 999px;
+      background: rgba(116, 214, 150, 0.12);
+      color: var(--accent);
+    }
+    .svc-chip span.route.warn {
+      background: rgba(236, 197, 102, 0.14);
+      color: var(--warn);
+    }
+
+    /* Code box */
+    .code-box {
+      background: var(--field);
+      border: 1px solid var(--stroke);
+      border-radius: var(--radius-ctrl);
+      padding: 14px 16px;
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 12.5px;
+      color: var(--text-dim);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      overflow-x: auto;
+    }
+    .copy-btn {
+      flex-shrink: 0;
+      padding: 5px 12px;
+      border-radius: 999px;
+      font-family: 'Inter', sans-serif;
+      font-size: 12px;
+      font-weight: 500;
+      background: var(--card);
+      border: 1px solid var(--stroke-strong);
+      color: var(--text-dim);
+    }
+    .copy-btn:hover { color: var(--text); background: var(--card-hover); }
+
+    /* FAQ */
+    .faq-list { display: flex; flex-direction: column; gap: 10px; }
+    .faq-item {
+      background: var(--card);
+      border: 1px solid var(--stroke);
+      border-radius: 16px;
+      overflow: hidden;
+    }
+    .faq-q {
+      width: 100%;
+      text-align: left;
+      padding: 16px 20px;
+      font-size: 14.5px;
+      font-weight: 600;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+    }
+    .faq-q:hover { background: var(--card-hover); }
+    .faq-a {
+      display: none;
+      padding: 0 20px 16px;
+      font-size: 13.5px;
+      color: var(--text-dim);
+    }
+    .faq-item.open .faq-a { display: block; }
+    .faq-item.open .faq-plus { transform: rotate(45deg); color: var(--accent); }
+    .faq-plus { transition: transform 0.15s ease; color: var(--text-faint); font-size: 18px; }
+
+    footer {
+      border-top: 1px solid var(--stroke);
+      padding: 28px 0 40px;
+      color: var(--text-faint);
+      font-size: 13px;
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      gap: 12px;
+    }
+    .toast {
+      position: fixed;
+      bottom: 24px;
+      right: 24px;
+      background: var(--card-hover);
+      border: 1px solid var(--accent);
+      color: var(--text);
+      padding: 10px 16px;
+      border-radius: 999px;
+      font-size: 13px;
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 0.18s ease, transform 0.18s ease;
+      transform: translateY(8px);
+      z-index: 100;
+    }
+    .toast.show { opacity: 1; transform: translateY(0); }
+
+    @media (max-width: 900px) {
+      .hero { grid-template-columns: 1fr; padding-top: 40px; }
+      .grid-3, .grid-2 { grid-template-columns: 1fr; }
+      .nav-links { display: none; }
+      .app-body { grid-template-columns: 1fr; }
+      .app-sidebar { flex-direction: row; overflow-x: auto; border-right: none; border-bottom: 1px solid var(--stroke); }
+    }
+  </style>
+</head>
+<body>
+
+<header>
+  <div class="container nav">
+    <a href="#" class="brand">
+      <span class="brand-dot"></span>
+      <span>BLOKIROVKA</span>
+    </a>
+    <nav class="nav-links">
+      <a href="#features">Возможности</a>
+      <a href="#services">Сервисы</a>
+      <a href="#build">Сборка</a>
+      <a href="#faq">FAQ</a>
+    </nav>
+    <div class="nav-actions">
+      <a class="btn btn-ghost" href="https://github.com/dyr00l/BLOKIROVKA" target="_blank" rel="noopener">GitHub</a>
+      <a class="btn btn-primary" id="hdr-dl" href="https://github.com/dyr00l/BLOKIROVKA/releases/download/v0.1.0/BLOKIROVKA-Setup.exe">Скачать</a>
+    </div>
+  </div>
+</header>
+
+<main class="container">
+  <section class="hero" style="border-top:none;">
+    <div>
+      <div class="hero-tag">
+        <span class="pill pill-ok" id="ver-pill">● v0.1.0 · Open Source · MIT</span>
+      </div>
+      <h1>Одно окно вместо <span>VPN, Zapret и TgWsProxy</span></h1>
+      <p class="hero-sub">
+        Лёгкое нативное приложение на Rust для Windows. Само проверяет сайты, включает Zapret без внешнего winws.exe,
+        подбирает быстрый VPN-сервер и поднимает прокси для Telegram — без лишних окон и ручной возни.
+      </p>
+
+      <div class="download-box" id="download">
+        <div class="os-tabs" role="tablist">
+          <button class="os-tab active" data-os="win">Windows x64</button>
+          <button class="os-tab" data-os="mac">macOS</button>
+          <button class="os-tab" data-os="linux">Linux</button>
+        </div>
+
+        <div id="os-win">
+          <div class="dl-actions">
+            <a class="btn btn-primary" id="btn-setup" href="https://github.com/dyr00l/BLOKIROVKA/releases/download/v0.1.0/BLOKIROVKA-Setup.exe">
+              Скачать установщик (.exe)
+            </a>
+            <a class="btn btn-dark" id="btn-portable" href="https://github.com/dyr00l/BLOKIROVKA/releases/download/v0.1.0/BLOKIROVKA.exe">
+              Портативная версия
+            </a>
+            <a class="btn btn-ghost" href="https://github.com/dyr00l/BLOKIROVKA/releases" target="_blank" rel="noopener">
+              Все релизы
+            </a>
+          </div>
+          <div class="dl-meta">
+            <span>Windows 10 / 11 (x64)</span>
+            <span>Размер ~11–15 МБ</span>
+            <span>Автономный Rust-бинарник</span>
+          </div>
+        </div>
+
+        <div id="os-mac" class="dl-unavailable">
+          <strong>macOS — в разработке.</strong> Текущая версия опирается на WinDivert и Win32 API.
+          Следите за обновлениями в <a href="https://github.com/dyr00l/BLOKIROVKA/releases" target="_blank" rel="noopener" style="text-decoration:underline;color:var(--text);">GitHub Releases</a>.
+        </div>
+
+        <div id="os-linux" class="dl-unavailable">
+          <strong>Linux — в разработке.</strong> Встроенный Zapret и системные сервисы сейчас привязаны к Windows.
+          Исходный код открыт на <a href="https://github.com/dyr00l/BLOKIROVKA" target="_blank" rel="noopener" style="text-decoration:underline;color:var(--text);">GitHub</a>.
+        </div>
+      </div>
+    </div>
+
+    <div class="app-window" aria-label="Интерактивное превью интерфейса">
+      <div class="app-titlebar">
+        <div class="app-dots"><i></i><i></i><i></i></div>
+        <span>BLOKIROVKA · Панель управления</span>
+        <span style="color:var(--accent);">● Онлайн</span>
+      </div>
+      <div class="app-body">
+        <div class="app-sidebar">
+          <button class="app-nav-item active" data-tab="home">Обзор</button>
+          <button class="app-nav-item" data-tab="vpn">VPN</button>
+          <button class="app-nav-item" data-tab="zapret">Zapret</button>
+          <button class="app-nav-item" data-tab="tgws">TgWsProxy</button>
+        </div>
+        <div class="app-content">
+          <div class="app-panel active" id="tab-home">
+            <div class="mini-hero">
+              <div class="mini-status">
+                <div class="orb">✓</div>
+                <div>
+                  <div class="mini-title">Авто-режим активен</div>
+                  <div class="mini-sub">Запоминает рабочий путь для каждой сети</div>
+                </div>
+              </div>
+              <span class="pill pill-ok">Защищено</span>
+            </div>
+            <div class="mini-grid">
+              <div class="mini-card">
+                <div class="k">VPN</div>
+                <div class="v ok-txt">Раздельный · 42 мс</div>
+              </div>
+              <div class="mini-card">
+                <div class="k">Zapret</div>
+                <div class="v ok-txt">Профиль ALT11</div>
+              </div>
+              <div class="mini-card">
+                <div class="k">TgWsProxy</div>
+                <div class="v ok-txt">127.0.0.1:1080</div>
+              </div>
+              <div class="mini-card">
+                <div class="k">Игровой режим</div>
+                <div class="v warn-txt">Пауза фоновых проб</div>
+              </div>
+            </div>
+          </div>
+
+          <div class="app-panel" id="tab-vpn">
+            <div class="mini-hero">
+              <div class="mini-status">
+                <div class="orb">⚡</div>
+                <div>
+                  <div class="mini-title">Подбор лучшего сервера</div>
+                  <div class="mini-sub">Параллельная проверка ChatGPT, Gemini, Spotify</div>
+                </div>
+              </div>
+              <button class="btn btn-dark" style="height:32px;padding:0 12px;font-size:12px;" id="sim-bench">Подобрать лучший</button>
+            </div>
+            <div class="mini-grid">
+              <div class="mini-card">
+                <div class="k">🇳🇱 Нидерланды · VLESS</div>
+                <div class="v ok-txt">3/3 · 41 мс</div>
+              </div>
+              <div class="mini-card">
+                <div class="k">🇫🇷 Франция · REALITY</div>
+                <div class="v ok-txt">3/3 · 54 мс</div>
+              </div>
+              <div class="mini-card">
+                <div class="k">Подписки</div>
+                <div class="v">v2rayNG / v2rayTun</div>
+              </div>
+              <div class="mini-card">
+                <div class="k">Правила</div>
+                <div class="v">Экспорт / Импорт JSON</div>
+              </div>
+            </div>
+          </div>
+
+          <div class="app-panel" id="tab-zapret">
+            <div class="mini-hero">
+              <div class="mini-status">
+                <div class="orb">🛡</div>
+                <div>
+                  <div class="mini-title">Встроенный движок sonicdpi</div>
+                  <div class="mini-sub">Без отдельных .bat и winws.exe</div>
+                </div>
+              </div>
+              <span class="pill pill-ok">ALT11</span>
+            </div>
+            <div class="mini-grid">
+              <div class="mini-card">
+                <div class="k">Профили</div>
+                <div class="v">Фильтр «Рабочие / Все»</div>
+              </div>
+              <div class="mini-card">
+                <div class="k">Flowseal</div>
+                <div class="v">Поддержка пакетов</div>
+              </div>
+              <div class="mini-card">
+                <div class="k">Сенсор блокировок</div>
+                <div class="v ok-txt">Живой перехват WinDivert</div>
+              </div>
+              <div class="mini-card">
+                <div class="k">Античит / Игры</div>
+                <div class="v warn-txt">Без лишнего вмешательства</div>
+              </div>
+            </div>
+          </div>
+
+          <div class="app-panel" id="tab-tgws">
+            <div class="mini-hero">
+              <div class="mini-status">
+                <div class="orb">✈</div>
+                <div>
+                  <div class="mini-title">Встроенный MTProto / WS</div>
+                  <div class="mini-sub">Автовосстановление медиа-каналов</div>
+                </div>
+              </div>
+              <button class="btn btn-dark" style="height:32px;padding:0 12px;font-size:12px;" data-copy="tg://proxy?server=127.0.0.1&port=1080&secret=dd00000000000000000000000000000000">Скопировать tg://</button>
+            </div>
+            <div class="mini-grid">
+              <div class="mini-card">
+                <div class="k">Запуск</div>
+                <div class="v ok-txt">Внутри процесса</div>
+              </div>
+              <div class="mini-card">
+                <div class="k">Трафик</div>
+                <div class="v">Медиа + звонки без лагов</div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section id="features">
+    <div class="sec-head">
+      <div class="sec-eyebrow">Архитектура</div>
+      <h2 class="sec-title">Минимум процессов — максимум контроля</h2>
+      <p class="sec-desc">Обход DPI и Telegram-прокси вшиты прямо в один Rust-бинарник. Внешним остаётся только sing-box для системного TUN.</p>
+    </div>
+    <div class="grid-3">
+      <div class="card">
+        <h3>⚡ Умный Auto-маршрутизатор</h3>
+        <p>Эскалация по факту блокировки: напрямую → Zapret → точечный VPN. Рабочие профили и серверы кэшируются отдельно для каждой сети.</p>
+      </div>
+      <div class="card">
+        <h3>🌐 Быстрый подбор VPN</h3>
+        <p>Параллельный TCP-предфильтр и проверка реальных сайтов через изолированный SOCKS5 без разрыва текущего соединения.</p>
+      </div>
+      <div class="card">
+        <h3>🎮 Дружелюбен к играм</h3>
+        <p>Игровой режим приостанавливает фоновые пробы при полноэкранной игре, а обнаруженную игру можно исключить из VPN в один клик.</p>
+      </div>
+      <div class="card">
+        <h3>🛡 Встроенный Zapret</h3>
+        <p>Движок sonicdpi + WinDivert работает внутри процесса и при необходимости подхватывает обновлённые профили Flowseal.</p>
+      </div>
+      <div class="card">
+        <h3>✈ TgWsProxy без exe</h3>
+        <p>Отдельная tokio-задача с автоопределением зависших медиа-потоков Telegram и быстрым подключением по ссылке tg://.</p>
+      </div>
+      <div class="card">
+        <h3>📦 Чистый интерфейс</h3>
+        <p>Живёт в трее, не грузит CPU/RAM, поддерживает перенос длинных логов, экспорт/импорт правил и светлую/тёмную тему Windows.</p>
+      </div>
+    </div>
+  </section>
+
+  <section id="services">
+    <div class="sec-head">
+      <div class="sec-eyebrow">Маршрутизация</div>
+      <h2 class="sec-title">Каждый сервис идёт своим путём</h2>
+      <p class="sec-desc">Игры и локальные сайты не попадают в лишний туннель, пока нужные сервисы стабильно открываются.</p>
+    </div>
+    <div class="services-wrap">
+      <div class="svc-chip">YouTube <span class="route">Zapret</span></div>
+      <div class="svc-chip">Discord <span class="route">Zapret + UDP</span></div>
+      <div class="svc-chip">Telegram <span class="route">TgWsProxy</span></div>
+      <div class="svc-chip">ChatGPT <span class="route warn">VPN</span></div>
+      <div class="svc-chip">Gemini <span class="route warn">VPN</span></div>
+      <div class="svc-chip">Grok <span class="route warn">VPN</span></div>
+      <div class="svc-chip">Spotify <span class="route warn">VPN</span></div>
+      <div class="svc-chip">Twitch <span class="route">Zapret</span></div>
+      <div class="svc-chip">GitHub <span class="route">Напрямую / Auto</span></div>
+      <div class="svc-chip">Steam / Игры <span class="route">Напрямую</span></div>
+    </div>
+  </section>
+
+  <section id="build">
+    <div class="sec-head">
+      <div class="sec-eyebrow">Open Source</div>
+      <h2 class="sec-title">Сборка из исходников</h2>
+      <p class="sec-desc">Весь код открыт под лицензией MIT. Для сборки на Windows нужен только Rust (GNU-тулчейн подтянется сам).</p>
+    </div>
+    <div class="grid-2">
+      <div class="card">
+        <h3>1. Клонировать репозиторий</h3>
+        <p style="margin-bottom:12px;">Скачайте исходный код и перейдите в папку проекта:</p>
+        <div class="code-box">
+          <code>git clone https://github.com/dyr00l/BLOKIROVKA.git &amp;&amp; cd BLOKIROVKA</code>
+          <button class="copy-btn" data-copy="git clone https://github.com/dyr00l/BLOKIROVKA.git && cd BLOKIROVKA">Копировать</button>
+        </div>
+      </div>
+      <div class="card">
+        <h3>2. Запустить тесты и сборку</h3>
+        <p style="margin-bottom:12px;">Соберёт релизный бинарник, установщик и проверит окружение:</p>
+        <div class="code-box">
+          <code>cargo test; .\build.ps1 -Dist -Check</code>
+          <button class="copy-btn" data-copy="cargo test; .\build.ps1 -Dist -Check">Копировать</button>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section id="faq">
+    <div class="sec-head">
+      <div class="sec-eyebrow">FAQ</div>
+      <h2 class="sec-title">Частые вопросы</h2>
+    </div>
+    <div class="faq-list">
+      <div class="faq-item">
+        <button class="faq-q">Нужны ли права администратора? <span class="faq-plus">+</span></button>
+        <div class="faq-a">Для локального прокси, TgWsProxy и интерфейса права не нужны. Для системного TUN (VPN) и драйвера WinDivert (Zapret) достаточно один раз подтвердить UAC — дальше приложение умеет запускаться без повторных запросов.</div>
+      </div>
+      <div class="faq-item">
+        <button class="faq-q">Где хранятся настройки, подписки и логи? <span class="faq-plus">+</span></button>
+        <div class="faq-a">Все данные хранятся локально на вашем ПК в <code>%LOCALAPPDATA%\Blokirovka</code> (<code>config.toml</code>, <code>learned.json</code>, <code>logs\</code>). Никакой телеметрии нет.</div>
+      </div>
+      <div class="faq-item">
+        <button class="faq-q">Почему в играх не растёт пинг? <span class="faq-plus">+</span></button>
+        <div class="faq-a">В раздельном режиме в VPN идут только домены из белого списка, а во время полноэкранной игры фоновые проверки автоматически ставятся на паузу. При необходимости процесс игры можно добавить в исключения VPN в 1 клик.</div>
+      </div>
+      <div class="faq-item">
+        <button class="faq-q">Планируются ли версии для Linux и macOS? <span class="faq-plus">+</span></button>
+        <div class="faq-a">Сейчас движок опирается на Windows WinDivert и Win32 API, поэтому официально поддерживается Windows 10/11 (x64). Поддержка других ОС рассматривается в будущих релизах.</div>
+      </div>
+    </div>
+  </section>
+</main>
+
+<footer class="container">
+  <span>BLOKIROVKA · MIT License · Открытый исходный код</span>
+  <span>
+    <a href="https://github.com/dyr00l/BLOKIROVKA" target="_blank" rel="noopener">GitHub</a> ·
+    <a href="https://github.com/dyr00l/BLOKIROVKA/releases" target="_blank" rel="noopener">Релизы</a>
+  </span>
+</footer>
+
+<div class="toast" id="toast">Скопировано в буфер обмена</div>
+
+<script>
+  const toast = document.getElementById('toast');
+  function showToast(msg) {
+    toast.textContent = msg;
+    toast.classList.add('show');
+    clearTimeout(window.__toastTimer);
+    window.__toastTimer = setTimeout(() => toast.classList.remove('show'), 2200);
+  }
+
+  // OS switcher
+  document.querySelectorAll('.os-tab').forEach(btn => {
+    btn.addEventListener('click', () => {
+      document.querySelectorAll('.os-tab').forEach(b => b.classList.remove('active'));
+      btn.classList.add('active');
+      const os = btn.dataset.os;
+      document.getElementById('os-win').style.display = os === 'win' ? 'block' : 'none';
+      document.getElementById('os-mac').style.display = os === 'mac' ? 'block' : 'none';
+      document.getElementById('os-linux').style.display = os === 'linux' ? 'block' : 'none';
+    });
+  });
+
+  // App preview tabs
+  document.querySelectorAll('.app-nav-item').forEach(btn => {
+    btn.addEventListener('click', () => {
+      document.querySelectorAll('.app-nav-item').forEach(b => b.classList.remove('active'));
+      btn.classList.add('active');
+      const id = 'tab-' + btn.dataset.tab;
+      document.querySelectorAll('.app-panel').forEach(p => p.classList.toggle('active', p.id === id));
+    });
+  });
+
+  // Simulated benchmark button in preview
+  const simBtn = document.getElementById('sim-bench');
+  if (simBtn) {
+    let running = false;
+    simBtn.addEventListener('click', () => {
+      if (running) {
+        running = false;
+        simBtn.textContent = 'Подобрать лучший';
+        showToast('Подбор отменён');
+        return;
+      }
+      running = true;
+      let step = 1;
+      simBtn.textContent = 'Подбор 1/12';
+      const timer = setInterval(() => {
+        if (!running) { clearInterval(timer); return; }
+        step += 3;
+        if (step >= 12) {
+          running = false;
+          clearInterval(timer);
+          simBtn.textContent = 'Подобрать лучший';
+          showToast('Выбран лучший сервер: Нидерланды (41 мс)');
+        } else {
+          simBtn.textContent = `Подбор ${step}/12`;
+        }
+      }, 380);
+    });
+  }
+
+  // Copy buttons
+  document.querySelectorAll('[data-copy]').forEach(btn => {
+    btn.addEventListener('click', async () => {
+      try {
+        await navigator.clipboard.writeText(btn.dataset.copy);
+        showToast('Скопировано в буфер обмена');
+      } catch {
+        showToast('Не удалось скопировать');
+      }
+    });
+  });
+
+  // FAQ accordion
+  document.querySelectorAll('.faq-q').forEach(btn => {
+    btn.addEventListener('click', () => {
+      btn.parentElement.classList.toggle('open');
+    });
+  });
+
+  // Auto-sync latest GitHub Release tag & download links
+  fetch('https://api.github.com/repos/dyr00l/BLOKIROVKA/releases/latest')
+    .then(r => r.ok ? r.json() : null)
+    .then(rel => {
+      if (!rel || !rel.tag_name) return;
+      document.getElementById('ver-pill').textContent = `● ${rel.tag_name} · Open Source · MIT`;
+      const assets = rel.assets || [];
+      const setup = assets.find(a => a.name.toLowerCase().includes('setup'));
+      const portable = assets.find(a => a.name.toLowerCase().endsWith('.exe') && !a.name.toLowerCase().includes('setup'));
+      if (setup) {
+        document.getElementById('btn-setup').href = setup.browser_download_url;
+        document.getElementById('hdr-dl').href = setup.browser_download_url;
+      }
+      if (portable) {
+        document.getElementById('btn-portable').href = portable.browser_download_url;
+      }
+    })
+    .catch(() => {});
+</script>
+</body>
+</html>
