@@ -30,14 +30,6 @@
   <script src="https://cdn.jsdelivr.net/npm/gsap@3.12.5/dist/gsap.min.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/gsap@3.12.5/dist/ScrollTrigger.min.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/lenis@1.1.13/dist/lenis.min.js"></script>
-  <script type="importmap">
-  {
-    "imports": {
-      "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js",
-      "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"
-    }
-  }
-  </script>
 
   <script type="application/ld+json">
   {
@@ -64,7 +56,7 @@
       --accent: #74d696;
       --accent-soft: rgba(116, 214, 150, 0.14);
       --warn: #ecc566;
-      --danger: #ff929f;
+      --danger: #ff7a8a;
 
       /* Exact BLOKIROVKA app palette */
       --app-bg: #0B0D11;
@@ -79,6 +71,7 @@
       --app-text-dim: #C6CCD8;
       --app-text-faint: #848C9C;
 
+      --ease: cubic-bezier(0.22, 1, 0.36, 1);
       --ease-expo: cubic-bezier(0.16, 1, 0.3, 1);
     }
 
@@ -86,7 +79,7 @@
 
     html, body {
       background:
-        radial-gradient(ellipse 75% 42% at 50% -6%, rgba(116, 214, 150, 0.12), transparent 72%),
+        radial-gradient(ellipse 75% 40% at 50% -6%, rgba(116, 214, 150, 0.12), transparent 72%),
         var(--bg);
       color: var(--text);
       font-family: "Manrope", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
@@ -99,210 +92,227 @@
     button { font-family: inherit; border: none; background: none; color: inherit; cursor: pointer; }
 
     .scroll-line-top {
-      position: fixed; top: 0; left: 0; height: 2px; width: 0%; z-index: 200;
+      position: fixed; top: 0; left: 0; height: 2px; width: 0%; z-index: 250;
       background: linear-gradient(90deg, var(--accent), #ffffff);
       box-shadow: 0 0 12px rgba(116, 214, 150, 0.85);
     }
 
-    /* Clean Thin Header */
-    .topbar {
-      position: fixed; top: 0; left: 0; right: 0; z-index: 150; height: 56px;
-      background: rgba(5, 6, 8, 0.68);
-      backdrop-filter: saturate(160%) blur(18px);
-      -webkit-backdrop-filter: saturate(160%) blur(18px);
-      border-bottom: 1px solid rgba(255, 255, 255, 0.06);
-    }
-    .topbar-inner {
-      max-width: 1200px; height: 100%; margin: 0 auto; padding: 0 24px;
-      display: flex; align-items: center; justify-content: space-between;
-    }
-    .brand { display: inline-flex; align-items: center; gap: 9px; font-size: 13.5px; font-weight: 800; letter-spacing: 0.08em; }
-    .brand img { width: 22px; height: 22px; border-radius: 6px; }
-    .nav { display: flex; align-items: center; gap: 28px; }
-    .nav a { font-size: 13px; font-weight: 500; color: var(--text-dim); transition: color 0.2s; }
-    .nav a:hover { color: #ffffff; }
-    .nav-cta {
-      height: 32px; padding: 0 16px; border-radius: 999px;
-      background: rgba(255, 255, 255, 0.08); border: 1px solid rgba(255, 255, 255, 0.14);
-      font-size: 12.5px; font-weight: 600; display: inline-flex; align-items: center; transition: all 0.25s;
-    }
-    .nav-cta:hover { background: var(--accent); border-color: var(--accent); color: #05120a; }
-
-    .container { max-width: 1200px; margin: 0 auto; padding: 0 24px; }
-
-    /* =========================================================================
-       1. STUDIO 3D OPENING PADLOCK HERO (Clean black studio + Real 3D Lock!)
-       ========================================================================= */
-    .lock-track {
-      height: 360vh;
-      position: relative;
-    }
-
-    .lock-sticky {
-      position: sticky;
-      top: 0;
-      height: 100vh;
-      width: 100%;
-      overflow: hidden;
+    /* Weightless Minimal Header (sawiq.org style, no clunky nav bar) */
+    .minimal-header {
+      position: fixed;
+      top: 0; left: 0; right: 0;
+      z-index: 150;
+      padding: 18px 28px;
       display: flex;
-      align-items: center;
-      justify-content: center;
-    }
-
-    #lockCanvas {
-      position: absolute;
-      inset: 0;
-      width: 100%;
-      height: 100%;
-      z-index: 2;
-      pointer-events: none;
-    }
-
-    /* Soft emerald glow that flares ONLY when the 3D lock opens! */
-    .lock-open-flare {
-      position: absolute;
-      width: 540px;
-      height: 540px;
-      border-radius: 50%;
-      background: radial-gradient(circle, rgba(116, 214, 150, 0.42), rgba(116, 214, 150, 0.08) 48%, transparent 72%);
-      filter: blur(36px);
-      z-index: 1;
-      opacity: 0.25;
-      transform: scale(0.75);
-      pointer-events: none;
-      will-change: transform, opacity;
-    }
-
-    /* Hero Title Overlay (clean, NO ugly split!) */
-    .hero-overlay {
-      position: absolute;
-      inset: 0;
-      z-index: 3;
-      display: flex;
-      flex-direction: column;
       align-items: center;
       justify-content: space-between;
-      padding: 88px 24px 66px;
       pointer-events: none;
-      will-change: transform, opacity;
     }
 
-    .hero-wordmark {
-      font-size: clamp(46px, 10.5vw, 148px);
-      font-weight: 800;
-      line-height: 0.94;
-      letter-spacing: -0.04em;
-      background: linear-gradient(180deg, #ffffff 30%, #9fb0c4 100%);
-      -webkit-background-clip: text;
-      -webkit-text-fill-color: transparent;
-      text-align: center;
-      user-select: none;
-    }
-
-    .hero-bottom {
-      display: flex;
-      flex-direction: column;
-      align-items: center;
-      gap: 20px;
-      text-align: center;
+    .mh-left, .mh-right {
       pointer-events: auto;
-    }
-
-    .hero-sub {
-      font-size: clamp(15px, 1.6vw, 19px);
-      color: var(--text-dim);
-      max-width: 520px;
-    }
-
-    .btn-download-hero {
-      height: 50px; padding: 0 30px; border-radius: 999px;
-      background: var(--accent); color: #05130a; font-size: 15px; font-weight: 700;
-      display: inline-flex; align-items: center; gap: 10px;
-      box-shadow: 0 14px 36px rgba(116, 214, 150, 0.28);
-      transition: transform 0.25s ease, box-shadow 0.25s ease;
-    }
-    .btn-download-hero:hover { transform: translateY(-2px); box-shadow: 0 18px 46px rgba(116, 214, 150, 0.45); }
-
-    /* Phase 2 Caption: "Замок открыт" */
-    .unlock-status {
-      position: absolute;
-      top: 13%;
-      left: 50%;
-      transform: translateX(-50%);
-      z-index: 4;
-      text-align: center;
-      opacity: 0;
-      pointer-events: none;
-      will-change: transform, opacity;
-    }
-
-    .unlock-kicker {
-      font-family: "JetBrains Mono", monospace;
-      font-size: 12px;
-      font-weight: 600;
-      color: var(--accent);
-      letter-spacing: 0.14em;
-      text-transform: uppercase;
-      margin-bottom: 8px;
-    }
-
-    .unlock-h2 {
-      font-size: clamp(28px, 4.4vw, 56px);
-      font-weight: 800;
-      letter-spacing: -0.035em;
-      line-height: 1.05;
-    }
-
-    /* 3 Floating 3D Module Cards BURSTING OUT OF THE OPENED LOCK! */
-    .burst-stage {
-      position: absolute;
-      inset: 0;
-      z-index: 5;
-      pointer-events: none;
-      display: flex;
+      display: inline-flex;
       align-items: center;
-      justify-content: center;
-      perspective: 1400px;
+      gap: 10px;
     }
 
-    .burst-card {
-      position: absolute;
-      width: 268px;
-      padding: 22px 24px;
-      border-radius: 22px;
-      background: rgba(14, 19, 25, 0.88);
-      border: 1px solid rgba(116, 214, 150, 0.36);
-      backdrop-filter: blur(20px);
-      box-shadow: 0 28px 70px rgba(0, 0, 0, 0.72), 0 0 40px rgba(116, 214, 150, 0.12);
-      opacity: 0;
-      will-change: transform, opacity;
+    .mh-brand {
+      display: inline-flex;
+      align-items: center;
+      gap: 9px;
+      padding: 7px 14px 7px 9px;
+      border-radius: 999px;
+      background: rgba(11, 13, 17, 0.72);
+      border: 1px solid rgba(255, 255, 255, 0.08);
+      backdrop-filter: blur(14px);
+      font-size: 13px;
+      font-weight: 800;
+      letter-spacing: 0.07em;
     }
+    .mh-brand img { width: 20px; height: 20px; border-radius: 5px; }
 
-    .burst-badge {
+    .mh-os-pill {
+      padding: 6px 12px;
+      border-radius: 999px;
+      background: rgba(116, 214, 150, 0.1);
+      border: 1px solid rgba(116, 214, 150, 0.25);
+      backdrop-filter: blur(14px);
       font-family: "JetBrains Mono", monospace;
       font-size: 11px;
       font-weight: 600;
       color: var(--accent);
-      letter-spacing: 0.08em;
-      margin-bottom: 8px;
-      display: flex;
+      transition: background 0.2s;
+    }
+    .mh-os-pill:hover { background: rgba(116, 214, 150, 0.18); }
+
+    .mh-dl-btn {
+      height: 36px;
+      padding: 0 18px;
+      border-radius: 999px;
+      background: rgba(255, 255, 255, 0.08);
+      border: 1px solid rgba(255, 255, 255, 0.14);
+      backdrop-filter: blur(14px);
+      font-size: 13px;
+      font-weight: 700;
+      color: #ffffff;
+      display: inline-flex;
       align-items: center;
-      justify-content: space-between;
+      gap: 8px;
+      transition: all 0.25s var(--ease);
+    }
+    .mh-dl-btn:hover { background: var(--accent); border-color: var(--accent); color: #05130a; }
+
+    .container { max-width: 1180px; margin: 0 auto; padding: 0 24px; }
+
+    /* =========================================================================
+       1. HERO WITH OUR 3D FLIPPING AVATAR-LOCK (NO HUGE RANDOM LOCK!)
+       ========================================================================= */
+    .hero-track {
+      height: 280vh;
+      position: relative;
     }
 
-    .burst-title { font-size: 22px; font-weight: 800; margin-bottom: 6px; letter-spacing: -0.02em; }
-    .burst-desc { font-size: 13px; color: var(--text-dim); line-height: 1.45; }
-
-    .scroll-cue {
-      position: absolute; bottom: 20px; left: 50%; transform: translateX(-50%);
-      z-index: 4; display: flex; flex-direction: column; align-items: center; gap: 6px;
-      font-size: 10.5px; letter-spacing: 0.14em; text-transform: uppercase; color: var(--text-faint);
-      pointer-events: none;
+    .hero-sticky {
+      position: sticky;
+      top: 0;
+      height: 100vh;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      overflow: hidden;
+      perspective: 1400px;
     }
-    .scroll-cue-line {
-      width: 1px; height: 24px;
+
+    /* 3D Flipping Avatar-Lock Container */
+    .avatar-3d-stage {
+      position: relative;
+      z-index: 5;
+      width: 118px;
+      height: 118px;
+      margin-bottom: 26px;
+      transform-style: preserve-3d;
+      will-change: transform;
+    }
+
+    .avatar-face {
+      position: absolute;
+      inset: 0;
+      border-radius: 28px;
+      backface-visibility: hidden;
+      -webkit-backface-visibility: hidden;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+    }
+
+    /* Front: Our real BLOKIROVKA avatar icon */
+    .avatar-front {
+      background: linear-gradient(155deg, #171e28 0%, #0b0e13 100%);
+      border: 1px solid rgba(255, 255, 255, 0.14);
+      box-shadow: 0 26px 65px rgba(0, 0, 0, 0.78), 0 0 50px rgba(116, 214, 150, 0.16);
+    }
+    .avatar-front img { width: 70px; height: 70px; border-radius: 16px; display: block; }
+
+    /* Back: Flips around in 3D to reveal VPN + Zapret + TgWsProxy inside the lock! */
+    .avatar-back {
+      transform: rotateY(180deg);
+      width: 340px;
+      height: 170px;
+      left: 50%;
+      top: 50%;
+      margin-left: -170px;
+      margin-top: -85px;
+      padding: 20px 22px;
+      background: linear-gradient(160deg, #13221b 0%, #0b1014 100%);
+      border: 1px solid rgba(116, 214, 150, 0.45);
+      box-shadow: 0 34px 90px rgba(0, 0, 0, 0.85), 0 0 70px rgba(116, 214, 150, 0.2);
+      gap: 12px;
+    }
+
+    .back-label {
+      font-family: "JetBrains Mono", monospace;
+      font-size: 10.5px;
+      letter-spacing: 0.12em;
+      text-transform: uppercase;
+      color: var(--accent);
+    }
+
+    .back-modules {
+      display: flex;
+      gap: 8px;
+      width: 100%;
+    }
+
+    .back-mod {
+      flex: 1;
+      padding: 12px 8px;
+      border-radius: 13px;
+      background: rgba(255, 255, 255, 0.05);
+      border: 1px solid rgba(116, 214, 150, 0.24);
+      text-align: center;
+      font-size: 12.5px;
+      font-weight: 700;
+      color: #ffffff;
+    }
+    .back-mod small { display: block; font-size: 10px; font-weight: 500; color: var(--accent); margin-top: 3px; }
+
+    .hero-text-block {
+      position: relative;
+      z-index: 4;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      text-align: center;
+      padding: 0 24px;
+      will-change: transform, opacity;
+    }
+
+    .hero-title {
+      font-size: clamp(48px, 10.5vw, 138px);
+      font-weight: 800;
+      line-height: 0.94;
+      letter-spacing: -0.04em;
+      margin-bottom: 18px;
+      background: linear-gradient(180deg, #ffffff 30%, #a5b4c7 100%);
+      -webkit-background-clip: text;
+      -webkit-text-fill-color: transparent;
+      user-select: none;
+    }
+
+    .hero-sub {
+      font-size: clamp(16px, 1.8vw, 20px);
+      color: var(--text-dim);
+      max-width: 560px;
+      margin-bottom: 32px;
+    }
+
+    .btn-hero-dl {
+      height: 52px;
+      padding: 0 32px;
+      border-radius: 999px;
+      background: var(--accent);
+      color: #05130a;
+      font-size: 15.5px;
+      font-weight: 700;
+      display: inline-flex;
+      align-items: center;
+      gap: 10px;
+      box-shadow: 0 14px 36px rgba(116, 214, 150, 0.28);
+      transition: transform 0.25s var(--ease), box-shadow 0.25s ease;
+    }
+    .btn-hero-dl:hover { transform: translateY(-2px); box-shadow: 0 18px 46px rgba(116, 214, 150, 0.44); }
+
+    .hero-scroll-hint {
+      position: absolute; bottom: 26px; left: 50%; transform: translateX(-50%);
+      display: flex; flex-direction: column; align-items: center; gap: 7px;
+      font-size: 11px; letter-spacing: 0.14em; text-transform: uppercase; color: var(--text-faint);
+    }
+    .hero-scroll-line {
+      width: 1px; height: 28px;
       background: linear-gradient(180deg, var(--accent), transparent);
-      animation: cueAnim 2s var(--ease-expo) infinite;
+      animation: cueAnim 1.8s var(--ease-expo) infinite;
     }
     @keyframes cueAnim {
       0% { transform: scaleY(0); transform-origin: top; opacity: 0; }
@@ -311,85 +321,203 @@
     }
 
     /* =========================================================================
-       2. CHARACTER-BY-CHARACTER SCROLL MANIFESTO
+       2. CRISP INTERACTIVE 3D MINI-TUTORIAL APP DEMO (NO BLUR, NO JUMPS!)
        ========================================================================= */
-    .manifesto-section {
-      min-height: 75vh;
-      display: flex; align-items: center; justify-content: center;
-      padding: 100px 24px; text-align: center;
+    .demo-section {
+      position: relative;
+      height: 500vh;
     }
-    .manifesto-text {
-      max-width: 900px; font-size: clamp(26px, 4vw, 52px); font-weight: 700;
-      line-height: 1.24; letter-spacing: -0.03em; color: #f3f5f9;
-    }
-    .manifesto-char { opacity: 0.16; }
 
-    /* =========================================================================
-       3. 3D CAMERA 5-SLIDE INTERACTIVE DEMO
-       ========================================================================= */
-    .demo-section { position: relative; height: 460vh; }
     .demo-pin {
-      position: sticky; top: 56px; height: calc(100vh - 56px);
-      display: flex; align-items: center; overflow: hidden;
+      position: sticky;
+      top: 0;
+      height: 100vh;
+      display: flex;
+      align-items: center;
+      overflow: hidden;
     }
+
     .demo-grid {
-      width: 100%; max-width: 1260px; margin: 0 auto; padding: 0 28px;
-      display: grid; grid-template-columns: 310px minmax(0, 1fr); gap: 36px; align-items: center;
+      width: 100%;
+      max-width: 1260px;
+      margin: 0 auto;
+      padding: 40px 28px 0;
+      display: grid;
+      grid-template-columns: 310px minmax(0, 1fr);
+      gap: 34px;
+      align-items: center;
     }
-    .story-col {
-      display: flex; flex-direction: column; gap: 16px;
-      background: rgba(12, 15, 20, 0.72); border: 1px solid rgba(255, 255, 255, 0.07);
-      border-radius: 24px; padding: 28px 24px;
-    }
-    .callout-num { font-family: "JetBrains Mono", monospace; font-size: 12px; font-weight: 600; color: var(--accent); letter-spacing: 0.12em; }
-    .callout-h2 { font-size: clamp(26px, 2.8vw, 36px); font-weight: 800; letter-spacing: -0.03em; line-height: 1.08; }
-    .callout-action {
-      display: inline-flex; align-items: center; gap: 10px; padding: 10px 14px; border-radius: 13px;
-      background: rgba(116, 214, 150, 0.12); border: 1px solid rgba(116, 214, 150, 0.34);
-      font-size: 13px; font-weight: 600; color: #d6f7e2; align-self: flex-start;
-    }
-    .callout-action i { width: 8px; height: 8px; border-radius: 50%; background: var(--accent); box-shadow: 0 0 10px var(--accent); }
-    .callout-dots { display: flex; gap: 7px; margin-top: 6px; }
-    .c-dot { height: 6px; width: 22px; border-radius: 999px; background: rgba(255, 255, 255, 0.14); transition: all 0.35s var(--ease-expo); }
-    .c-dot.active { width: 44px; background: var(--accent); box-shadow: 0 0 12px rgba(116, 214, 150, 0.65); }
 
-    .camera-wrap { perspective: 1800px; }
-    .app-camera {
-      border-radius: 18px; padding: 1.5px;
-      background: linear-gradient(180deg, rgba(116, 214, 150, 0.4), rgba(255, 255, 255, 0.08) 55%, rgba(116, 214, 150, 0.24));
-      box-shadow: 0 46px 120px rgba(0, 0, 0, 0.85);
-      will-change: transform; transform-style: preserve-3d;
+    .guide-col {
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
     }
-    .hotspot-ring { position: relative; }
-    .hotspot-ring::after {
-      content: ""; position: absolute; inset: -4px; border-radius: inherit;
-      border: 2px solid var(--accent); opacity: 0; pointer-events: none;
-      animation: hotspotPulse 2.2s var(--ease-expo) infinite;
-    }
-    @keyframes hotspotPulse { 0% { transform: scale(0.98); opacity: 0.78; } 100% { transform: scale(1.13); opacity: 0; } }
 
-    /* 1:1 BLOKIROVKA Window */
-    .bk-win { background: var(--app-bg); border-radius: 16.5px; overflow: hidden; display: flex; flex-direction: column; height: min(580px, calc(100vh - 120px)); min-height: 460px; color: var(--app-text); user-select: none; }
-    .bk-titlebar { height: 38px; background: var(--app-rail); padding: 0 14px; display: flex; align-items: center; justify-content: space-between; flex-shrink: 0; }
-    .bk-title-left { display: flex; align-items: center; gap: 9px; font-size: 12px; font-weight: 800; letter-spacing: 0.09em; }
-    .bk-title-left img { width: 17px; height: 17px; border-radius: 4px; }
-    .bk-win-btns { display: flex; gap: 18px; color: var(--app-text-faint); font-size: 13px; padding-right: 4px; }
+    .guide-step-tag {
+      font-family: "JetBrains Mono", monospace;
+      font-size: 11.5px;
+      font-weight: 600;
+      color: var(--accent);
+      letter-spacing: 0.1em;
+    }
+
+    .guide-h2 {
+      font-size: clamp(26px, 2.8vw, 36px);
+      font-weight: 800;
+      letter-spacing: -0.03em;
+      line-height: 1.1;
+    }
+
+    .guide-p {
+      font-size: 14.5px;
+      color: var(--text-dim);
+      line-height: 1.55;
+    }
+
+    .guide-steps-list {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      margin-top: 8px;
+    }
+
+    .guide-step-btn {
+      padding: 10px 14px;
+      border-radius: 12px;
+      background: rgba(255, 255, 255, 0.03);
+      border: 1px solid rgba(255, 255, 255, 0.06);
+      font-size: 13px;
+      font-weight: 600;
+      color: var(--text-dim);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      text-align: left;
+      transition: all 0.25s var(--ease);
+    }
+    .guide-step-btn:hover { border-color: rgba(255, 255, 255, 0.18); color: #ffffff; }
+    .guide-step-btn.active {
+      background: var(--accent-soft);
+      border-color: rgba(116, 214, 150, 0.48);
+      color: var(--accent);
+    }
+
+    /* Crisp 3D Window (NO blur, NO weird flattening on hover!) */
+    .demo-frame-wrap {
+      perspective: 2200px;
+    }
+
+    .app-frame-3d {
+      border-radius: 14px;
+      overflow: hidden;
+      border: 1px solid #242933;
+      box-shadow: 0 40px 100px rgba(0, 0, 0, 0.85);
+      will-change: transform;
+      transform: rotateY(-3deg) rotateX(1.5deg);
+      transition: transform 0.55s var(--ease-expo);
+    }
+
+    /* Native Windows 11 BLOKIROVKA Window (1:1 crisp, exact Win11 caption controls) */
+    .bk-win {
+      background: var(--app-bg);
+      display: flex;
+      flex-direction: column;
+      height: min(585px, calc(100vh - 110px));
+      min-height: 470px;
+      color: var(--app-text);
+      user-select: none;
+    }
+
+    .bk-titlebar {
+      height: 36px;
+      background: var(--app-rail);
+      padding-left: 14px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      flex-shrink: 0;
+    }
+
+    .bk-title-left {
+      display: flex;
+      align-items: center;
+      gap: 9px;
+      font-size: 12px;
+      font-weight: 800;
+      letter-spacing: 0.08em;
+    }
+    .bk-title-left img { width: 16px; height: 16px; border-radius: 4px; }
+
+    /* Exact Windows 11 Caption Buttons (centered SVG dash, square, cross) */
+    .win11-controls {
+      display: flex;
+      height: 100%;
+    }
+
+    .win11-btn {
+      width: 44px;
+      height: 100%;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      color: #c6ccd8;
+      transition: background 0.14s ease, color 0.14s ease;
+    }
+    .win11-btn:hover { background: rgba(255, 255, 255, 0.08); color: #ffffff; }
+    .win11-btn.close:hover { background: #c42b1c; color: #ffffff; }
+
     .bk-shell { display: flex; flex: 1; background: var(--app-rail); min-height: 0; }
-    .bk-rail { width: 56px; padding: 12px 7px; display: flex; flex-direction: column; justify-content: space-between; align-items: center; transition: width 0.25s var(--ease-expo); flex-shrink: 0; }
+
+    .bk-rail {
+      width: 56px;
+      padding: 12px 7px;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      align-items: center;
+      transition: width 0.25s var(--ease);
+      flex-shrink: 0;
+    }
     .bk-rail.expanded { width: 168px; align-items: stretch; padding: 12px 10px; }
     .bk-rail-group { display: flex; flex-direction: column; gap: 6px; }
-    .bk-rail-btn { height: 38px; min-width: 38px; padding: 0 10px; border-radius: 11px; display: flex; align-items: center; justify-content: center; gap: 11px; color: var(--app-text-faint); font-size: 13px; font-weight: 600; transition: all 0.2s; }
+    .bk-rail-btn {
+      height: 38px; min-width: 38px; padding: 0 10px; border-radius: 10px;
+      display: flex; align-items: center; justify-content: center; gap: 11px;
+      color: var(--app-text-faint); font-size: 13px; font-weight: 600; transition: all 0.2s;
+    }
     .bk-rail.expanded .bk-rail-btn { justify-content: flex-start; }
     .bk-rail-btn:hover { background: rgba(255, 255, 255, 0.05); color: var(--app-text-dim); }
     .bk-rail-btn.active { background: rgba(116, 214, 150, 0.14); color: var(--accent); }
     .bk-rail-label { display: none; white-space: nowrap; }
     .bk-rail.expanded .bk-rail-label { display: inline; }
-    .bk-main { flex: 1; position: relative; background: radial-gradient(ellipse 65% 45% at 72% 0%, rgba(116, 214, 150, 0.06), transparent 70%), var(--app-bg); border-top: 1px solid var(--app-stroke); border-left: 1px solid var(--app-stroke); border-top-left-radius: 14px; overflow: hidden; }
-    .bk-pane { position: absolute; inset: 0; padding: 24px 26px 20px; display: flex; flex-direction: column; overflow-y: auto; opacity: 0; pointer-events: none; transform: translate3d(56px, 0, 0) scale(0.95); filter: blur(6px); transition: opacity 0.48s var(--ease-expo), transform 0.6s var(--ease-expo), filter 0.48s var(--ease-expo); }
-    .bk-pane.prev { transform: translate3d(-56px, 0, 0) scale(0.95); }
-    .bk-pane.active { opacity: 1; pointer-events: auto; transform: translate3d(0, 0, 0) scale(1); filter: blur(0); }
 
-    .bk-h1 { font-size: 27px; font-weight: 800; letter-spacing: -0.025em; line-height: 1.15; }
+    .bk-main {
+      flex: 1;
+      position: relative;
+      background: radial-gradient(ellipse 65% 45% at 72% 0%, rgba(116, 214, 150, 0.055), transparent 70%), var(--app-bg);
+      border-top: 1px solid var(--app-stroke);
+      border-left: 1px solid var(--app-stroke);
+      border-top-left-radius: 14px;
+      overflow: hidden;
+    }
+
+    /* Crisp pane switch - ZERO blur! */
+    .bk-pane {
+      position: absolute;
+      inset: 0;
+      padding: 24px 28px 20px;
+      display: none;
+      flex-direction: column;
+      overflow-y: auto;
+    }
+    .bk-pane.active { display: flex; animation: crispIn 0.28s var(--ease); }
+    @keyframes crispIn {
+      from { opacity: 0; transform: translateY(8px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+
+    .bk-h1 { font-size: 28px; font-weight: 800; letter-spacing: -0.025em; line-height: 1.15; }
     .bk-sub { font-size: 12.5px; color: var(--app-text-faint); margin-top: 5px; display: flex; gap: 14px; }
     .bk-subtabs { display: flex; gap: 22px; margin: 14px 0; }
     .bk-subtab { font-size: 13px; font-weight: 600; color: var(--app-text-faint); padding-bottom: 6px; position: relative; }
@@ -398,38 +526,75 @@
     .bk-subpane { display: none; flex-direction: column; gap: 12px; }
     .bk-subpane.active { display: flex; }
 
-    .bk-ov-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; margin-top: 22px; }
-    .bk-mod-card { position: relative; height: 104px; border-radius: 15px; padding: 15px 16px; background: var(--app-card); border: 1px solid var(--app-stroke); display: flex; align-items: center; gap: 13px; text-align: left; }
+    .bk-ov-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 13px; margin-top: 24px; }
+    .bk-mod-card {
+      position: relative; height: 108px; border-radius: 16px; padding: 16px 18px;
+      background: var(--app-card); border: 1px solid var(--app-stroke);
+      display: flex; align-items: center; gap: 14px; text-align: left; transition: all 0.25s var(--ease);
+    }
+    .bk-mod-card:hover { background: var(--app-card-hover); border-color: var(--app-stroke-strong); }
     .bk-mod-card.on { background: var(--app-card-green); border-color: var(--app-card-green-border); }
     .bk-mod-card .mod-ico { color: var(--app-text-dim); flex-shrink: 0; }
     .bk-mod-card.on .mod-ico { color: var(--accent); }
-    .bk-mod-title { font-size: 14.5px; font-weight: 700; }
-    .bk-mod-desc { font-size: 11.5px; color: var(--app-text-faint); margin-top: 2px; }
+    .bk-mod-title { font-size: 15px; font-weight: 700; }
+    .bk-mod-desc { font-size: 12px; color: var(--app-text-faint); margin-top: 2px; }
     .bk-mod-card.on .bk-mod-desc { color: #b7d2c2; }
-    .bk-check-badge { position: absolute; top: 10px; right: 10px; width: 20px; height: 20px; border-radius: 50%; background: rgba(116, 214, 150, 0.18); color: var(--accent); display: none; align-items: center; justify-content: center; }
+
+    .bk-check-badge {
+      position: absolute; top: 11px; right: 11px; width: 21px; height: 21px; border-radius: 50%;
+      background: rgba(116, 214, 150, 0.18); color: var(--accent); display: none; align-items: center; justify-content: center;
+    }
     .bk-mod-card.on .bk-check-badge, .bk-mode-card.selected .bk-check-badge { display: flex; }
-    .bk-auto-wrap { display: flex; justify-content: center; margin-top: 24px; }
-    .bk-auto-btn { height: 44px; min-width: 210px; padding: 0 24px; border-radius: 999px; background: #173022; border: 1px solid #28523a; color: #c8f3d8; font-size: 13.5px; font-weight: 600; display: inline-flex; align-items: center; justify-content: center; gap: 10px; }
-    .bk-auto-btn.manual { background: var(--app-card); border-color: var(--app-stroke-strong); color: var(--app-text-dim); }
+
+    .bk-auto-wrap { display: flex; justify-content: center; margin-top: 26px; }
+    .bk-auto-btn {
+      height: 44px; min-width: 210px; padding: 0 26px; border-radius: 999px;
+      background: var(--app-card); border: 1px solid var(--app-stroke-strong); color: var(--app-text-dim);
+      font-size: 13.5px; font-weight: 600; display: inline-flex; align-items: center; justify-content: center; gap: 10px;
+      transition: all 0.25s var(--ease);
+    }
+    .bk-auto-btn.on { background: #173022; border-color: #28523a; color: #c8f3d8; }
+
     .bk-repair-wrap { margin-top: auto; padding-top: 18px; display: flex; flex-direction: column; align-items: center; gap: 6px; }
-    .bk-repair-btn { height: 40px; min-width: 210px; padding: 0 22px; border-radius: 999px; background: #13161C; border: 1px solid var(--app-stroke); color: var(--app-text); font-size: 12.5px; font-weight: 600; display: inline-flex; align-items: center; justify-content: center; gap: 9px; }
+    .bk-repair-btn {
+      height: 40px; min-width: 210px; padding: 0 22px; border-radius: 999px;
+      background: #13161C; border: 1px solid var(--app-stroke); color: var(--app-text);
+      font-size: 12.5px; font-weight: 600; display: inline-flex; align-items: center; justify-content: center; gap: 9px;
+    }
     .bk-repair-note { font-family: "JetBrains Mono", monospace; font-size: 11px; color: var(--accent); min-height: 15px; }
 
-    .bk-power-box { background: var(--app-card); border: 1px solid var(--app-stroke); border-radius: 15px; padding: 14px 17px; display: flex; align-items: center; justify-content: space-between; gap: 14px; flex-wrap: wrap; }
-    .bk-power-left { display: flex; align-items: center; gap: 15px; }
-    .bk-power-orb { width: 56px; height: 56px; border-radius: 50%; background: #12161D; border: 2px solid #2b3240; color: var(--app-text-dim); display: flex; align-items: center; justify-content: center; flex-shrink: 0; }
+    .bk-power-box { background: var(--app-card); border: 1px solid var(--app-stroke); border-radius: 15px; padding: 15px 18px; display: flex; align-items: center; justify-content: space-between; gap: 14px; flex-wrap: wrap; }
+    .bk-power-left { display: flex; align-items: center; gap: 16px; }
+
+    .bk-power-orb {
+      width: 60px; height: 60px; border-radius: 50%; background: #12161D;
+      border: 2px solid #2b3240; color: var(--app-text-dim);
+      display: flex; align-items: center; justify-content: center;
+      position: relative; flex-shrink: 0; transition: all 0.25s var(--ease);
+    }
     .bk-power-orb.on { background: rgba(116, 214, 150, 0.14); border-color: var(--accent); color: var(--accent); }
-    .bk-power-orb.connecting { background: rgba(236, 197, 102, 0.14); border-color: var(--warn); color: var(--warn); }
-    .bk-power-title { font-size: 17.5px; font-weight: 700; }
+    .bk-power-orb.connecting { background: rgba(236, 197, 102, 0.14); border-color: transparent; color: var(--warn); }
+    .bk-power-orb.connecting::before {
+      content: ""; position: absolute; inset: -2px; border-radius: 50%;
+      border: 2.5px solid transparent; border-top-color: var(--warn); border-right-color: var(--warn);
+      animation: spinOrb 0.7s linear infinite;
+    }
+    @keyframes spinOrb { to { transform: rotate(360deg); } }
+
+    .bk-power-title { font-size: 18px; font-weight: 700; }
     .bk-power-sub { font-size: 12px; color: var(--app-text-faint); margin-top: 2px; }
     .bk-power-btns { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
     .bk-pill { height: 34px; padding: 0 14px; border-radius: 999px; background: #141820; border: 1px solid var(--app-stroke-strong); color: var(--app-text); font-size: 12px; font-weight: 600; display: inline-flex; align-items: center; justify-content: center; gap: 6px; }
     .bk-pill.active { background: var(--app-card-green); border-color: var(--app-card-green-border); color: var(--accent); }
     .bk-pill.round-icon { width: 34px; padding: 0; }
+
     .bk-modes-3 { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
     .bk-mode-card { position: relative; height: 82px; border-radius: 14px; padding: 12px 14px; background: var(--app-card); border: 1px solid var(--app-stroke); display: flex; align-items: center; gap: 11px; text-align: left; }
     .bk-mode-card.selected { background: var(--app-card-green); border-color: var(--app-card-green-border); }
+    .bk-mode-card .mode-ico { color: var(--app-text-dim); flex-shrink: 0; }
+    .bk-mode-card.selected .mode-ico { color: var(--accent); }
     .bk-mode-card .bk-check-badge { top: 8px; right: 8px; width: 18px; height: 18px; }
+
     .bk-list-box { background: var(--app-card); border: 1px solid var(--app-stroke); border-radius: 15px; padding: 14px 16px; display: flex; flex-direction: column; gap: 10px; }
     .bk-list-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
     .bk-list-title { font-size: 13.5px; font-weight: 700; }
@@ -445,9 +610,11 @@
     .bk-srv-right { text-align: right; font-family: "JetBrains Mono", monospace; font-size: 10.5px; color: var(--app-text-faint); }
     .bk-srv-ping { color: var(--accent); font-weight: 600; font-size: 11px; }
     .bk-srv-ping.dead { color: var(--danger); }
+
     .bk-profiles-3 { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
     .bk-prof-btn { height: 36px; padding: 0 9px; border-radius: 10px; background: #14171E; color: var(--app-text-dim); font-size: 12px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
     .bk-prof-btn.selected { background: var(--app-card-green); border: 1px solid #3a7554; color: var(--accent); }
+
     .bk-set-card { background: var(--app-card); border: 1px solid var(--app-stroke); border-radius: 15px; padding: 14px 17px; display: flex; flex-direction: column; gap: 11px; }
     .bk-set-row { display: flex; align-items: center; gap: 13px; font-size: 13px; }
     .bk-toggle { width: 42px; height: 23px; border-radius: 999px; background: #232834; position: relative; transition: background 0.25s; flex-shrink: 0; }
@@ -461,194 +628,381 @@
     .bk-log-view { background: #07090C; border: 1px solid var(--app-stroke); border-radius: 11px; padding: 13px 15px; font-family: "JetBrains Mono", monospace; font-size: 11.5px; line-height: 1.6; color: #a6b0c2; max-height: 230px; overflow-y: auto; white-space: pre-wrap; }
 
     /* =========================================================================
-       4. STICKY-STACKING 3D CARDS
+       3. 4 CLEAR INTERACTIVE FEATURE SIMULATIONS (NO CONFUSING FILLER!)
        ========================================================================= */
-    .stack-section { padding: 100px 0 80px; }
-    .stack-list { display: flex; flex-direction: column; gap: 32px; }
-    .stack-slot { height: 70vh; min-height: 430px; position: relative; }
-    .stack-card {
-      position: sticky; top: 92px; border-radius: 34px;
-      background: #0d1016; border: 1px solid rgba(116, 214, 150, 0.22);
-      padding: 40px 44px; box-shadow: 0 36px 90px rgba(0, 0, 0, 0.78);
-      display: grid; grid-template-columns: 1fr 1.15fr; gap: 40px; align-items: center;
-      transform-origin: center top; will-change: transform;
+    .features-section {
+      padding: 100px 0 80px;
+      display: flex;
+      flex-direction: column;
+      gap: 28px;
     }
-    .sc-num { font-size: clamp(54px, 7vw, 92px); font-weight: 800; line-height: 0.9; letter-spacing: -0.05em; color: var(--accent); margin-bottom: 16px; }
-    .sc-title { font-size: clamp(26px, 3vw, 38px); font-weight: 800; letter-spacing: -0.03em; margin-bottom: 12px; }
-    .sc-sub { font-size: 15.5px; color: var(--text-dim); line-height: 1.55; max-width: 400px; }
 
-    .viz-box { height: 235px; border-radius: 22px; background: #07090d; border: 1px solid rgba(255, 255, 255, 0.07); padding: 22px; position: relative; display: flex; flex-direction: column; justify-content: center; overflow: hidden; }
-    .viz-merge { flex-direction: row; align-items: center; justify-content: space-between; padding: 0 38px; }
-    .viz-merge-svg { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
-    .energy-line { fill: none; stroke: rgba(116, 214, 150, 0.22); stroke-width: 2; }
-    .energy-pulse { fill: none; stroke: var(--accent); stroke-width: 2.6; stroke-dasharray: 28 150; animation: flowDash 2.2s linear infinite; }
-    @keyframes flowDash { from { stroke-dashoffset: 178; } to { stroke-dashoffset: 0; } }
-    .viz-nodes-left { position: relative; z-index: 2; display: flex; flex-direction: column; gap: 14px; }
-    .viz-node { padding: 8px 16px; border-radius: 12px; background: #12161e; border: 1px solid rgba(255, 255, 255, 0.1); font-size: 13.5px; font-weight: 700; display: inline-flex; align-items: center; gap: 8px; }
-    .viz-node i { width: 7px; height: 7px; border-radius: 50%; background: var(--accent); }
-    .viz-core-hub { position: relative; z-index: 2; width: 92px; height: 92px; border-radius: 24px; background: linear-gradient(155deg, #1a2d23, #0d1511); border: 1px solid rgba(116, 214, 150, 0.5); box-shadow: 0 0 42px rgba(116, 214, 150, 0.28); display: flex; align-items: center; justify-content: center; }
-    .viz-core-hub img { width: 54px; height: 54px; border-radius: 13px; }
-    .auto-chips, .bench-rows { display: flex; flex-direction: column; gap: 10px; }
-    .a-chip, .b-row { display: flex; align-items: center; justify-content: space-between; padding: 12px 16px; border-radius: 13px; background: rgba(255, 255, 255, 0.03); border: 1px solid rgba(255, 255, 255, 0.06); font-size: 13.5px; font-weight: 600; color: var(--text-dim); transition: all 0.4s var(--ease-expo); }
-    .a-chip.on, .b-row.winner { background: rgba(116, 214, 150, 0.12); border-color: rgba(116, 214, 150, 0.5); color: var(--accent); transform: translateX(6px); }
-    .b-row.testing { background: rgba(236, 197, 102, 0.08); border-color: rgba(236, 197, 102, 0.55); color: var(--warn); }
-    .b-ms { font-family: "JetBrains Mono", monospace; font-size: 12px; }
-    .ping-svg { width: 100%; height: 90px; }
-    .ping-line { fill: none; stroke: var(--accent); stroke-width: 2.8; stroke-linecap: round; stroke-dasharray: 420; animation: pingDraw 2.8s linear infinite; }
-    @keyframes pingDraw { 0% { stroke-dashoffset: 420; } 100% { stroke-dashoffset: 0; } }
-    .os-pills { display: flex; flex-wrap: wrap; gap: 10px; margin-bottom: 18px; }
-    .os-pill { padding: 8px 15px; border-radius: 999px; background: rgba(255, 255, 255, 0.04); border: 1px solid rgba(255, 255, 255, 0.1); font-family: "JetBrains Mono", monospace; font-size: 12.5px; color: var(--text-dim); }
-    .os-pill b { color: var(--accent); }
+    .sim-card {
+      background: #0c0f14;
+      border: 1px solid var(--border);
+      border-radius: 28px;
+      padding: 38px 40px;
+      display: grid;
+      grid-template-columns: 1fr 1.25fr;
+      gap: 40px;
+      align-items: center;
+    }
+
+    .sim-tag {
+      font-family: "JetBrains Mono", monospace;
+      font-size: 11.5px;
+      font-weight: 600;
+      color: var(--accent);
+      letter-spacing: 0.1em;
+      text-transform: uppercase;
+      margin-bottom: 10px;
+    }
+
+    .sim-h2 {
+      font-size: clamp(26px, 3vw, 38px);
+      font-weight: 800;
+      letter-spacing: -0.03em;
+      line-height: 1.1;
+      margin-bottom: 12px;
+    }
+
+    .sim-p {
+      font-size: 15px;
+      color: var(--text-dim);
+      line-height: 1.55;
+      margin-bottom: 22px;
+    }
+
+    .sim-tabs {
+      display: inline-flex;
+      padding: 4px;
+      border-radius: 999px;
+      background: #07090d;
+      border: 1px solid rgba(255, 255, 255, 0.09);
+      gap: 4px;
+      flex-wrap: wrap;
+    }
+
+    .sim-tab {
+      padding: 9px 18px;
+      border-radius: 999px;
+      font-size: 13px;
+      font-weight: 700;
+      color: var(--text-dim);
+      transition: all 0.25s var(--ease);
+    }
+    .sim-tab.active { background: var(--accent); color: #05130a; }
+    .sim-tab.danger-active { background: rgba(255, 122, 138, 0.18); color: var(--danger); }
+
+    .sim-stage {
+      background: #07090d;
+      border: 1px solid rgba(255, 255, 255, 0.07);
+      border-radius: 20px;
+      padding: 24px;
+      min-height: 240px;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      gap: 16px;
+    }
+
+    /* Sim 1: Without vs With BLOKIROVKA + RAM Meter */
+    .proc-list { display: flex; flex-direction: column; gap: 10px; }
+    .proc-row {
+      display: flex; align-items: center; justify-content: space-between;
+      padding: 12px 15px; border-radius: 12px;
+      background: rgba(255, 255, 255, 0.03); border: 1px solid rgba(255, 255, 255, 0.07);
+      font-size: 13.5px; font-weight: 600;
+      transition: all 0.35s var(--ease);
+    }
+    .proc-row.conflict { border-color: rgba(255, 122, 138, 0.38); background: rgba(255, 122, 138, 0.07); }
+    .proc-row.clean { border-color: rgba(116, 214, 150, 0.45); background: rgba(116, 214, 150, 0.1); }
+    .proc-badge { font-family: "JetBrains Mono", monospace; font-size: 11.5px; padding: 3px 9px; border-radius: 999px; }
+    .proc-badge.bad { background: rgba(255, 122, 138, 0.16); color: var(--danger); }
+    .proc-badge.ok { background: rgba(116, 214, 150, 0.16); color: var(--accent); }
+
+    .ram-meter {
+      display: flex; flex-direction: column; gap: 8px;
+      padding-top: 8px; border-top: 1px solid rgba(255, 255, 255, 0.07);
+    }
+    .ram-top { display: flex; justify-content: space-between; font-family: "JetBrains Mono", monospace; font-size: 12px; }
+    .ram-bar-bg { height: 8px; border-radius: 999px; background: rgba(255, 255, 255, 0.07); overflow: hidden; }
+    .ram-bar-fill { height: 100%; border-radius: 999px; transition: width 0.55s var(--ease-expo), background 0.4s ease; }
+
+    /* Sim 2: Interactive Auto-Mode Router */
+    .route-box {
+      display: flex; flex-direction: column; gap: 12px;
+    }
+    .route-step {
+      padding: 13px 16px; border-radius: 13px;
+      background: rgba(255, 255, 255, 0.03); border: 1px solid rgba(255, 255, 255, 0.06);
+      display: flex; align-items: center; justify-content: space-between; gap: 12px;
+      font-size: 13.5px; font-weight: 600;
+    }
+    .route-step.result { background: rgba(116, 214, 150, 0.11); border-color: rgba(116, 214, 150, 0.42); color: var(--accent); }
+
+    /* Sim 3: Live Smart Picker Bars */
+    .bench-item {
+      display: flex; flex-direction: column; gap: 6px;
+    }
+    .bench-item-top { display: flex; justify-content: space-between; font-size: 13px; font-weight: 600; }
+    .bench-track { height: 7px; border-radius: 999px; background: rgba(255, 255, 255, 0.07); overflow: hidden; }
+    .bench-fill { height: 100%; width: 0%; border-radius: 999px; transition: width 0.5s var(--ease-expo), background 0.3s; }
+
+    /* Sim 4: Game Mode Fortnite Traffic Split */
+    .traffic-lanes { display: flex; flex-direction: column; gap: 12px; }
+    .lane {
+      padding: 13px 16px; border-radius: 13px; background: rgba(255, 255, 255, 0.03);
+      border: 1px solid rgba(255, 255, 255, 0.07); display: flex; align-items: center; justify-content: space-between; gap: 12px;
+      transition: all 0.4s var(--ease);
+    }
+    .lane-name { font-size: 13.5px; font-weight: 700; display: flex; align-items: center; gap: 9px; }
+    .lane-line { flex: 1; height: 3px; border-radius: 999px; background: rgba(116, 214, 150, 0.3); position: relative; overflow: hidden; }
+    .lane-line::after {
+      content: ""; position: absolute; top: 0; bottom: 0; width: 40%;
+      background: var(--accent); animation: laneFlow 1.5s linear infinite;
+    }
+    .lane.fortnite-direct {
+      border-color: rgba(255, 122, 138, 0.55);
+      background: rgba(255, 122, 138, 0.09);
+      transform: translateX(8px);
+    }
+    .lane.fortnite-direct .lane-line { background: rgba(255, 122, 138, 0.28); }
+    .lane.fortnite-direct .lane-line::after { background: var(--danger); animation-duration: 0.9s; }
+    @keyframes laneFlow { from { left: -40%; } to { left: 100%; } }
+    .lane-tag { font-family: "JetBrains Mono", monospace; font-size: 11.5px; white-space: nowrap; }
 
     /* =========================================================================
-       5. DOWNLOAD SECTION
+       4. DEDICATED DOWNLOAD PAGE OVERLAY (WITH VERSION HISTORY!)
        ========================================================================= */
-    .download-section { padding: 60px 0 110px; }
-    .dl-shell {
-      border-radius: 30px; padding: 48px 46px;
-      background: radial-gradient(ellipse 60% 80% at 15% 50%, rgba(116, 214, 150, 0.15), transparent 70%), #0c1016;
-      border: 1px solid rgba(116, 214, 150, 0.28);
-      box-shadow: 0 34px 90px rgba(0, 0, 0, 0.78);
-      display: flex; align-items: center; justify-content: space-between; gap: 36px; flex-wrap: wrap;
-      transition: border-color 0.4s ease, box-shadow 0.4s ease;
+    .dl-modal {
+      position: fixed;
+      inset: 0;
+      z-index: 300;
+      background: rgba(5, 6, 8, 0.92);
+      backdrop-filter: blur(22px);
+      -webkit-backdrop-filter: blur(22px);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 24px;
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 0.35s var(--ease);
     }
-    .dl-shell.flash { border-color: rgba(116, 214, 150, 0.9); box-shadow: 0 0 80px rgba(116, 214, 150, 0.3); }
-    .dl-left { display: flex; align-items: center; gap: 24px; }
-    .dl-logo-box { width: 78px; height: 78px; border-radius: 22px; background: #0c1016; border: 1px solid rgba(116, 214, 150, 0.35); display: flex; align-items: center; justify-content: center; flex-shrink: 0; }
-    .dl-logo-box img { width: 48px; height: 48px; border-radius: 11px; }
-    .dl-tag { font-family: "JetBrains Mono", monospace; font-size: 11.5px; font-weight: 600; color: var(--accent); letter-spacing: 0.08em; text-transform: uppercase; margin-bottom: 6px; }
-    .dl-left h2 { font-size: clamp(24px, 3vw, 34px); font-weight: 800; letter-spacing: -0.03em; line-height: 1.1; margin-bottom: 6px; }
-    .dl-left p { font-size: 14px; color: var(--text-dim); }
-    .dl-actions-row { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; }
-    .dl-btn { height: 68px; padding: 0 26px; border-radius: 18px; display: inline-flex; align-items: center; gap: 14px; transition: transform 0.25s, box-shadow 0.25s; }
-    .dl-btn.primary { background: var(--accent); color: #05130a; box-shadow: 0 14px 34px rgba(116, 214, 150, 0.28); }
-    .dl-btn.primary:hover { transform: translateY(-3px); box-shadow: 0 18px 44px rgba(116, 214, 150, 0.45); }
-    .dl-btn.secondary { background: rgba(255, 255, 255, 0.06); border: 1px solid rgba(255, 255, 255, 0.14); color: #ffffff; }
-    .dl-btn.secondary:hover { background: rgba(255, 255, 255, 0.12); border-color: rgba(116, 214, 150, 0.45); transform: translateY(-3px); }
-    .dl-btn-main { font-size: 15.5px; font-weight: 700; line-height: 1.2; }
-    .dl-btn-sub { font-size: 12px; opacity: 0.75; margin-top: 2px; }
 
-    footer { border-top: 1px solid rgba(255, 255, 255, 0.06); padding: 34px 0 46px; font-size: 13px; color: var(--text-faint); }
-    .footer-inner { display: flex; align-items: center; justify-content: space-between; gap: 18px; flex-wrap: wrap; }
+    .dl-modal.open { opacity: 1; pointer-events: auto; }
+
+    .dl-page-card {
+      width: 100%;
+      max-width: 780px;
+      max-height: 90vh;
+      overflow-y: auto;
+      background: #0c0f15;
+      border: 1px solid rgba(116, 214, 150, 0.28);
+      border-radius: 28px;
+      padding: 38px 40px;
+      box-shadow: 0 40px 120px rgba(0, 0, 0, 0.9);
+      transform: translateY(24px) scale(0.96);
+      transition: transform 0.42s var(--ease-expo);
+      position: relative;
+    }
+
+    .dl-modal.open .dl-page-card { transform: translateY(0) scale(1); }
+
+    .dl-close {
+      position: absolute;
+      top: 22px; right: 22px;
+      width: 38px; height: 38px;
+      border-radius: 999px;
+      background: rgba(255, 255, 255, 0.06);
+      color: var(--text-dim);
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      transition: background 0.2s, color 0.2s;
+    }
+    .dl-close:hover { background: rgba(255, 255, 255, 0.14); color: #ffffff; }
+
+    .dl-head {
+      display: flex;
+      align-items: center;
+      gap: 18px;
+      margin-bottom: 28px;
+    }
+    .dl-head img { width: 56px; height: 56px; border-radius: 14px; }
+    .dl-head h2 { font-size: 28px; font-weight: 800; letter-spacing: -0.025em; }
+    .dl-head p { font-size: 14px; color: var(--text-dim); }
+
+    .dl-btn-grid {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 14px;
+      margin-bottom: 30px;
+    }
+
+    .dl-choice {
+      padding: 22px 24px;
+      border-radius: 18px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 14px;
+      transition: transform 0.25s var(--ease), box-shadow 0.25s ease;
+    }
+    .dl-choice.primary { background: var(--accent); color: #05130a; box-shadow: 0 14px 34px rgba(116, 214, 150, 0.25); }
+    .dl-choice.primary:hover { transform: translateY(-2px); box-shadow: 0 18px 44px rgba(116, 214, 150, 0.42); }
+    .dl-choice.secondary { background: rgba(255, 255, 255, 0.05); border: 1px solid rgba(255, 255, 255, 0.14); color: #ffffff; }
+    .dl-choice.secondary:hover { transform: translateY(-2px); border-color: rgba(116, 214, 150, 0.45); background: rgba(255, 255, 255, 0.09); }
+    .dl-c-title { font-size: 16px; font-weight: 800; }
+    .dl-c-sub { font-size: 12.5px; opacity: 0.78; margin-top: 3px; }
+
+    .changelog-title {
+      font-size: 14px;
+      font-weight: 700;
+      color: var(--text-dim);
+      margin-bottom: 12px;
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
+    }
+
+    .changelog-list {
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+
+    .cl-item {
+      padding: 14px 16px;
+      border-radius: 14px;
+      background: rgba(255, 255, 255, 0.03);
+      border: 1px solid rgba(255, 255, 255, 0.06);
+      display: flex;
+      align-items: baseline;
+      gap: 14px;
+    }
+    .cl-ver {
+      font-family: "JetBrains Mono", monospace;
+      font-size: 12.5px;
+      font-weight: 700;
+      color: var(--accent);
+      flex-shrink: 0;
+    }
+    .cl-txt { font-size: 13.5px; color: var(--text-dim); line-height: 1.45; }
+
+    /* Bottom CTA Strip (clean, no ugly box) */
+    .bottom-cta {
+      padding: 50px 0 90px;
+      text-align: center;
+    }
+
+    /* Footer: NO background, NO heavy border (sawiq.org style) */
+    footer {
+      padding: 28px 0 48px;
+      font-size: 13px;
+      color: var(--text-faint);
+    }
+    .footer-inner {
+      display: flex; align-items: center; justify-content: space-between; gap: 18px; flex-wrap: wrap;
+    }
     .footer-links { display: flex; gap: 24px; }
     .footer-links a:hover { color: #ffffff; }
 
     @media (max-width: 1020px) {
-      .demo-grid, .stack-card { grid-template-columns: 1fr; }
-      .stack-slot { height: auto; }
-      .stack-card { position: relative; top: 0; padding: 28px; }
-      .burst-card { width: 220px; padding: 16px; }
+      .demo-grid, .sim-card, .dl-btn-grid { grid-template-columns: 1fr; }
+      .sim-card { padding: 28px 24px; }
     }
     @media (max-width: 720px) {
-      .nav { display: none; }
       .demo-section { height: auto; }
-      .demo-pin { position: relative; top: 0; height: auto; padding: 40px 0; }
-      .bk-win { height: 540px; }
+      .demo-pin { position: relative; height: auto; padding: 40px 0; }
+      .bk-win { height: 550px; }
       .bk-ov-grid, .bk-modes-3, .bk-servers-2, .bk-profiles-3 { grid-template-columns: 1fr; }
-      .dl-shell { padding: 30px 22px; }
-      .dl-actions-row, .dl-btn { width: 100%; justify-content: center; }
+      .dl-page-card { padding: 26px 20px; }
     }
   </style>
 </head>
 <body>
   <div class="scroll-line-top" id="scrollLineTop"></div>
 
-  <header class="topbar">
-    <div class="topbar-inner">
-      <a href="#top" class="brand"><img src="logo.png" alt="BLOKIROVKA" /><span>BLOKIROVKA</span></a>
-      <nav class="nav">
-        <a href="#demo">Обзор</a>
-        <a href="#stack">Возможности</a>
-        <a href="#download" class="go-download">Скачать</a>
-      </nav>
-      <a href="#download" class="nav-cta go-download">Скачать</a>
+  <!-- Minimal Weightless Header -->
+  <header class="minimal-header">
+    <div class="mh-left">
+      <a href="#top" class="mh-brand"><img src="logo.png" alt="BLOKIROVKA" /><span>BLOKIROVKA</span></a>
+      <a href="https://github.com/dyr00l/BLOKIROVKA" target="_blank" rel="noopener" class="mh-os-pill">Open Source · MIT</a>
+    </div>
+    <div class="mh-right">
+      <button class="mh-dl-btn open-dl-modal">
+        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+        <span>Скачать</span>
+      </button>
     </div>
   </header>
 
   <main id="top">
-    <!-- 1. STUDIO 3D OPENING PADLOCK HERO (Clean background, 3D lock rotates, unlocks, bursts modules!) -->
-    <section class="lock-track" id="lockTrack">
-      <div class="lock-sticky">
-        <div class="lock-open-flare" id="lockFlare"></div>
-        <canvas id="lockCanvas"></canvas>
-
-        <!-- Phase 1: Clean Title + CTA -->
-        <div class="hero-overlay" id="heroOverlay">
-          <h1 class="hero-wordmark">BLOKIROVKA</h1>
-          <div class="hero-bottom">
-            <p class="hero-sub">VPN, Zapret и TgWsProxy в одном приложении с открытым кодом для Windows.</p>
-            <a href="#download" class="btn-download-hero go-download">
-              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
-              <span>Скачать для Windows</span>
-            </a>
+    <!-- 1. HERO WITH OUR 3D FLIPPING AVATAR-LOCK -->
+    <section class="hero-track" id="heroTrack">
+      <div class="hero-sticky">
+        <div class="avatar-3d-stage" id="avatar3d">
+          <div class="avatar-face avatar-front">
+            <img src="logo.png" alt="BLOKIROVKA" />
+          </div>
+          <div class="avatar-face avatar-back">
+            <div class="back-label">Внутри BLOKIROVKA</div>
+            <div class="back-modules">
+              <div class="back-mod">VPN<small>Подбор</small></div>
+              <div class="back-mod">Zapret<small>20+ ALT</small></div>
+              <div class="back-mod">TgWsProxy<small>Telegram</small></div>
+            </div>
           </div>
         </div>
 
-        <!-- Phase 2: Unlocked Status -->
-        <div class="unlock-status" id="unlockStatus">
-          <div class="unlock-kicker">Замок открыт</div>
-          <div class="unlock-h2">Три модуля внутри одного окна</div>
+        <div class="hero-text-block" id="heroTextBlock">
+          <h1 class="hero-title">BLOKIROVKA</h1>
+          <p class="hero-sub">VPN, Zapret и TgWsProxy в одном приложении с открытым кодом для Windows.</p>
+          <button class="btn-hero-dl open-dl-modal">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+            <span>Скачать для Windows</span>
+          </button>
         </div>
 
-        <!-- Phase 3: Modules bursting right out of the 3D opened lock! -->
-        <div class="burst-stage">
-          <div class="burst-card" id="burstVpn">
-            <div class="burst-badge"><span>01 / МОДУЛЬ</span><span>VLESS · Hysteria2</span></div>
-            <div class="burst-title">VPN</div>
-            <div class="burst-desc">Раздельный режим и быстрый подбор лучшего сервера.</div>
-          </div>
-
-          <div class="burst-card" id="burstZapret">
-            <div class="burst-badge"><span>02 / МОДУЛЬ</span><span>20+ профилей</span></div>
-            <div class="burst-title">Zapret</div>
-            <div class="burst-desc">Обход DPI без черных консолей и .bat скриптов.</div>
-          </div>
-
-          <div class="burst-card" id="burstTg">
-            <div class="burst-badge"><span>03 / МОДУЛЬ</span><span>1 клик</span></div>
-            <div class="burst-title">TgWsProxy</div>
-            <div class="burst-desc">Встроенный мост для стабильного Telegram.</div>
-          </div>
-        </div>
-
-        <div class="scroll-cue" id="scrollCue">
-          <span>Листай чтобы открыть</span>
-          <span class="scroll-cue-line"></span>
+        <div class="hero-scroll-hint" id="heroScrollHint">
+          <span>Листай вниз</span>
+          <span class="hero-scroll-line"></span>
         </div>
       </div>
     </section>
 
-    <!-- 2. CHARACTER-BY-CHARACTER SCROLL MANIFESTO -->
-    <section class="manifesto-section" id="manifesto">
-      <p class="manifesto-text" id="manifestoText">
-        Больше никаких трех разных программ, черных окон консоли и обрывов в играх. BLOKIROVKA объединяет VPN, Zapret и TgWsProxy в одном открытом приложении для Windows.
-      </p>
-    </section>
-
-    <!-- 3. 3D CAMERA 5-SLIDE INTERACTIVE DEMO -->
+    <!-- 2. CRISP INTERACTIVE MINI-TUTORIAL DEMO -->
     <section class="demo-section" id="demo">
       <div class="demo-pin">
         <div class="demo-grid">
-          <div class="story-col">
-            <div class="callout-num" id="calloutNum">01 / 05 · ГЛАВНАЯ</div>
-            <h2 class="callout-h2" id="calloutTitle">Одна кнопка на всё</h2>
-            <div class="callout-action"><i></i><span id="calloutHint">Нажми «Автоматически»</span></div>
-            <div class="callout-dots">
-              <button class="c-dot active" data-goto-slide="0"></button>
-              <button class="c-dot" data-goto-slide="1"></button>
-              <button class="c-dot" data-goto-slide="2"></button>
-              <button class="c-dot" data-goto-slide="3"></button>
-              <button class="c-dot" data-goto-slide="4"></button>
+          <div class="guide-col">
+            <div class="guide-step-tag" id="guideTag">ШАГ 01 / 05</div>
+            <h2 class="guide-h2" id="guideTitle">Всё выключено на старте</h2>
+            <p class="guide-p" id="guideDesc">Листай вниз, чтобы увидеть, как включаются VPN, Zapret, TgWsProxy и режим «Автоматически», или кликай сам.</p>
+
+            <div class="guide-steps-list">
+              <button class="guide-step-btn active" data-step="0"><span>01 · Старт</span><span>Главная</span></button>
+              <button class="guide-step-btn" data-step="1"><span>02 · Включаем VPN</span><span>Подбор</span></button>
+              <button class="guide-step-btn" data-step="2"><span>03 · Включаем Zapret</span><span>ALT11</span></button>
+              <button class="guide-step-btn" data-step="3"><span>04 · Включаем TgWsProxy</span><span>Telegram</span></button>
+              <button class="guide-step-btn" data-step="4"><span>05 · Автоматически</span><span>Починить</span></button>
             </div>
           </div>
 
-          <div class="camera-wrap">
-            <div class="app-camera" id="appCamera">
+          <div class="demo-frame-wrap">
+            <div class="app-frame-3d" id="appFrame3d">
               <div class="bk-win">
+                <!-- Exact Windows 11 Titlebar -->
                 <div class="bk-titlebar">
                   <div class="bk-title-left"><img src="logo.png" alt="" /><span>BLOKIROVKA</span></div>
-                  <div class="bk-win-btns"><span>_</span><span>[]</span><span>x</span></div>
+                  <div class="win11-controls">
+                    <span class="win11-btn" aria-label="Свернуть"><svg width="10" height="10" viewBox="0 0 10 10"><line x1="0" y1="5" x2="10" y2="5" stroke="currentColor" stroke-width="1"/></svg></span>
+                    <span class="win11-btn" aria-label="Развернуть"><svg width="10" height="10" viewBox="0 0 10 10"><rect x="0.5" y="0.5" width="9" height="9" fill="none" stroke="currentColor" stroke-width="1"/></svg></span>
+                    <span class="win11-btn close" aria-label="Закрыть"><svg width="10" height="10" viewBox="0 0 10 10"><line x1="0.5" y1="0.5" x2="9.5" y2="9.5" stroke="currentColor" stroke-width="1.1"/><line x1="9.5" y1="0.5" x2="0.5" y2="9.5" stroke="currentColor" stroke-width="1.1"/></svg></span>
+                  </div>
                 </div>
+
                 <div class="bk-shell">
                   <aside class="bk-rail" id="bkRail">
                     <div class="bk-rail-group">
@@ -657,7 +1011,7 @@
                         <span class="bk-rail-label">Главная</span>
                       </button>
                       <button class="bk-rail-btn" data-tab="vpn" title="VPN">
-                        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><circle cx="12" cy="12" r="9"/><line x1="3.6" y1="9" x2="20.4" y2="9"/><line x1="3.6" y1="15" x2="20.4" y2="15"/></svg>
+                        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><circle cx="12" cy="12" r="9"/><line x1="3.6" y1="9" x2="20.4" y2="9"/><line x1="3.6" y1="15" x2="20.4" y2="15"/><path d="M11.5 3a17 17 0 0 0 0 18"/><path d="M12.5 3a17 17 0 0 1 0 18"/></svg>
                         <span class="bk-rail-label">VPN</span>
                       </button>
                       <button class="bk-rail-btn" data-tab="zapret" title="Zapret">
@@ -682,34 +1036,67 @@
                   </aside>
 
                   <div class="bk-main">
+                    <!-- OVERVIEW (starts all OFF, icons exact!) -->
                     <div class="bk-pane active" id="pane-overview">
-                      <div class="bk-h1" id="ovTitle">Интернет под контролем</div>
-                      <div class="bk-sub"><span>работают все службы</span><span>проверено 1 с назад</span></div>
+                      <div class="bk-h1" id="ovTitle">Всё выключено</div>
+                      <div class="bk-sub" id="ovSub"><span>нажмите на нужный сервис или Автоматически</span></div>
+
                       <div class="bk-ov-grid">
-                        <button class="bk-mod-card" id="ovCardVpn" data-jump="1"><span class="bk-check-badge">✓</span><div><div class="bk-mod-title">VPN</div><div class="bk-mod-desc" id="ovVpnText">выключено</div></div></button>
-                        <button class="bk-mod-card on" id="ovCardZapret" data-jump="2"><span class="bk-check-badge">✓</span><div><div class="bk-mod-title">Zapret</div><div class="bk-mod-desc" id="ovZapretText">профиль general (ALT11)</div></div></button>
-                        <button class="bk-mod-card on" id="ovCardTg" data-jump="3"><span class="bk-check-badge">✓</span><div><div class="bk-mod-title">TgWsProxy</div><div class="bk-mod-desc" id="ovTgText">Быстрый Cloudflare</div></div></button>
+                        <button class="bk-mod-card" id="ovCardVpn" data-open-tab="vpn">
+                          <span class="bk-check-badge"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3"><polyline points="20 6 9 17 4 12"/></svg></span>
+                          <svg class="mod-ico" width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="9"/><line x1="3.6" y1="9" x2="20.4" y2="9"/><line x1="3.6" y1="15" x2="20.4" y2="15"/><path d="M11.5 3a17 17 0 0 0 0 18"/><path d="M12.5 3a17 17 0 0 1 0 18"/></svg>
+                          <div><div class="bk-mod-title">VPN</div><div class="bk-mod-desc" id="ovVpnText">выключено</div></div>
+                        </button>
+
+                        <button class="bk-mod-card" id="ovCardZapret" data-open-tab="zapret">
+                          <span class="bk-check-badge"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3"><polyline points="20 6 9 17 4 12"/></svg></span>
+                          <svg class="mod-ico" width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>
+                          <div><div class="bk-mod-title">Zapret</div><div class="bk-mod-desc" id="ovZapretText">выключено</div></div>
+                        </button>
+
+                        <button class="bk-mod-card" id="ovCardTg" data-open-tab="tg">
+                          <span class="bk-check-badge"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3"><polyline points="20 6 9 17 4 12"/></svg></span>
+                          <svg class="mod-ico" width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/></svg>
+                          <div><div class="bk-mod-title">TgWsProxy</div><div class="bk-mod-desc" id="ovTgText">выключено</div></div>
+                        </button>
                       </div>
-                      <div class="bk-auto-wrap"><button class="bk-auto-btn hotspot-ring" id="btnAuto"><span>✓ Автоматически</span></button></div>
-                      <div class="bk-repair-wrap"><div class="bk-repair-note" id="repairNote"></div><button class="bk-repair-btn" id="btnRepair"><span>Починить интернет</span></button></div>
+
+                      <div class="bk-auto-wrap">
+                        <button class="bk-auto-btn" id="btnAuto">
+                          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="20 6 9 17 4 12"/></svg>
+                          <span>Автоматически</span>
+                        </button>
+                      </div>
+
+                      <div class="bk-repair-wrap">
+                        <div class="bk-repair-note" id="repairNote"></div>
+                        <button class="bk-repair-btn" id="btnRepair">
+                          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z"/></svg>
+                          <span>Починить интернет</span>
+                        </button>
+                      </div>
                     </div>
 
+                    <!-- VPN -->
                     <div class="bk-pane" id="pane-vpn">
                       <div class="bk-h1">VPN</div>
                       <div class="bk-sub"><span>Целей: 61</span><span id="vpnTraffic">Трафик: 0 B</span></div>
                       <div class="bk-subtabs"><button class="bk-subtab active" data-sub="vpn-conn">Подключение</button><button class="bk-subtab" data-sub="vpn-routes">Маршруты</button><button class="bk-subtab" data-sub="vpn-params">Параметры</button></div>
                       <div class="bk-subpane active" id="sub-vpn-conn">
                         <div class="bk-power-box">
-                          <div class="bk-power-left"><button class="bk-power-orb hotspot-ring" id="vpnOrb">⏻</button><div><div class="bk-power-title" id="vpnStateTitle">Отключено</div><div class="bk-power-sub" id="vpnStateSub"></div></div></div>
-                          <div class="bk-power-btns"><button class="bk-pill hotspot-ring" id="btnVpnBench">Подобрать лучший</button><button class="bk-pill round-icon" id="btnAddSrv">+</button></div>
+                          <div class="bk-power-left">
+                            <button class="bk-power-orb" id="vpnOrb"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M18.36 6.64a9 9 0 1 1-12.73 0"/><line x1="12" y1="2" x2="12" y2="12"/></svg></button>
+                            <div><div class="bk-power-title" id="vpnStateTitle">Отключено</div><div class="bk-power-sub" id="vpnStateSub"></div></div>
+                          </div>
+                          <div class="bk-power-btns"><button class="bk-pill" id="btnVpnBench">Подобрать лучший</button><button class="bk-pill round-icon" id="btnAddSrv">+</button></div>
                         </div>
                         <div class="bk-modes-3">
-                          <button class="bk-mode-card selected" data-vmode="split"><span class="bk-check-badge">✓</span><div><div class="bk-mod-title">Раздельный</div><div class="bk-mod-desc">Нужные сайты</div></div></button>
-                          <button class="bk-mode-card" data-vmode="full"><span class="bk-check-badge">✓</span><div><div class="bk-mod-title">Весь трафик</div><div class="bk-mod-desc">Весь ПК</div></div></button>
-                          <button class="bk-mode-card" data-vmode="proxy"><span class="bk-check-badge">✓</span><div><div class="bk-mod-title">Прокси</div><div class="bk-mod-desc">Программы</div></div></button>
+                          <button class="bk-mode-card selected" data-vmode="split"><span class="bk-check-badge">✓</span><svg class="mode-ico" width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg><div><div class="bk-mod-title">Раздельный</div><div class="bk-mod-desc">Нужные сайты</div></div></button>
+                          <button class="bk-mode-card" data-vmode="full"><span class="bk-check-badge">✓</span><svg class="mode-ico" width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><circle cx="12" cy="12" r="9"/><line x1="3.6" y1="9" x2="20.4" y2="9"/></svg><div><div class="bk-mod-title">Весь трафик</div><div class="bk-mod-desc">Весь ПК</div></div></button>
+                          <button class="bk-mode-card" data-vmode="proxy"><span class="bk-check-badge">✓</span><svg class="mode-ico" width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg><div><div class="bk-mod-title">Прокси</div><div class="bk-mod-desc">Программы</div></div></button>
                         </div>
                         <div class="bk-list-box">
-                          <div class="bk-list-head"><div><div class="bk-list-title">Мои серверы</div><div class="bk-list-meta" id="vpnSrvCount">6 серверов · активна</div></div><button class="bk-pill" id="btnVpnFilter">Показать рабочие</button></div>
+                          <div class="bk-list-head"><div><div class="bk-list-title">Мои серверы</div><div class="bk-list-meta" id="vpnSrvCount">6 серверов</div></div><button class="bk-pill" id="btnVpnFilter">Показать рабочие</button></div>
                           <div class="bk-servers-2" id="vpnServers"></div>
                         </div>
                       </div>
@@ -717,14 +1104,18 @@
                       <div class="bk-subpane" id="sub-vpn-params"><div class="bk-set-card" id="vpnParams"></div></div>
                     </div>
 
+                    <!-- ZAPRET -->
                     <div class="bk-pane" id="pane-zapret">
                       <div class="bk-h1">Zapret</div>
                       <div class="bk-sub"><span>Ошибок: 0</span><span>Трафик: 12.4 MB</span></div>
                       <div class="bk-subtabs"><button class="bk-subtab active" data-sub="zap-main">Обход</button><button class="bk-subtab" data-sub="zap-dom">Домены</button><button class="bk-subtab" data-sub="zap-set">Настройки</button></div>
                       <div class="bk-subpane active" id="sub-zap-main">
                         <div class="bk-power-box">
-                          <div class="bk-power-left"><button class="bk-power-orb on" id="zapOrb">⏻</button><div><div class="bk-power-title" id="zapStateTitle">Включено</div><div class="bk-power-sub" id="zapStateSub">general (ALT11)</div></div></div>
-                          <div class="bk-power-btns"><button class="bk-pill hotspot-ring" id="btnZapBench">Подобрать лучший</button></div>
+                          <div class="bk-power-left">
+                            <button class="bk-power-orb" id="zapOrb"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M18.36 6.64a9 9 0 1 1-12.73 0"/><line x1="12" y1="2" x2="12" y2="12"/></svg></button>
+                            <div><div class="bk-power-title" id="zapStateTitle">Отключено</div><div class="bk-power-sub" id="zapStateSub"></div></div>
+                          </div>
+                          <div class="bk-power-btns"><button class="bk-pill" id="btnZapBench">Подобрать лучший</button></div>
                         </div>
                         <div class="bk-list-box">
                           <div class="bk-list-head"><div><span class="bk-list-title">Профили</span><span class="bk-list-meta" style="margin-left:10px;">рабочих: 12</span></div><button class="bk-pill" id="btnZapFilter">Показать все</button></div>
@@ -735,24 +1126,29 @@
                       <div class="bk-subpane" id="sub-zap-set"><div class="bk-set-card"><div class="bk-list-title">Фильтры</div><div class="bk-pills-row" id="zapFlags"></div></div></div>
                     </div>
 
+                    <!-- TGWSPROXY -->
                     <div class="bk-pane" id="pane-tg">
                       <div class="bk-h1">TgWsProxy</div>
                       <div class="bk-sub"><span>Восстановлено: 0</span><span>Трафик: 636.0 KB</span></div>
                       <div class="bk-subtabs"><button class="bk-subtab active" data-sub="tg-conn">Подключение</button><button class="bk-subtab" data-sub="tg-cfg">Настройка</button></div>
                       <div class="bk-subpane active" id="sub-tg-conn">
                         <div class="bk-power-box">
-                          <div class="bk-power-left"><button class="bk-power-orb on" id="tgOrb">⏻</button><div><div class="bk-power-title" id="tgStateTitle">Включено</div><div class="bk-power-sub" id="tgStateSub">Быстрый Cloudflare</div></div></div>
-                          <div class="bk-power-btns"><button class="bk-pill hotspot-ring" id="btnTgAdd">Добавить в Telegram</button><button class="bk-pill round-icon" id="btnTgCopy">tg</button></div>
+                          <div class="bk-power-left">
+                            <button class="bk-power-orb" id="tgOrb"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M18.36 6.64a9 9 0 1 1-12.73 0"/><line x1="12" y1="2" x2="12" y2="12"/></svg></button>
+                            <div><div class="bk-power-title" id="tgStateTitle">Отключено</div><div class="bk-power-sub" id="tgStateSub"></div></div>
+                          </div>
+                          <div class="bk-power-btns"><button class="bk-pill" id="btnTgAdd">Добавить в Telegram</button><button class="bk-pill round-icon" id="btnTgCopy">tg</button></div>
                         </div>
                         <div class="bk-modes-3">
-                          <button class="bk-mode-card" data-tgspeed="eco"><span class="bk-check-badge">✓</span><div><div class="bk-mod-title">Экономный</div><div class="bk-mod-desc">64 КБ</div></div></button>
-                          <button class="bk-mode-card" data-tgspeed="opt"><span class="bk-check-badge">✓</span><div><div class="bk-mod-title">Оптимальный</div><div class="bk-mod-desc">128 КБ</div></div></button>
-                          <button class="bk-mode-card selected" data-tgspeed="fast"><span class="bk-check-badge">✓</span><div><div class="bk-mod-title">Быстрый</div><div class="bk-mod-desc">256 КБ</div></div></button>
+                          <button class="bk-mode-card" data-tgspeed="eco"><span class="bk-check-badge">✓</span><svg class="mode-ico" width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg><div><div class="bk-mod-title">Экономный</div><div class="bk-mod-desc">64 КБ</div></div></button>
+                          <button class="bk-mode-card" data-tgspeed="opt"><span class="bk-check-badge">✓</span><svg class="mode-ico" width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg><div><div class="bk-mod-title">Оптимальный</div><div class="bk-mod-desc">128 КБ</div></div></button>
+                          <button class="bk-mode-card selected" data-tgspeed="fast"><span class="bk-check-badge">✓</span><svg class="mode-ico" width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><path d="M4.5 16.5c-1.5 1.26-2 5-2 5s3.74-.5 5-2c.71-.84.7-2.13-.09-2.91a2.18 2.18 0 0 0-2.91-.09z"/><path d="M12 15l-3-3a22 22 0 0 1 2-3.95A12.88 12.88 0 0 1 22 2c0 2.72-.78 7.5-6 11a22.35 22.35 0 0 1-4 2z"/></svg><div><div class="bk-mod-title">Быстрый</div><div class="bk-mod-desc">256 КБ</div></div></button>
                         </div>
                       </div>
                       <div class="bk-subpane" id="sub-tg-cfg"><div class="bk-set-card"><div class="bk-set-row"><button class="bk-toggle on" id="tgAutoToggle"></button><span>Автозапуск при старте</span></div></div></div>
                     </div>
 
+                    <!-- SETTINGS -->
                     <div class="bk-pane" id="pane-settings">
                       <div class="bk-h1">Настройки</div>
                       <div class="bk-subtabs"><button class="bk-subtab active" data-sub="set-main">Основное</button><button class="bk-subtab" data-sub="set-log">Журнал</button></div>
@@ -780,90 +1176,90 @@
       </div>
     </section>
 
-    <!-- 4. STICKY-STACKING 3D CARDS -->
-    <section class="stack-section" id="stack">
-      <div class="container">
-        <div class="stack-list">
-          <div class="stack-slot">
-            <div class="stack-card">
-              <div><div class="sc-num">3→1</div><h3 class="sc-title">Всё в одном окне</h3><p class="sc-sub">VPN, Zapret и TgWsProxy в одной иконке в трее.</p></div>
-              <div class="viz-box viz-merge">
-                <svg class="viz-merge-svg" viewBox="0 0 600 240" preserveAspectRatio="none">
-                  <path class="energy-line" d="M 165 55 C 300 55, 330 120, 460 120" /><path class="energy-pulse" d="M 165 55 C 300 55, 330 120, 460 120" />
-                  <path class="energy-line" d="M 165 120 L 460 120" /><path class="energy-pulse" style="animation-delay:-0.8s" d="M 165 120 L 460 120" />
-                  <path class="energy-line" d="M 165 185 C 300 185, 330 120, 460 120" /><path class="energy-pulse" style="animation-delay:-1.6s" d="M 165 185 C 300 185, 330 120, 460 120" />
-                </svg>
-                <div class="viz-nodes-left"><span class="viz-node"><i></i>VPN</span><span class="viz-node"><i></i>Zapret</span><span class="viz-node"><i></i>TgWsProxy</span></div>
-                <div class="viz-core-hub"><img src="logo.png" alt="BLOKIROVKA" /></div>
-              </div>
-            </div>
+    <!-- 3. 4 CLEAR INTERACTIVE FEATURE SIMULATIONS -->
+    <section class="container features-section" id="features">
+      <!-- SIM 1: WITHOUT vs WITH BLOKIROVKA (+ RAM COMPARISON) -->
+      <div class="sim-card">
+        <div>
+          <div class="sim-tag">Сравнение</div>
+          <h2 class="sim-h2">Зачем одна программа вместо трех</h2>
+          <p class="sim-p">Нажми переключатель и посмотри разницу в конфликтах и потреблении оперативной памяти.</p>
+          <div class="sim-tabs">
+            <button class="sim-tab danger-active" id="tabWithout">Без BLOKIROVKA</button>
+            <button class="sim-tab" id="tabWith">С BLOKIROVKA</button>
           </div>
+        </div>
 
-          <div class="stack-slot">
-            <div class="stack-card" style="top:116px;">
-              <div><div class="sc-num">Авто</div><h3 class="sc-title">Сама держит сеть</h3><p class="sc-sub">Определяет сбои и сама переключает Zapret, TgWsProxy или VPN.</p></div>
-              <div class="viz-box" id="vizAuto">
-                <div class="auto-chips">
-                  <div class="a-chip on"><span>Проверка сети</span><span>OK</span></div>
-                  <div class="a-chip"><span>Выбор Zapret / VPN</span><span>ALT11</span></div>
-                  <div class="a-chip"><span>Интернет под контролем</span><span>24/7</span></div>
-                </div>
-              </div>
-            </div>
+        <div class="sim-stage">
+          <div class="proc-list" id="procList"></div>
+          <div class="ram-meter">
+            <div class="ram-top"><span>Потребление ОЗУ</span><strong id="ramLabel" style="color:var(--danger)">~280 МБ · 3 процесса</strong></div>
+            <div class="ram-bar-bg"><div class="ram-bar-fill" id="ramBar" style="width:82%;background:var(--danger);"></div></div>
           </div>
+        </div>
+      </div>
 
-          <div class="stack-slot">
-            <div class="stack-card" style="top:140px;">
-              <div><div class="sc-num">20+</div><h3 class="sc-title">Умный подбор</h3><p class="sc-sub">Тестирует серверы и профили и выбирает самый быстрый.</p></div>
-              <div class="viz-box" id="vizBench">
-                <div class="bench-rows">
-                  <div class="b-row"><span>Финляндия · VLESS</span><span class="b-ms">33 мс</span></div>
-                  <div class="b-row"><span>general (ALT11)</span><span class="b-ms">24 мс</span></div>
-                  <div class="b-row"><span>TgWsProxy · Cloudflare</span><span class="b-ms">OK</span></div>
-                </div>
-              </div>
-            </div>
+      <!-- SIM 2: HOW "АВТОМАТИЧЕСКИ" ACTUALLY WORKS -->
+      <div class="sim-card">
+        <div>
+          <div class="sim-tag">Режим «Автоматически»</div>
+          <h2 class="sim-h2">Выбирает нужный инструмент за тебя</h2>
+          <p class="sim-p">Выбери любой сервис, чтобы увидеть, как BLOKIROVKA сама направляет его без лишней нагрузки.</p>
+          <div class="sim-tabs" id="autoSimTabs">
+            <button class="sim-tab active" data-auto-site="yt">YouTube</button>
+            <button class="sim-tab" data-auto-site="gpt">ChatGPT</button>
+            <button class="sim-tab" data-auto-site="tg">Telegram</button>
           </div>
+        </div>
 
-          <div class="stack-slot">
-            <div class="stack-card" style="top:164px;">
-              <div><div class="sc-num">0 мс</div><h3 class="sc-title">Игры и Open Source</h3><p class="sc-sub">В играх фоновые проверки на паузе. Полностью открытый исходный код под MIT.</p></div>
-              <div class="viz-box">
-                <div class="os-pills"><span class="os-pill"><b>100%</b> Open Source</span><span class="os-pill"><b>MIT</b> License</span><span class="os-pill"><b>28 ms</b> пинг</span></div>
-                <svg class="ping-svg" viewBox="0 0 360 90" preserveAspectRatio="none"><path class="ping-line" d="M 0 48 L 45 47 L 90 49 L 135 46 L 180 48 L 225 47 L 270 48 L 315 47 L 360 48" /></svg>
-              </div>
-            </div>
+        <div class="sim-stage">
+          <div class="route-box" id="autoRouteBox"></div>
+        </div>
+      </div>
+
+      <!-- SIM 3: HOW "УМНЫЙ ПОДБОР" WORKS -->
+      <div class="sim-card">
+        <div>
+          <div class="sim-tag">Умный подбор</div>
+          <h2 class="sim-h2">Находит самый быстрый вариант</h2>
+          <p class="sim-p">По очереди проверяет серверы и профили, отсеивает нерабочие и подключает самый быстрый.</p>
+          <button class="btn-hero-dl" id="btnRunSimBench" style="height:44px;padding:0 24px;font-size:14px;">Запустить проверку</button>
+        </div>
+
+        <div class="sim-stage" id="benchSimStage"></div>
+      </div>
+
+      <!-- SIM 4: GAME MODE (FORTNITE TRAFFIC SPLIT!) -->
+      <div class="sim-card">
+        <div>
+          <div class="sim-tag">Игровой режим</div>
+          <h2 class="sim-h2">Игры идут напрямую, без VPN</h2>
+          <p class="sim-p">Как только запускается игра, её трафик отделяется от VPN, а фоновые проверки ставятся на паузу.</p>
+          <div class="sim-tabs">
+            <button class="sim-tab" id="tabGameOff">Обычный режим</button>
+            <button class="sim-tab active" id="tabGameOn">Запущен Fortnite</button>
           </div>
+        </div>
+
+        <div class="sim-stage">
+          <div class="traffic-lanes" id="trafficLanes"></div>
         </div>
       </div>
     </section>
 
-    <!-- 5. DOWNLOAD SECTION -->
-    <section class="download-section" id="download">
-      <div class="container">
-        <div class="dl-shell" id="dlPanel">
-          <div class="dl-left">
-            <div class="dl-logo-box"><img src="logo.png" alt="BLOKIROVKA" /></div>
-            <div><div class="dl-tag">Скачать · v0.1.2</div><h2>Установить BLOKIROVKA</h2><p>Windows 10 и Windows 11 (x64)</p></div>
-          </div>
-          <div class="dl-actions-row">
-            <a href="https://github.com/dyr00l/BLOKIROVKA/releases/download/v0.1.2/BLOKIROVKA-Setup.exe" class="dl-btn primary">
-              <svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
-              <div><div class="dl-btn-main">Установщик .exe</div><div class="dl-btn-sub">BLOKIROVKA-Setup.exe · 12.4 MB</div></div>
-            </a>
-            <a href="https://github.com/dyr00l/BLOKIROVKA/releases/download/v0.1.2/BLOKIROVKA-Portable.zip" class="dl-btn secondary">
-              <svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
-              <div><div class="dl-btn-main">Портативная .zip</div><div class="dl-btn-sub">BLOKIROVKA-Portable.zip · 5.3 MB</div></div>
-            </a>
-          </div>
-        </div>
-      </div>
+    <!-- Bottom Clean Trigger for Download Page -->
+    <section class="container bottom-cta">
+      <button class="btn-hero-dl open-dl-modal">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+        <span>Скачать BLOKIROVKA для Windows</span>
+      </button>
     </section>
   </main>
 
+  <!-- Clean Backgroundless Footer (sawiq.org style) -->
   <footer>
     <div class="container footer-inner">
-      <div>BLOKIROVKA · Open Source · MIT License</div>
+      <div>BLOKIROVKA · Open Source · MIT</div>
       <div class="footer-links">
         <a href="https://t.me/BLOKIROVKA_APP" target="_blank" rel="noopener">Telegram</a>
         <a href="https://discord.gg/B86BVyqn6D" target="_blank" rel="noopener">Discord</a>
@@ -872,13 +1268,63 @@
     </div>
   </footer>
 
-  <script type="module">
-    import * as THREE from "three";
-    import { RoomEnvironment } from "three/addons/environments/RoomEnvironment.js";
+  <!-- DEDICATED DOWNLOAD PAGE OVERLAY WITH VERSION HISTORY -->
+  <div class="dl-modal" id="dlModal" aria-hidden="true">
+    <div class="dl-page-card">
+      <button class="dl-close" id="dlClose" aria-label="Закрыть">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+      </button>
 
-    /* 1. Lenis + GSAP ScrollTrigger */
+      <div class="dl-head">
+        <img src="logo.png" alt="BLOKIROVKA" />
+        <div>
+          <h2>Скачать BLOKIROVKA</h2>
+          <p>Выберите удобный способ установки для Windows 10 и 11 (x64)</p>
+        </div>
+      </div>
+
+      <div class="dl-btn-grid">
+        <a href="https://github.com/dyr00l/BLOKIROVKA/releases/download/v0.1.2/BLOKIROVKA-Setup.exe" class="dl-choice primary">
+          <div>
+            <div class="dl-c-title">Установщик (.exe)</div>
+            <div class="dl-c-sub">Обычная установка · 12.4 MB</div>
+          </div>
+          <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+        </a>
+
+        <a href="https://github.com/dyr00l/BLOKIROVKA/releases/download/v0.1.2/BLOKIROVKA-Portable.zip" class="dl-choice secondary">
+          <div>
+            <div class="dl-c-title">Портативная (.zip)</div>
+            <div class="dl-c-sub">Без установки · 5.3 MB</div>
+          </div>
+          <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+        </a>
+      </div>
+
+      <div class="changelog-title">История версий</div>
+      <div class="changelog-list">
+        <div class="cl-item">
+          <span class="cl-ver">v0.1.2</span>
+          <span class="cl-txt">Исправлен запуск установщика на Windows 10/11 и добавлено автообновление прямо внутри приложения («Загрузить» и «Перезагрузить»).</span>
+        </div>
+        <div class="cl-item">
+          <span class="cl-ver">v0.1.1</span>
+          <span class="cl-txt">Добавлена поддержка Hysteria, улучшен подбор серверов VPN и переделан нативный установщик.</span>
+        </div>
+        <div class="cl-item">
+          <span class="cl-ver">v0.1.0</span>
+          <span class="cl-txt">Первый открытый релиз: VPN, Zapret, TgWsProxy, игровой режим и режим «Автоматически».</span>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    /* =========================================================================
+       1. Lenis + GSAP ScrollTrigger + 3D Avatar-Lock Flip Hero
+       ========================================================================= */
     gsap.registerPlugin(ScrollTrigger);
-    const lenis = new Lenis({ duration: 1.4, easing: (t) => 1 - Math.pow(1 - t, 3), smoothWheel: true });
+    const lenis = new Lenis({ duration: 1.35, easing: (t) => 1 - Math.pow(1 - t, 3), smoothWheel: true });
     lenis.on("scroll", ScrollTrigger.update);
     gsap.ticker.add((time) => { lenis.raf(time * 1000); });
     gsap.ticker.lagSmoothing(0);
@@ -888,316 +1334,50 @@
       onUpdate: (self) => { document.getElementById("scrollLineTop").style.width = (self.progress * 100).toFixed(2) + "%"; }
     });
 
-    /* =========================================================================
-       2. STUDIO PBR 3D OPENING PADLOCK (Contained ONLY inside Hero Section!)
-       ========================================================================= */
-    const lockCanvas = document.getElementById("lockCanvas");
-    const renderer = new THREE.WebGLRenderer({ canvas: lockCanvas, antialias: true, alpha: true, powerPreference: "high-performance" });
-    renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
-    renderer.setSize(window.innerWidth, window.innerHeight);
-    renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    renderer.toneMappingExposure = 1.25;
-
-    const scene = new THREE.Scene();
-    const pmrem = new THREE.PMREMGenerator(renderer);
-    scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
-
-    const camera = new THREE.PerspectiveCamera(42, window.innerWidth / window.innerHeight, 0.1, 100);
-    camera.position.set(0, 0.25, 8.8);
-
-    // Crisp Studio Rim Lights
-    const key = new THREE.DirectionalLight(0xffffff, 2.8);
-    key.position.set(5, 8, 7);
-    scene.add(key);
-
-    const emeraldRim = new THREE.PointLight(0x74d696, 0, 18);
-    emeraldRim.position.set(0, 0.2, 2.2);
-    scene.add(emeraldRim);
-
-    const lockRoot = new THREE.Group();
-    scene.add(lockRoot);
-
-    // Smooth Rounded 3D Lock Body (Glossy Titanium / Obsidian PBR)
-    const bodyShape = new THREE.Shape();
-    const bw = 1.38, bh = 1.08, br = 0.34;
-    bodyShape.moveTo(-bw + br, -bh);
-    bodyShape.lineTo(bw - br, -bh);
-    bodyShape.quadraticCurveTo(bw, -bh, bw, -bh + br);
-    bodyShape.lineTo(bw, bh - br);
-    bodyShape.quadraticCurveTo(bw, bh, bw - br, bh);
-    bodyShape.lineTo(-bw + br, bh);
-    bodyShape.quadraticCurveTo(-bw, bh, -bw, bh - br);
-    bodyShape.lineTo(-bw, -bh + br);
-    bodyShape.quadraticCurveTo(-bw, -bh, -bw + br, -bh);
-
-    const bodyGeo = new THREE.ExtrudeGeometry(bodyShape, {
-      depth: 0.72, bevelEnabled: true, bevelThickness: 0.18, bevelSize: 0.16, bevelSegments: 6
-    });
-    bodyGeo.center();
-
-    const bodyMat = new THREE.MeshPhysicalMaterial({
-      color: 0x11151b,
-      metalness: 0.88,
-      roughness: 0.18,
-      clearcoat: 1.0,
-      clearcoatRoughness: 0.12
-    });
-    const bodyMesh = new THREE.Mesh(bodyGeo, bodyMat);
-    bodyMesh.position.y = -0.45;
-    lockRoot.add(bodyMesh);
-
-    // Inner Glowing Core (lights up as the lock opens!)
-    const coreMat = new THREE.MeshStandardMaterial({
-      color: 0x74d696,
-      emissive: 0x74d696,
-      emissiveIntensity: 0.35,
-      roughness: 0.2,
-      metalness: 0.3
-    });
-    const keyholeCircle = new THREE.Mesh(new THREE.CylinderGeometry(0.24, 0.24, 1.12, 32), coreMat);
-    keyholeCircle.rotation.x = Math.PI / 2;
-    keyholeCircle.position.set(0, -0.32, 0);
-    lockRoot.add(keyholeCircle);
-
-    const keyholeSlot = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.42, 1.12), coreMat);
-    keyholeSlot.position.set(0, -0.62, 0);
-    lockRoot.add(keyholeSlot);
-
-    // 3D Shackle (starts CLOSED, lifts up & swings OPEN on scroll!)
-    const shacklePivot = new THREE.Group();
-    shacklePivot.position.set(-0.78, 0.56, 0);
-    lockRoot.add(shacklePivot);
-
-    const shackleCurve = new THREE.CatmullRomCurve3([
-      new THREE.Vector3(0, -0.45, 0),
-      new THREE.Vector3(0, 0.72, 0),
-      new THREE.Vector3(0.35, 1.24, 0),
-      new THREE.Vector3(1.21, 1.24, 0),
-      new THREE.Vector3(1.56, 0.72, 0),
-      new THREE.Vector3(1.56, -0.45, 0)
-    ]);
-    const shackleGeo = new THREE.TubeGeometry(shackleCurve, 56, 0.21, 20, false);
-    const shackleMat = new THREE.MeshPhysicalMaterial({
-      color: 0xc8d2de,
-      metalness: 0.94,
-      roughness: 0.12,
-      clearcoat: 1.0,
-      emissive: 0x1e6b3f,
-      emissiveIntensity: 0.0
-    });
-    const shackleMesh = new THREE.Mesh(shackleGeo, shackleMat);
-    shacklePivot.add(shackleMesh);
-
-    // Sparks bursting out when lock opens!
-    const SPARK_N = 90;
-    const sparkGeo = new THREE.BufferGeometry();
-    const sparkBase = new Float32Array(SPARK_N * 3);
-    const sparkPos = new Float32Array(SPARK_N * 3);
-    for (let i = 0; i < SPARK_N; i++) {
-      const theta = Math.random() * Math.PI * 2;
-      const phi = Math.acos(2 * Math.random() - 1);
-      const rad = 2.6 + Math.random() * 4.5;
-      sparkBase[i * 3] = Math.sin(phi) * Math.cos(theta) * rad;
-      sparkBase[i * 3 + 1] = Math.cos(phi) * rad;
-      sparkBase[i * 3 + 2] = Math.sin(phi) * Math.sin(theta) * rad;
-    }
-    sparkGeo.setAttribute("position", new THREE.BufferAttribute(sparkPos, 3));
-    const sparkMat = new THREE.PointsMaterial({ color: 0x74d696, size: 0.11, transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false });
-    const sparks = new THREE.Points(sparkGeo, sparkMat);
-    scene.add(sparks);
-
-    // Mouse parallax on 3D lock
-    const ptr = { x: 0, y: 0, sx: 0, sy: 0 };
-    window.addEventListener("pointermove", (e) => {
-      ptr.x = (e.clientX / window.innerWidth) * 2 - 1;
-      ptr.y = -(e.clientY / window.innerHeight) * 2 + 1;
-    });
-    window.addEventListener("resize", () => {
-      camera.aspect = window.innerWidth / window.innerHeight;
-      camera.updateProjectionMatrix();
-      renderer.setSize(window.innerWidth, window.innerHeight);
-    });
-
-    // Scroll-Driven 3D Lock Animation Timeline (0.0 -> 1.0 across #lockTrack!)
-    const anim = { p: 0 };
-    const heroOverlay = document.getElementById("heroOverlay");
-    const unlockStatus = document.getElementById("unlockStatus");
-    const scrollCue = document.getElementById("scrollCue");
-    const lockFlare = document.getElementById("lockFlare");
-    const burstVpn = document.getElementById("burstVpn");
-    const burstZapret = document.getElementById("burstZapret");
-    const burstTg = document.getElementById("burstTg");
+    // Hero 3D Flipping Avatar-Lock Choreography
+    const avatar3d = document.getElementById("avatar3d");
+    const heroTextBlock = document.getElementById("heroTextBlock");
+    const heroScrollHint = document.getElementById("heroScrollHint");
 
     ScrollTrigger.create({
-      trigger: "#lockTrack",
+      trigger: "#heroTrack",
       start: "top top",
       end: "bottom bottom",
-      scrub: 1.1,
-      onUpdate: (self) => { anim.p = self.progress; }
-    });
+      scrub: 1.0,
+      onUpdate: (self) => {
+        const p = self.progress;
+        // 0..0.38: Text fades away cleanly, avatar scales up and centers
+        const pOut = Math.min(1, p / 0.36);
+        heroTextBlock.style.opacity = Math.max(0, 1 - pOut * 1.25).toFixed(3);
+        heroTextBlock.style.transform = `translate3d(0, ${(pOut * 36).toFixed(1)}px, 0)`;
+        heroTextBlock.style.pointerEvents = pOut > 0.5 ? "none" : "auto";
+        heroScrollHint.style.opacity = Math.max(0, 0.8 - p * 4).toFixed(2);
 
-    const clock = new THREE.Clock();
-    function renderLock() {
-      const t = clock.getElapsedTime();
-      ptr.sx += (ptr.x - ptr.sx) * 0.06;
-      ptr.sy += (ptr.y - ptr.sy) * 0.06;
-
-      const p = anim.p;
-
-      // Phase 1 (0 -> 0.30): Lock turns dramatically left/right & zooms closer as title fades out
-      const pTitleOut = Math.min(1, p / 0.24);
-      heroOverlay.style.opacity = Math.max(0, 1 - pTitleOut * 1.25).toFixed(3);
-      heroOverlay.style.transform = `translate3d(0, ${(-pTitleOut * 40).toFixed(1)}px, 0) scale(${(1 - pTitleOut * 0.06).toFixed(3)})`;
-      heroOverlay.style.pointerEvents = pTitleOut > 0.6 ? "none" : "auto";
-      scrollCue.style.opacity = Math.max(0, 0.8 - p * 5).toFixed(2);
-
-      // Phase 2 (0.24 -> 0.58): 3D Shackle LIFTS UP & SWINGS OPEN + Emerald Core Flares!
-      const pUnlock = Math.min(1, Math.max(0, (p - 0.22) / 0.32));
-      const easeUnlock = 1 - Math.pow(1 - pUnlock, 3);
-      shacklePivot.position.y = 0.56 + easeUnlock * 0.72;
-      shacklePivot.rotation.y = -easeUnlock * 1.45;
-      shackleMat.emissiveIntensity = easeUnlock * 1.1;
-      coreMat.emissiveIntensity = 0.35 + easeUnlock * 3.2;
-      emeraldRim.intensity = easeUnlock * 32;
-
-      lockFlare.style.opacity = (0.22 + easeUnlock * 0.75).toFixed(3);
-      lockFlare.style.transform = `scale(${(0.75 + easeUnlock * 0.55).toFixed(3)})`;
-
-      // Lock 3D rotation choreography (turns left -> right -> front showcase -> recedes behind burst cards)
-      const pBurst = Math.min(1, Math.max(0, (p - 0.52) / 0.42));
-      const easeBurst = 1 - Math.pow(1 - pBurst, 3);
-
-      lockRoot.rotation.y = Math.sin(p * Math.PI * 2.2) * 0.85 + p * 0.7 + ptr.sx * 0.45;
-      lockRoot.rotation.x = Math.sin(p * Math.PI) * 0.28 - ptr.sy * 0.28;
-      lockRoot.position.y = Math.sin(t * 1.4) * 0.08 - easeBurst * 0.35;
-      camera.position.z = 8.8 - Math.sin(Math.min(1, p * 1.4) * Math.PI) * 2.1 + easeBurst * 2.2;
-
-      // Phase 3 (0.52 -> 0.94): 3 Modules BURST OUT of the opened 3D lock!
-      const spreadX = window.innerWidth < 820 ? 0 : Math.min(340, window.innerWidth * 0.28);
-      const spreadY = window.innerWidth < 820 ? 150 : 34;
-
-      unlockStatus.style.opacity = (Math.min(1, Math.max(0, (p - 0.35) / 0.2)) * (1 - Math.max(0, (p - 0.9) / 0.1))).toFixed(3);
-      unlockStatus.style.transform = `translate3d(-50%, ${(24 * (1 - easeBurst)).toFixed(1)}px, 0)`;
-
-      burstVpn.style.opacity = easeBurst.toFixed(3);
-      burstVpn.style.transform = `translate3d(${(-spreadX * easeBurst).toFixed(1)}px, ${(spreadY * easeBurst).toFixed(1)}px, 0) scale(${(0.35 + 0.65 * easeBurst).toFixed(3)}) rotateY(${(14 * (1 - easeBurst)).toFixed(1)}deg)`;
-
-      burstZapret.style.opacity = easeBurst.toFixed(3);
-      burstZapret.style.transform = `translate3d(0, ${(120 * easeBurst).toFixed(1)}px, 0) scale(${(0.35 + 0.65 * easeBurst).toFixed(3)})`;
-
-      burstTg.style.opacity = easeBurst.toFixed(3);
-      burstTg.style.transform = `translate3d(${(spreadX * easeBurst).toFixed(1)}px, ${(spreadY * easeBurst).toFixed(1)}px, 0) scale(${(0.35 + 0.65 * easeBurst).toFixed(3)}) rotateY(${(-14 * (1 - easeBurst)).toFixed(1)}deg)`;
-
-      // Burst sparks
-      sparkMat.opacity = easeBurst * (1 - Math.max(0, (p - 0.88) / 0.12)) * 0.85;
-      const spAttr = sparkGeo.attributes.position;
-      for (let i = 0; i < SPARK_N; i++) {
-        spAttr.setXYZ(i, sparkBase[i * 3] * easeBurst, sparkBase[i * 3 + 1] * easeBurst, sparkBase[i * 3 + 2] * easeBurst);
+        // 0.25..0.85: Our Avatar-Lock smoothly rotates 180deg in 3D to reveal VPN/Zapret/TgWsProxy on the back!
+        const pFlip = Math.min(1, Math.max(0, (p - 0.22) / 0.56));
+        const rotY = pFlip * 180;
+        const sc = 1 + Math.min(1, p / 0.45) * 0.35;
+        const liftY = pOut * 75;
+        avatar3d.style.transform = `translate3d(0, ${liftY.toFixed(1)}px, 0) scale(${sc.toFixed(3)}) rotateY(${rotY.toFixed(1)}deg)`;
       }
-      spAttr.needsUpdate = true;
-
-      renderer.render(scene, camera);
-      requestAnimationFrame(renderLock);
-    }
-    renderLock();
+    });
 
     /* =========================================================================
-       3. Manifesto Char Reveal + 5-Slide 3D Demo + Stacking Cards
+       2. Download Page Modal
        ========================================================================= */
-    const mEl = document.getElementById("manifestoText");
-    mEl.innerHTML = [...mEl.textContent.trim()].map((ch) => `<span class="manifesto-char">${ch}</span>`).join("");
-    gsap.to(".manifesto-char", {
-      opacity: 1, stagger: 0.02, ease: "none",
-      scrollTrigger: { trigger: "#manifesto", start: "top 78%", end: "bottom 35%", scrub: 0.8 }
-    });
-
-    const SLIDES = [
-      { id: "overview", num: "01 / 05 · ГЛАВНАЯ",   title: "Одна кнопка на всё",    hint: "Нажми «Автоматически»",     rx: 4, ry: -7, x: 0, sc: 0.99 },
-      { id: "vpn",      num: "02 / 05 · VPN",       title: "Умный подбор сервера",  hint: "Нажми «Подобрать лучший»", rx: 2, ry: 6,  x: -16, sc: 1.03 },
-      { id: "zapret",   num: "03 / 05 · ZAPRET",    title: "20+ профилей обхода",   hint: "Выбери любой профиль ALT", rx: 5, ry: 0,  x: 0, sc: 1.02 },
-      { id: "tg",       num: "04 / 05 · TGWSPROXY", title: "TgWsProxy в один клик", hint: "Нажми «Добавить в Telegram»", rx: 2, ry: -6, x: 14, sc: 1.03 },
-      { id: "settings", num: "05 / 05 · НАСТРОЙКИ", title: "Автозапуск и журнал",   hint: "Открой вкладку «Журнал»",  rx: 0, ry: 0,  x: 0, sc: 1.00 }
-    ];
-    let activeSlide = 0, hoveringApp = false;
-    const appCamera = document.getElementById("appCamera");
-    appCamera.addEventListener("pointerenter", () => { hoveringApp = true; gsap.to(appCamera, { rotateX: 0, rotateY: 0, x: 0, scale: 1, duration: 0.5, ease: "power3.out" }); });
-    appCamera.addEventListener("pointerleave", () => { hoveringApp = false; applyCamera(activeSlide); });
-
-    function applyCamera(idx) {
-      if (hoveringApp || window.innerWidth <= 720) return;
-      const s = SLIDES[idx];
-      gsap.to(appCamera, { rotateX: s.rx, rotateY: s.ry, x: s.x, scale: s.sc, duration: 0.75, ease: "power3.out" });
-    }
-    function activateSlide(idx) {
-      if (idx === activeSlide) return;
-      activeSlide = idx;
-      const s = SLIDES[idx];
-      document.getElementById("calloutNum").textContent = s.num;
-      document.getElementById("calloutTitle").textContent = s.title;
-      document.getElementById("calloutHint").textContent = s.hint;
-      document.querySelectorAll(".c-dot").forEach((d, i) => d.classList.toggle("active", i === idx));
-      document.querySelectorAll(".bk-rail-btn[data-tab]").forEach((b) => b.classList.toggle("active", b.dataset.tab === s.id));
-      SLIDES.forEach((sl, i) => {
-        const el = document.getElementById("pane-" + sl.id);
-        el.classList.remove("active", "prev");
-        if (i === idx) el.classList.add("active");
-        else if (i < idx) el.classList.add("prev");
-      });
-      applyCamera(idx);
-    }
-
-    if (window.innerWidth > 720) {
-      ScrollTrigger.create({
-        trigger: "#demo", start: "top top", end: "bottom bottom", scrub: true,
-        onUpdate: (self) => { const idx = Math.min(SLIDES.length - 1, Math.floor(self.progress * SLIDES.length)); if (idx !== activeSlide) activateSlide(idx); }
-      });
-      applyCamera(0);
-    }
-    function scrollToSlide(idx) {
-      if (window.innerWidth <= 720) { activateSlide(idx); return; }
-      const el = document.getElementById("demo");
-      lenis.scrollTo(el.offsetTop + (el.offsetHeight - window.innerHeight) * ((idx + 0.35) / SLIDES.length), { duration: 1.2 });
-    }
-    document.querySelectorAll("[data-goto-slide]").forEach((b) => b.addEventListener("click", () => scrollToSlide(Number(b.dataset.gotoSlide))));
-    document.querySelectorAll(".bk-rail-btn[data-tab]").forEach((b) => b.addEventListener("click", () => { const idx = SLIDES.findIndex((s) => s.id === b.dataset.tab); if (idx >= 0) scrollToSlide(idx); }));
-    document.querySelectorAll("[data-jump]").forEach((b) => b.addEventListener("click", () => scrollToSlide(Number(b.dataset.jump))));
-
-    if (window.innerWidth > 1020) {
-      const cards = gsap.utils.toArray(".stack-card");
-      cards.forEach((card, i) => {
-        gsap.to(card, {
-          scale: 1 - (cards.length - 1 - i) * 0.04,
-          opacity: i === cards.length - 1 ? 1 : 0.72,
-          scrollTrigger: { trigger: card.parentElement, start: "top 15%", end: "bottom 15%", scrub: true }
-        });
-      });
-    }
-
-    const dlPanel = document.getElementById("dlPanel");
-    document.querySelectorAll(".go-download").forEach((btn) => {
-      btn.addEventListener("click", (e) => {
-        e.preventDefault();
-        lenis.scrollTo(dlPanel, { offset: -120, duration: 1.4 });
-        setTimeout(() => { dlPanel.classList.add("flash"); setTimeout(() => dlPanel.classList.remove("flash"), 1100); }, 650);
-      });
-    });
-
-    const autoChips = document.querySelectorAll("#vizAuto .a-chip");
-    let aIdx = 0;
-    setInterval(() => { aIdx = (aIdx + 1) % autoChips.length; autoChips.forEach((c, i) => c.classList.toggle("on", i === aIdx)); }, 1500);
-    const bRows = document.querySelectorAll("#vizBench .b-row");
-    let bIdx = 0;
-    setInterval(() => {
-      bRows.forEach((r) => r.classList.remove("testing", "winner"));
-      if (bIdx < 3) { bRows[bIdx].classList.add("testing"); bIdx++; }
-      else { bRows[0].classList.add("winner"); bRows[1].classList.add("winner"); bIdx = 0; }
-    }, 950);
+    const dlModal = document.getElementById("dlModal");
+    function openDl() { dlModal.classList.add("open"); dlModal.setAttribute("aria-hidden", "false"); lenis.stop(); }
+    function closeDl() { dlModal.classList.remove("open"); dlModal.setAttribute("aria-hidden", "true"); lenis.start(); }
+    document.querySelectorAll(".open-dl-modal").forEach((b) => b.addEventListener("click", openDl));
+    document.getElementById("dlClose").addEventListener("click", closeDl);
+    dlModal.addEventListener("click", (e) => { if (e.target === dlModal) closeDl(); });
+    window.addEventListener("keydown", (e) => { if (e.key === "Escape") closeDl(); });
 
     /* =========================================================================
-       4. 100% Working Interactive BLOKIROVKA App Logic
+       3. Crisp Interactive Mini-Tutorial Demo (Starts ALL OFF, Animates ON on Scroll!)
        ========================================================================= */
     const appState = {
-      auto: true,
+      auto: false,
       vpn: {
         status: "off", mode: "split", filterOk: false, benching: false, selected: "de",
         servers: [
@@ -1212,7 +1392,7 @@
         params: [{ t: "Блокировать утечки при обрыве", on: false }, { t: "Автоматически менять сервер", on: true }, { t: "Не трогать локальную сеть", on: true }]
       },
       zapret: {
-        on: true, showAll: false, benching: false, selected: "general (ALT11)",
+        on: false, showAll: false, benching: false, selected: "general (ALT11)",
         profiles: [
           { name: "Авто", ok: true }, { name: "general (ALT11)", ok: true }, { name: "general (ALT)", ok: true },
           { name: "general (ALT4)", ok: true }, { name: "general (ALT5)", ok: true }, { name: "general (ALT7)", ok: true },
@@ -1221,8 +1401,8 @@
         domains: [{ n: "youtube.com", on: true }, { n: "discord.com", on: true }, { n: "googlevideo.com", on: true }],
         flags: [{ n: "Game Filter", on: true }, { n: "IPSet Filter", on: true }, { n: "YouTube WS", on: false }]
       },
-      tg: { on: true, speed: "fast" },
-      logs: ["[14:19:32] BLOKIROVKA v0.1.2 запущена", "[14:19:33] Zapret: general (ALT11)", "[14:19:33] TgWsProxy: Быстрый Cloudflare"]
+      tg: { on: false, speed: "fast" },
+      logs: ["[14:19:32] BLOKIROVKA v0.1.2 запущена"]
     };
 
     function pushLog(msg) {
@@ -1234,6 +1414,14 @@
       box.scrollTop = box.scrollHeight;
     }
 
+    function openAppTab(tabId) {
+      document.querySelectorAll(".bk-rail-btn[data-tab]").forEach((b) => b.classList.toggle("active", b.dataset.tab === tabId));
+      document.querySelectorAll(".bk-pane").forEach((p) => p.classList.toggle("active", p.id === "pane-" + tabId));
+    }
+
+    // Free manual tab navigation (never fights user!)
+    document.querySelectorAll(".bk-rail-btn[data-tab]").forEach((b) => b.addEventListener("click", () => openAppTab(b.dataset.tab)));
+    document.querySelectorAll("[data-open-tab]").forEach((b) => b.addEventListener("click", () => openAppTab(b.dataset.openTab)));
     document.getElementById("bkExpandBtn").addEventListener("click", () => document.getElementById("bkRail").classList.toggle("expanded"));
     document.querySelectorAll(".bk-subtabs").forEach((grp) => {
       const btns = grp.querySelectorAll(".bk-subtab");
@@ -1246,7 +1434,14 @@
 
     function renderApp() {
       const srv = appState.vpn.servers.find((s) => s.id === appState.vpn.selected) || appState.vpn.servers[0];
-      document.getElementById("ovTitle").textContent = appState.auto ? "Интернет под контролем" : "Ручной режим";
+      const anyOn = appState.vpn.status === "on" || appState.zapret.on || appState.tg.on;
+      document.getElementById("ovTitle").textContent = appState.auto
+        ? "Интернет под контролем"
+        : anyOn ? "Работает вручную" : "Всё выключено";
+      document.getElementById("ovSub").innerHTML = appState.auto
+        ? "<span>работают все службы</span><span>проверено 1 с назад</span>"
+        : "<span>нажмите на нужный сервис или Автоматически</span>";
+
       document.getElementById("ovCardVpn").classList.toggle("on", appState.vpn.status === "on");
       document.getElementById("ovVpnText").textContent = appState.vpn.status === "on" ? `${srv.name} · ${srv.ping} мс` : appState.vpn.status === "connecting" ? "подключаю…" : "выключено";
       document.getElementById("ovCardZapret").classList.toggle("on", appState.zapret.on);
@@ -1254,14 +1449,14 @@
       document.getElementById("ovCardTg").classList.toggle("on", appState.tg.on);
       const spName = appState.tg.speed === "fast" ? "Быстрый Cloudflare" : appState.tg.speed === "opt" ? "Оптимальный" : "Экономный";
       document.getElementById("ovTgText").textContent = appState.tg.on ? spName : "выключено";
-      document.getElementById("btnAuto").classList.toggle("manual", !appState.auto);
+      document.getElementById("btnAuto").classList.toggle("on", appState.auto);
 
       const vpnOrb = document.getElementById("vpnOrb");
-      vpnOrb.className = "bk-power-orb hotspot-ring " + (appState.vpn.status === "on" ? "on" : appState.vpn.status === "connecting" ? "connecting" : "");
+      vpnOrb.className = "bk-power-orb " + (appState.vpn.status === "on" ? "on" : appState.vpn.status === "connecting" ? "connecting" : "");
       document.getElementById("vpnStateTitle").textContent = appState.vpn.status === "on" ? "Подключено" : appState.vpn.status === "connecting" ? "Подключаю…" : "Отключено";
       document.getElementById("vpnStateSub").textContent = appState.vpn.status === "on" ? `${srv.name} · ${srv.proto} · ${srv.ping} мс` : "";
       document.getElementById("vpnTraffic").textContent = appState.vpn.status === "on" ? "Трафик: 18.4 MB" : "Трафик: 0 B";
-      document.getElementById("vpnSrvCount").textContent = `${appState.vpn.servers.length} серверов · активна`;
+      document.getElementById("vpnSrvCount").textContent = `${appState.vpn.servers.length} серверов`;
 
       const vf = document.getElementById("btnVpnFilter");
       vf.textContent = appState.vpn.filterOk ? "Показать все" : "Показать рабочие";
@@ -1296,14 +1491,72 @@
       document.getElementById("bkLogView").textContent = appState.logs.join("\n");
     }
 
-    document.getElementById("btnAuto").addEventListener("click", () => { appState.auto = !appState.auto; pushLog(appState.auto ? "Автоматически: вкл" : "Ручной режим"); renderApp(); });
+    // Mini-Tutorial Steps driven by scroll (or clicking step buttons on the left)
+    const TUTORIAL = [
+      { tag: "ШАГ 01 / 05", title: "Всё выключено на старте", desc: "Изначально все сервисы выключены. Листай вниз - сейчас покажем, как включается каждый модуль.", tab: "overview", rx: 1.5, ry: -3.5, run: () => {} },
+      { tag: "ШАГ 02 / 05", title: "Включаем VPN и подбор", desc: "Круглая кнопка запускает VPN, а «Подобрать лучший» находит самый быстрый сервер.", tab: "vpn", rx: 1.5, ry: 3.0, run: () => {
+        if (appState.vpn.status === "off") {
+          appState.vpn.status = "connecting"; renderApp();
+          setTimeout(() => { appState.vpn.selected = "fi"; appState.vpn.status = "on"; pushLog("VPN подключен: Финляндия (33 мс)"); renderApp(); }, 550);
+        }
+      }},
+      { tag: "ШАГ 03 / 05", title: "Включаем Zapret", desc: "Запускается обход DPI и активируется рабочий профиль general (ALT11).", tab: "zapret", rx: 2.0, ry: -2.0, run: () => {
+        appState.zapret.on = true; pushLog("Zapret включен: general (ALT11)"); renderApp();
+      }},
+      { tag: "ШАГ 04 / 05", title: "Включаем TgWsProxy", desc: "Поднимается локальный прокси для стабильного Telegram в один клик.", tab: "tg", rx: 1.5, ry: 2.5, run: () => {
+        appState.tg.on = true; pushLog("TgWsProxy включен: Быстрый Cloudflare"); renderApp();
+      }},
+      { tag: "ШАГ 05 / 05", title: "Автоматически + Починить", desc: "Интернет под контролем! А если что-то перестанет открываться, нажми «Починить интернет».", tab: "overview", rx: 0.5, ry: -1.5, run: () => {
+        appState.auto = true; appState.vpn.status = "on"; appState.zapret.on = true; appState.tg.on = true;
+        pushLog("Режим Автоматически активен"); renderApp();
+      }}
+    ];
+
+    let curStep = 0;
+    const appFrame3d = document.getElementById("appFrame3d");
+    function setTutorialStep(idx) {
+      if (idx === curStep) return;
+      curStep = idx;
+      const st = TUTORIAL[idx];
+      document.getElementById("guideTag").textContent = st.tag;
+      document.getElementById("guideTitle").textContent = st.title;
+      document.getElementById("guideDesc").textContent = st.desc;
+      document.querySelectorAll(".guide-step-btn").forEach((b, i) => b.classList.toggle("active", i === idx));
+      openAppTab(st.tab);
+      appFrame3d.style.transform = `rotateY(${st.ry}deg) rotateX(${st.rx}deg)`;
+      st.run();
+    }
+
+    if (window.innerWidth > 720) {
+      ScrollTrigger.create({
+        trigger: "#demo", start: "top top", end: "bottom bottom", scrub: true,
+        onUpdate: (self) => {
+          const idx = Math.min(TUTORIAL.length - 1, Math.floor(self.progress * TUTORIAL.length));
+          if (idx !== curStep) setTutorialStep(idx);
+        }
+      });
+    }
+
+    document.querySelectorAll(".guide-step-btn").forEach((b) => {
+      b.addEventListener("click", () => {
+        const idx = Number(b.dataset.step);
+        setTutorialStep(idx);
+      });
+    });
+
+    // App Buttons
+    document.getElementById("btnAuto").addEventListener("click", () => {
+      appState.auto = !appState.auto;
+      if (appState.auto) { appState.zapret.on = true; appState.tg.on = true; }
+      pushLog(appState.auto ? "Автоматически: вкл" : "Ручной режим"); renderApp();
+    });
     document.getElementById("btnRepair").addEventListener("click", () => {
       const note = document.getElementById("repairNote"); const steps = ["Проверяю соединение…", "Подбираю профиль…", "Готово: интернет работает"];
       let i = 0; note.textContent = steps[0];
-      const iv = setInterval(() => { i++; if (i < steps.length) note.textContent = steps[i]; else { clearInterval(iv); renderApp(); } }, 420);
+      const iv = setInterval(() => { i++; if (i < steps.length) note.textContent = steps[i]; else { clearInterval(iv); appState.zapret.on = true; appState.tg.on = true; renderApp(); } }, 420);
     });
     document.getElementById("vpnOrb").addEventListener("click", () => {
-      if (appState.vpn.status === "off") { appState.vpn.status = "connecting"; renderApp(); setTimeout(() => { appState.vpn.status = "on"; pushLog("VPN подключен"); renderApp(); }, 420); }
+      if (appState.vpn.status === "off") { appState.vpn.status = "connecting"; renderApp(); setTimeout(() => { appState.vpn.status = "on"; pushLog("VPN подключен"); renderApp(); }, 500); }
       else { appState.vpn.status = "off"; pushLog("VPN отключен"); renderApp(); }
     });
     document.getElementById("btnAddSrv").addEventListener("click", () => {
@@ -1336,6 +1589,130 @@
     document.querySelectorAll("[data-set-toggle], #tgAutoToggle").forEach((t) => t.addEventListener("click", () => t.classList.toggle("on")));
     document.querySelectorAll("#setStartPills .bk-pill").forEach((p) => p.addEventListener("click", () => { document.querySelectorAll("#setStartPills .bk-pill").forEach((x) => x.classList.remove("active")); p.classList.add("active"); }));
     document.querySelectorAll("#setCleanPills .bk-pill").forEach((p) => p.addEventListener("click", () => { document.querySelectorAll("#setCleanPills .bk-pill").forEach((x) => x.classList.remove("active")); p.classList.add("active"); }));
+
+    /* =========================================================================
+       4. 4 Interactive Feature Simulations
+       ========================================================================= */
+    // Sim 1: Without vs With BLOKIROVKA
+    const procList = document.getElementById("procList");
+    const ramLabel = document.getElementById("ramLabel");
+    const ramBar = document.getElementById("ramBar");
+    const tabWithout = document.getElementById("tabWithout");
+    const tabWith = document.getElementById("tabWith");
+
+    function renderCompare(withBk) {
+      tabWithout.className = "sim-tab" + (!withBk ? " danger-active" : "");
+      tabWith.className = "sim-tab" + (withBk ? " active" : "");
+      if (!withBk) {
+        procList.innerHTML = `
+          <div class="proc-row conflict"><span>1. Отдельный VPN-клиент</span><span class="proc-badge bad">Конфликт маршрутов</span></div>
+          <div class="proc-row conflict"><span>2. Zapret (.bat консоль)</span><span class="proc-badge bad">Черное окно + Античит</span></div>
+          <div class="proc-row conflict"><span>3. Отдельный Telegram Proxy</span><span class="proc-badge bad">Отваливается сам</span></div>
+        `;
+        ramLabel.textContent = "~280 МБ · 3 процесса";
+        ramLabel.style.color = "var(--danger)";
+        ramBar.style.width = "84%";
+        ramBar.style.background = "var(--danger)";
+      } else {
+        procList.innerHTML = `
+          <div class="proc-row clean"><span>BLOKIROVKA (VPN + Zapret + TgWsProxy)</span><span class="proc-badge ok">✓ Без конфликтов</span></div>
+          <div class="proc-row clean"><span>Одно окно в системном трее</span><span class="proc-badge ok">✓ 0 черных консолей</span></div>
+        `;
+        ramLabel.textContent = "~22 МБ · 1 процесс";
+        ramLabel.style.color = "var(--accent)";
+        ramBar.style.width = "14%";
+        ramBar.style.background = "var(--accent)";
+      }
+    }
+    tabWithout.addEventListener("click", () => renderCompare(false));
+    tabWith.addEventListener("click", () => renderCompare(true));
+    renderCompare(false);
+
+    // Sim 2: How "Автоматически" routes YouTube / ChatGPT / Telegram
+    const AUTO_DATA = {
+      yt: [
+        ["Вы открываете YouTube", "Запрос"],
+        ["Напрямую режется провайдером (DPI)", "Блок"],
+        ["Авто включает Zapret (general ALT11) без VPN", "✓ Открыто на полной скорости"]
+      ],
+      gpt: [
+        ["Вы открываете ChatGPT", "Запрос"],
+        ["Нужен зарубежный IP (гео-блок)", "Гео"],
+        ["Авто пускает через VPN только ChatGPT, игры не трогает", "✓ Открыто раздельно"]
+      ],
+      tg: [
+        ["Вы открываете Telegram", "Запрос"],
+        ["Соединение тормозит или не грузит медиа", "Сбой"],
+        ["Авто поднимает встроенный TgWsProxy", "✓ Мгновенная загрузка"]
+      ]
+    };
+    function renderAutoSim(key) {
+      document.querySelectorAll("#autoSimTabs .sim-tab").forEach((b) => b.classList.toggle("active", b.dataset.autoSite === key));
+      const box = document.getElementById("autoRouteBox");
+      box.innerHTML = AUTO_DATA[key].map((r, i) => `
+        <div class="route-step ${i === 2 ? "result" : ""}">
+          <span>${r[0]}</span>
+          <span style="font-family:'JetBrains Mono',monospace;font-size:11.5px;opacity:0.85;">${r[1]}</span>
+        </div>
+      `).join("");
+    }
+    document.querySelectorAll("#autoSimTabs .sim-tab").forEach((b) => b.addEventListener("click", () => renderAutoSim(b.dataset.autoSite)));
+    renderAutoSim("yt");
+
+    // Sim 3: Smart Picker Benchmark
+    const BENCH_NODES = [
+      { name: "США · Trojan", ms: "Таймаут", pct: 18, color: "var(--danger)", best: false },
+      { name: "Германия · VLESS", ms: "92 мс", pct: 52, color: "var(--warn)", best: false },
+      { name: "Нидерланды · Hysteria2", ms: "41 мс", pct: 80, color: "var(--accent)", best: false },
+      { name: "Финляндия · VLESS", ms: "33 мс · Лучший", pct: 98, color: "var(--accent)", best: true }
+    ];
+    function runSimBench() {
+      const stage = document.getElementById("benchSimStage");
+      stage.innerHTML = BENCH_NODES.map((n, i) => `
+        <div class="bench-item">
+          <div class="bench-item-top"><span>${n.name}</span><span id="bs-ms-${i}" style="font-family:'JetBrains Mono',monospace;font-size:12px;color:var(--text-faint);">Проверка…</span></div>
+          <div class="bench-track"><div class="bench-fill" id="bs-fill-${i}"></div></div>
+        </div>
+      `).join("");
+      BENCH_NODES.forEach((n, i) => {
+        setTimeout(() => {
+          const fill = document.getElementById(`bs-fill-${i}`);
+          const ms = document.getElementById(`bs-ms-${i}`);
+          if (!fill || !ms) return;
+          fill.style.width = n.pct + "%";
+          fill.style.background = n.color;
+          ms.textContent = n.ms;
+          ms.style.color = n.color;
+        }, 250 + i * 320);
+      });
+    }
+    document.getElementById("btnRunSimBench").addEventListener("click", runSimBench);
+    runSimBench();
+
+    // Sim 4: Game Mode Fortnite Traffic Split
+    const tabGameOff = document.getElementById("tabGameOff");
+    const tabGameOn = document.getElementById("tabGameOn");
+    function renderGameSim(playing) {
+      tabGameOff.classList.toggle("active", !playing);
+      tabGameOn.classList.toggle("active", playing);
+      const box = document.getElementById("trafficLanes");
+      if (!playing) {
+        box.innerHTML = `
+          <div class="lane"><span class="lane-name">ChatGPT / Сайты</span><div class="lane-line"></div><span class="lane-tag" style="color:var(--accent)">VPN</span></div>
+          <div class="lane"><span class="lane-name">Discord / YouTube</span><div class="lane-line"></div><span class="lane-tag" style="color:var(--accent)">Zapret</span></div>
+          <div class="lane"><span class="lane-name">Фоновые проверки</span><div class="lane-line"></div><span class="lane-tag" style="color:var(--text-dim)">Активны</span></div>
+        `;
+      } else {
+        box.innerHTML = `
+          <div class="lane fortnite-direct"><span class="lane-name">Fortnite</span><div class="lane-line"></div><span class="lane-tag" style="color:var(--danger)">Напрямую · 28 мс (без VPN)</span></div>
+          <div class="lane"><span class="lane-name">Discord (голос)</span><div class="lane-line"></div><span class="lane-tag" style="color:var(--accent)">Zapret · работает</span></div>
+          <div class="lane"><span class="lane-name">Фоновые проверки</span><div class="lane-line" style="opacity:0.2"></div><span class="lane-tag" style="color:var(--warn)">На паузе</span></div>
+        `;
+      }
+    }
+    tabGameOff.addEventListener("click", () => renderGameSim(false));
+    tabGameOn.addEventListener("click", () => renderGameSim(true));
+    renderGameSim(true);
 
     renderApp();
   </script>
