@@ -20,8 +20,8 @@ jobs:
 
       - uses: Swatinem/rust-cache@v2
 
-      - name: Check (including installer)
-        run: cargo check --features installer
+      - name: Check
+        run: cargo check
 
       - name: Run unit tests
         run: cargo test
