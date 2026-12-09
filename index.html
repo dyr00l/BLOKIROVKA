@@ -9,500 +9,1454 @@
 <meta name="theme-color" content="#08090C" />
 <link rel="canonical" href="https://dyr00l.github.io/BLOKIROVKA/" />
 <link rel="icon" type="image/png" href="logo.png" />
+
 <meta property="og:type" content="website" />
 <meta property="og:locale" content="ru_RU" />
 <meta property="og:site_name" content="BLOKIROVKA" />
 <meta property="og:url" content="https://dyr00l.github.io/BLOKIROVKA/" />
 <meta property="og:title" content="BLOKIROVKA - VPN, Zapret и TgWsProxy в одном приложении" />
-<meta property="og:description" content="Одно лёгкое приложение с открытым кодом вместо трёх программ. YouTube, Discord, Telegram и ChatGPT работают сами." />
+<meta property="og:description" content="Одно лёгкое приложение с открытым кодом вместо трёх конфликтующих программ. YouTube, Discord, Telegram и ChatGPT работают сами." />
 <meta property="og:image" content="https://dyr00l.github.io/BLOKIROVKA/og.png" />
 <meta name="twitter:card" content="summary_large_image" />
 <meta name="twitter:title" content="BLOKIROVKA - VPN, Zapret и TgWsProxy в одном приложении" />
 <meta name="twitter:description" content="Одно лёгкое приложение с открытым кодом вместо трёх программ." />
 <meta name="twitter:image" content="https://dyr00l.github.io/BLOKIROVKA/og.png" />
-<script type="application/ld+json">{"@context":"https://schema.org","@type":"SoftwareApplication","name":"BLOKIROVKA","operatingSystem":"Windows 10, Windows 11","applicationCategory":"SecurityApplication","description":"VPN, Zapret и TgWsProxy в одном приложении с открытым кодом для Windows.","url":"https://dyr00l.github.io/BLOKIROVKA/","downloadUrl":"https://github.com/dyr00l/BLOKIROVKA/releases/latest","license":"https://opensource.org/licenses/MIT","offers":{"@type":"Offer","price":"0","priceCurrency":"USD"}}</script>
+
+<script type="application/ld+json">
+{"@context":"https://schema.org","@type":"SoftwareApplication","name":"BLOKIROVKA","operatingSystem":"Windows 10, Windows 11","applicationCategory":"SecurityApplication","description":"VPN, Zapret и TgWsProxy в одном приложении с открытым кодом для Windows.","url":"https://dyr00l.github.io/BLOKIROVKA/","downloadUrl":"https://github.com/dyr00l/BLOKIROVKA/releases/latest","license":"https://opensource.org/licenses/MIT","offers":{"@type":"Offer","price":"0","priceCurrency":"USD"}}
+</script>
+
 <link rel="preconnect" href="https://fonts.googleapis.com" />
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet" />
+
 <script src="https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/gsap@3.12.5/dist/gsap.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/gsap@3.12.5/dist/ScrollTrigger.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/@studio-freight/lenis@1.0.42/dist/lenis.min.js"></script>
+
 <style>
-:root{
-  --bg:#08090C; --s1:#0F1115; --s2:#15181D; --line:rgba(255,255,255,.07); --line2:rgba(255,255,255,.14);
-  --txt:#F2F4F8; --dim:#8D95A5; --mut:#5B6272;
-  --g:#7EE0A4; --gbg:#16241E; --gline:rgba(126,224,164,.42);
-  --y:#F5C451; --r:#FF6B6B;
-  --font:'Inter',-apple-system,'Segoe UI',sans-serif; --mono:'JetBrains Mono',ui-monospace,monospace;
-  --ease:cubic-bezier(.22,1,.36,1);
+:root {
+  --bg: #08090C;
+  --s1: #0F1116;
+  --s2: #151820;
+  --tile: #23262B;
+  --line: rgba(255, 255, 255, 0.08);
+  --line2: rgba(255, 255, 255, 0.15);
+  --txt: #F2F4F8;
+  --dim: #8E96A6;
+  --mut: #5C6373;
+  --g: #7EE0A4;
+  --gbg: #15231D;
+  --gline: rgba(126, 224, 164, 0.42);
+  --y: #F5C451;
+  --ybg: #231E12;
+  --r: #E05252;
+  --rbg: #221315;
+  --rline: rgba(224, 82, 82, 0.40);
+  --font: 'Inter', -apple-system, 'Segoe UI', sans-serif;
+  --mono: 'JetBrains Mono', ui-monospace, monospace;
+  --ease: cubic-bezier(0.22, 1, 0.36, 1);
 }
-*{box-sizing:border-box;margin:0;padding:0}
-html{background:var(--bg);color:var(--txt);font-family:var(--font);-webkit-font-smoothing:antialiased}
-body{background:var(--bg);overflow-x:hidden;line-height:1.5}
-a{color:inherit;text-decoration:none}
-button{font:inherit;color:inherit;background:none;border:0;cursor:pointer}
-svg{display:block}
-.ic{width:1em;height:1em;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
 
-/* ---------- loader ---------- */
-#loader{position:fixed;inset:0;z-index:999;background:var(--bg);display:flex;align-items:center;justify-content:center;animation:loaderFail .6s 5s forwards}
-@keyframes loaderFail{to{opacity:0;visibility:hidden}}
-#loader img{width:84px;height:84px;border-radius:22px;animation:lpulse 1.4s ease-in-out infinite}
-@keyframes lpulse{50%{transform:scale(1.07)}}
-#lcount{position:absolute;left:clamp(20px,4vw,56px);bottom:clamp(20px,4vw,48px);font-family:var(--mono);font-size:clamp(40px,7vw,96px);font-weight:500;letter-spacing:-.04em;color:var(--txt)}
-#lbar{position:absolute;left:0;bottom:0;height:2px;width:0;background:var(--g)}
+* { box-sizing: border-box; margin: 0; padding: 0; }
+html { background: var(--bg); color: var(--txt); font-family: var(--font); -webkit-font-smoothing: antialiased; }
+body { background: var(--bg); overflow-x: hidden; line-height: 1.5; }
+a { color: inherit; text-decoration: none; }
+button { font: inherit; color: inherit; background: none; border: 0; cursor: pointer; }
+svg { display: block; }
+.ic { width: 1em; height: 1em; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
 
-/* ---------- header ---------- */
-.hdr{position:fixed;top:0;left:0;right:0;z-index:100;display:flex;align-items:center;justify-content:space-between;padding:18px clamp(18px,4vw,52px);pointer-events:none;background:linear-gradient(180deg,rgba(8,9,12,.85),rgba(8,9,12,0))}
-.brand{pointer-events:auto;display:flex;align-items:center;gap:11px;font-weight:700;font-size:14px;letter-spacing:.08em}
-.brand img{width:28px;height:28px;border-radius:8px}
-.hdl{pointer-events:auto;display:inline-flex;align-items:center;gap:8px;height:38px;padding:0 18px;border-radius:999px;background:#fff;color:#08090C;font-weight:700;font-size:13px;transition:transform .25s var(--ease)}
-.hdl:hover{transform:scale(1.05)}
+/* Global fixed 3D Lock Canvas (travels continuously from top hero to bottom download) */
+#lockCanvas {
+  position: fixed;
+  inset: 0;
+  width: 100vw;
+  height: 100vh;
+  z-index: 45;
+  pointer-events: none;
+}
+#lockAura {
+  position: fixed;
+  left: 0;
+  top: 0;
+  width: 420px;
+  height: 420px;
+  margin-left: -210px;
+  margin-top: -210px;
+  border-radius: 50%;
+  background: radial-gradient(circle, rgba(126, 224, 164, 0.22) 0%, rgba(126, 224, 164, 0.05) 45%, transparent 70%);
+  pointer-events: none;
+  z-index: 1;
+  opacity: 0;
+  will-change: transform, opacity;
+}
 
-/* ---------- hero ---------- */
-#heroTrack{position:relative;height:480vh}
-.sticky{position:sticky;top:0;height:100vh;overflow:hidden}
-#heroGlow{position:absolute;left:50%;top:50%;width:70vmin;height:70vmin;margin:-35vmin 0 0 -35vmin;border-radius:50%;background:radial-gradient(circle,rgba(126,224,164,.22) 0%,rgba(126,224,164,.06) 40%,transparent 68%);opacity:0;pointer-events:none;z-index:1}
-#bgTop{position:absolute;inset:0;background:radial-gradient(60% 40% at 50% 0%,rgba(126,224,164,.10),transparent 70%);z-index:0}
-#lockCanvas{position:absolute;inset:0;width:100%;height:100%;z-index:3;pointer-events:none;opacity:0}
-.hero-in{position:absolute;inset:0;z-index:4;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;padding:0 20px}
-#avTile{width:clamp(92px,11vw,128px);height:clamp(92px,11vw,128px);border-radius:28%;margin-bottom:clamp(14px,2.4vh,26px);opacity:0;transform:scale(.7);box-shadow:0 20px 60px rgba(0,0,0,.6),0 0 0 1px rgba(255,255,255,.1)}
-.hero-title{font-size:clamp(46px,12.6vw,200px);font-weight:800;letter-spacing:-.055em;line-height:.92;display:flex;justify-content:center;white-space:nowrap}
-.hw{display:inline-block;overflow:hidden;padding:.04em .01em .1em;margin:-.04em -.01em -.1em}
-.hch{display:inline-block;transform:translateY(112%)}
-#heroSub{margin-top:clamp(16px,3vh,30px);font-size:clamp(15px,1.7vw,21px);color:var(--dim);max-width:640px;opacity:0;transform:translateY(16px)}
-#heroSub b{color:var(--txt);font-weight:600}
-#heroCta{margin-top:clamp(20px,3.6vh,36px);display:inline-flex;align-items:center;gap:10px;height:54px;padding:0 28px;border-radius:999px;background:#fff;color:#08090C;font-weight:700;font-size:15px;opacity:0;transform:translateY(16px);transition:box-shadow .3s}
-#heroCta:hover{box-shadow:0 0 0 6px rgba(255,255,255,.12)}
-#cue{position:absolute;bottom:26px;left:50%;transform:translateX(-50%);z-index:5;display:flex;flex-direction:column;align-items:center;gap:8px;font-size:11px;letter-spacing:.14em;text-transform:uppercase;color:var(--mut)}
-#cue i{width:1px;height:30px;background:linear-gradient(var(--g),transparent);animation:cue 1.8s ease-in-out infinite}
-@keyframes cue{0%,100%{transform:scaleY(.4);transform-origin:top;opacity:.4}50%{transform:scaleY(1);opacity:1}}
-.rv-wrap{position:absolute;inset:0;z-index:4;display:flex;align-items:center;justify-content:flex-end;padding:0 clamp(20px,6vw,110px);pointer-events:none}
-.rv{width:min(560px,46vw);opacity:0;perspective:1200px}
-.eyebrow{font-size:12px;font-weight:600;letter-spacing:.16em;text-transform:uppercase;color:var(--g);margin-bottom:14px}
-.rv h2{font-size:clamp(30px,4.2vw,58px);font-weight:800;letter-spacing:-.04em;line-height:1.02;margin-bottom:14px}
-.rv p.lead{font-size:16px;color:var(--dim);margin-bottom:26px;max-width:460px}
-.mrow{display:flex;gap:16px;align-items:center;padding:16px 18px;border-radius:20px;background:var(--s1);border:1px solid var(--line);margin-bottom:12px;opacity:0;transform-origin:50% 100%}
-.mico{width:46px;height:46px;border-radius:14px;background:var(--gbg);border:1px solid var(--gline);color:var(--g);display:grid;place-items:center;font-size:22px;flex-shrink:0}
-.mrow b{display:block;font-size:17px;letter-spacing:-.01em}
-.mrow span{font-size:13.5px;color:var(--dim)}
+/* Minimal Header */
+.hdr {
+  position: fixed;
+  top: 0;
+  left: 0;
+  right: 0;
+  z-index: 90;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 18px clamp(18px, 4vw, 52px);
+  pointer-events: none;
+  background: linear-gradient(180deg, rgba(8, 9, 12, 0.88) 0%, rgba(8, 9, 12, 0) 100%);
+}
+.brand {
+  pointer-events: auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  font-weight: 700;
+  font-size: 14px;
+  letter-spacing: 0.07em;
+}
+.brand img { width: 28px; height: 28px; border-radius: 8px; }
+.hdl {
+  pointer-events: auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  height: 38px;
+  padding: 0 18px;
+  border-radius: 999px;
+  background: #fff;
+  color: #08090C;
+  font-weight: 700;
+  font-size: 13px;
+  transition: transform 0.22s var(--ease);
+}
+.hdl:hover { transform: scale(1.04); }
 
-/* ---------- app demo ---------- */
-#appTrack{position:relative;height:760vh}
-.app-sticky{position:sticky;top:0;height:100vh;display:flex;flex-direction:column;align-items:center;justify-content:center;perspective:1800px;overflow:hidden;padding-top:56px}
-.capwrap{position:relative;width:min(760px,92vw);height:128px;text-align:center;flex-shrink:0}
-.cap{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;opacity:0;transform:translateY(24px);transition:opacity .5s var(--ease),transform .6s var(--ease);pointer-events:none}
-.cap.on{opacity:1;transform:none}
-.cap .eyebrow{margin-bottom:8px}
-.cap h3{font-size:clamp(26px,3.6vw,44px);font-weight:800;letter-spacing:-.04em;line-height:1.05}
-.cap p{margin-top:8px;font-size:15px;color:var(--dim);max-width:540px}
-.appbox{width:calc(940px*var(--fit,1));height:calc(660px*var(--fit,1));position:relative;flex-shrink:0;overflow:hidden;border-radius:12px}
-.appfit{width:940px;height:660px;transform:scale(var(--fit,1));transform-origin:0 0}
-.appzoom{width:940px;height:660px;transform-origin:0 0}
-.dots{display:flex;gap:8px;margin-top:16px;flex-shrink:0}
-.dots button{width:26px;height:4px;border-radius:4px;background:rgba(255,255,255,.14);transition:background .3s,width .3s var(--ease)}
-.dots button.on{background:var(--g);width:44px}
-.hintline{font-size:12.5px;color:var(--mut);margin-top:10px;flex-shrink:0}
+.eyebrow {
+  font-size: 11.5px;
+  font-weight: 700;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  color: var(--g);
+  margin-bottom: 12px;
+}
 
-/* app replica */
-.app{position:relative;width:940px;height:660px;background:#0A0B0E;border-radius:12px;border:1px solid rgba(255,255,255,.1);overflow:hidden;box-shadow:0 40px 100px rgba(0,0,0,.7);user-select:none;font-family:var(--font)}
-.tb{height:38px;display:flex;align-items:center;justify-content:space-between;padding-left:12px}
-.tbl{display:flex;align-items:center;gap:10px;font-size:13px;font-weight:700;letter-spacing:.07em}
-.tbl img{width:18px;height:18px;border-radius:5px}
-.cb{display:flex;height:38px}
-.cb div{width:46px;height:38px;display:grid;place-items:center;color:#d2d6df}
-.cb svg{width:10px;height:10px}
-.abody{position:absolute;top:38px;left:0;right:0;bottom:0;display:flex}
-.rail{width:56px;display:flex;flex-direction:column;align-items:center;padding:14px 0 12px;gap:10px;flex-shrink:0}
-.rail .sp{flex:1}
-.rb{width:34px;height:34px;border-radius:11px;background:#14171C;display:grid;place-items:center;color:#aeb4c0;font-size:17px;transition:background .25s,color .25s}
-.rb:hover{background:#1b1f26}
-.rb.on{background:#17261F;color:var(--g)}
-.amain{flex:1;position:relative;overflow:hidden;border-radius:18px 0 0 0;border-top:1px solid var(--line);border-left:1px solid var(--line);background:#0B0C10;transition:background .6s}
-.amain::before{content:"";position:absolute;inset:0;background:radial-gradient(70% 55% at 10% 0%,rgba(126,224,164,.12),transparent 70%);opacity:0;transition:opacity .7s;pointer-events:none}
-.app.anyon .amain::before{opacity:1}
-.pg{position:absolute;inset:0;padding:40px 24px 24px;display:none;overflow-y:auto;scrollbar-width:none}
-.pg::-webkit-scrollbar{display:none}
-.pg.on{display:block}
-.pg h1{font-size:32px;font-weight:700;letter-spacing:-.03em;line-height:1.1}
-.pg.ov h1{font-size:40px;margin-top:6px}
-.pg .sub{font-size:12.5px;color:var(--dim);margin-top:8px;display:flex;gap:14px}
-.cards{display:grid;grid-template-columns:repeat(3,1fr);gap:14px;margin-top:46px}
-.card{position:relative;border-radius:20px;background:var(--s1);border:1px solid transparent;padding:18px 18px;display:flex;gap:12px;align-items:center;min-height:106px;cursor:pointer;transition:background .3s,border-color .3s,transform .2s}
-.card:hover{transform:translateY(-1px)}
-.card.on{background:var(--gbg);border-color:var(--gline)}
-.card.busy{background:#241f12;border-color:rgba(245,196,81,.4)}
-.card .ci{font-size:36px;color:#c4c9d4;transition:color .3s;flex-shrink:0}
-.card.on .ci{color:var(--g)}
-.card.busy .ci{color:var(--y)}
-.card b{display:block;font-size:19px;letter-spacing:-.01em}
-.card small{display:block;font-size:12.5px;color:var(--dim);margin-top:2px}
-.card .chk{position:absolute;top:10px;right:10px;width:22px;height:22px;border-radius:50%;background:rgba(126,224,164,.18);color:var(--g);display:grid;place-items:center;font-size:12px;opacity:0;transform:scale(.4);transition:all .35s var(--ease)}
-.card.on .chk{opacity:1;transform:none}
-.pill{height:40px;padding:0 20px;border-radius:999px;background:var(--s1);border:1px solid var(--line);display:inline-flex;align-items:center;justify-content:center;gap:10px;font-size:13px;font-weight:600;color:#e6e9f0;white-space:nowrap;transition:background .3s,border-color .3s,color .3s}
-.pill:hover{background:var(--s2)}
-.pill.on{background:var(--gbg);border-color:var(--gline);color:var(--g)}
-.pill.round{width:38px;padding:0;height:38px}
-.autorow{display:flex;justify-content:center;margin-top:34px}
-.autorow .pill{width:226px}
-.fixrow{position:absolute;left:0;right:0;bottom:22px;display:flex;justify-content:center}
-.fixrow .pill{width:236px}
-.spin{width:14px;height:14px;border:2px solid rgba(245,196,81,.3);border-top-color:var(--y);border-radius:50%;animation:sp .7s linear infinite;display:none}
-.spin.on{display:block}
-@keyframes sp{to{transform:rotate(360deg)}}
-.tabs{display:flex;gap:26px;margin:22px 0 18px 4px;font-size:13.5px;font-weight:600;color:var(--dim)}
-.tabs span{padding-bottom:7px;border-bottom:2px solid transparent;cursor:pointer}
-.tabs span.on{color:var(--g);border-color:var(--g)}
-.power{display:flex;align-items:center;gap:26px;padding:20px 22px;border-radius:20px;background:var(--s1)}
-.pbtn{width:72px;height:72px;border-radius:50%;border:2px solid #2a2e36;background:#0B0C10;display:grid;place-items:center;font-size:28px;color:#8D95A5;position:relative;cursor:pointer;transition:all .35s;flex-shrink:0}
-.pbtn.busy{border-color:rgba(245,196,81,.35);color:var(--y)}
-.pbtn.busy::after{content:"";position:absolute;inset:-2px;border-radius:50%;border:2px solid transparent;border-top-color:var(--y);animation:sp .8s linear infinite}
-.pbtn.on{border-color:var(--g);color:var(--g);box-shadow:0 0 28px rgba(126,224,164,.35)}
-.pst{font-size:20px;font-weight:700;flex:1;align-self:flex-start;margin-top:4px}
-.pst small{display:block;font-size:12.5px;color:var(--dim);font-weight:500;margin-top:3px}
-.pacts{display:flex;gap:10px;align-self:flex-start}
-.modes{display:grid;grid-template-columns:repeat(3,1fr);gap:14px;margin-top:16px}
-.mode{position:relative;border-radius:20px;background:var(--s1);border:1px solid transparent;padding:16px;display:flex;gap:12px;align-items:center;cursor:pointer;transition:all .3s;min-height:78px}
-.mode.on{background:var(--gbg);border-color:var(--gline)}
-.mode .ci{font-size:30px;color:#c4c9d4}
-.mode.on .ci{color:var(--g)}
-.mode b{display:block;font-size:16px}
-.mode small{font-size:12px;color:var(--dim)}
-.sub-card{margin-top:16px;border-radius:20px;background:var(--s1);padding:18px}
-.sub-h{display:flex;justify-content:space-between;align-items:center;margin-bottom:14px}
-.sub-h b{font-size:15px}
-.sub-h small{display:block;font-size:11.5px;color:var(--dim);margin-top:4px}
-.srv-grid{display:grid;grid-template-columns:1fr 1fr;gap:10px;border-top:1px solid var(--line);padding-top:14px}
-.srv{position:relative;display:flex;align-items:center;gap:12px;padding:10px 12px;border-radius:12px;background:#0C0D11;border:1px solid var(--line);cursor:pointer;transition:all .25s}
-.srv:hover{border-color:var(--line2)}
-.srv.sel{background:var(--gbg);border-color:var(--gline)}
-.fl{width:26px;height:18px;border-radius:4px;object-fit:cover;flex-shrink:0;box-shadow:0 0 0 1px rgba(255,255,255,.15)}
-.flb{width:26px;height:18px;border-radius:4px;background:#1a1d24;color:var(--g);display:grid;place-items:center;font-size:12px;flex-shrink:0}
-.srv b{display:block;font-size:13px}
-.srv small{display:block;font-size:11px;color:var(--dim);font-family:var(--mono)}
-.srv .pr{margin-left:auto;font-size:10.5px;font-family:var(--mono);color:var(--dim);text-align:right}
-.prof-card{margin-top:16px;border-radius:20px;background:var(--s1);padding:18px}
-.prof-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin-top:14px}
-.prof{height:38px;border-radius:12px;background:#0C0D11;border:1px solid var(--line);display:grid;place-items:center;font-size:12.5px;font-weight:600;color:#cfd4de;cursor:pointer;transition:all .25s}
-.prof:hover{border-color:var(--line2)}
-.prof.sel{background:var(--gbg);border-color:var(--gline);color:var(--g)}
-.setrow{display:flex;align-items:center;justify-content:space-between;padding:16px 18px;border-radius:16px;background:var(--s1);margin-top:12px;font-size:14px;font-weight:600;cursor:pointer}
-.setrow small{display:block;font-weight:500;color:var(--dim);font-size:12px;margin-top:2px}
-.tgl{width:42px;height:24px;border-radius:99px;background:#262a33;position:relative;transition:background .3s;flex-shrink:0}
-.tgl::after{content:"";position:absolute;top:3px;left:3px;width:18px;height:18px;border-radius:50%;background:#e8ebf2;transition:transform .3s var(--ease)}
-.setrow.on .tgl{background:var(--g)}
-.setrow.on .tgl::after{transform:translateX(18px);background:#08090C}
-#cur{position:absolute;left:0;top:0;z-index:60;width:26px;height:26px;pointer-events:none;opacity:0;filter:drop-shadow(0 3px 6px rgba(0,0,0,.6))}
-#cur .rip{position:absolute;left:-12px;top:-12px;width:24px;height:24px;border-radius:50%;border:2px solid var(--g);opacity:0}
+/* =========================================================
+   STAGE 1: HERO + 3D LOCK UNPACKING SMART ROUTES
+   ========================================================= */
+#heroTrack { position: relative; height: 390vh; }
+.sticky-view { position: sticky; top: 0; height: 100vh; width: 100%; overflow: hidden; }
+.hero-top-glow {
+  position: absolute;
+  inset: 0;
+  background: radial-gradient(55% 38% at 50% 0%, rgba(126, 224, 164, 0.09), transparent 72%);
+  pointer-events: none;
+}
 
-/* ---------- sections ---------- */
-.sec{position:relative;max-width:1120px;margin:0 auto;padding:clamp(80px,12vw,150px) clamp(20px,4vw,40px) 0}
-.sec-h{margin-bottom:40px;display:flex;justify-content:space-between;align-items:flex-end;gap:24px;flex-wrap:wrap}
-.sec-h h2{font-size:clamp(32px,5vw,68px);font-weight:800;letter-spacing:-.045em;line-height:1;max-width:760px}
-.sec-h p{color:var(--dim);font-size:16px;max-width:460px;margin-top:16px}
-.w{display:inline-block;overflow:hidden;vertical-align:top;padding-bottom:.12em;margin-bottom:-.12em}
-.wi{display:inline-block;transform:translateY(112%)}
-.seg{position:relative;display:inline-flex;padding:4px;border-radius:999px;background:var(--s1);border:1px solid var(--line)}
-.seg button{position:relative;z-index:2;height:40px;padding:0 20px;border-radius:999px;font-size:13.5px;font-weight:600;color:var(--dim);transition:color .3s}
-.seg button.on{color:#08090C}
-.segp{position:absolute;z-index:1;top:4px;bottom:4px;left:4px;border-radius:999px;background:#fff;transition:transform .5s var(--ease),width .5s var(--ease)}
-.stage{position:relative;border-radius:28px;background:linear-gradient(180deg,#0E1014,#0A0B0E);border:1px solid var(--line);padding:clamp(18px,3vw,34px);overflow:hidden}
+.hero-center {
+  position: absolute;
+  inset: 0;
+  z-index: 10;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  padding: 0 20px;
+}
+/* Dark squircle background of logo.png; the 3D white lock sits directly inside it at 1:1 scale! */
+#avSquircle {
+  width: clamp(96px, 10.5vw, 128px);
+  height: clamp(96px, 10.5vw, 128px);
+  border-radius: 27.5%;
+  background: var(--tile);
+  box-shadow: 0 24px 64px rgba(0, 0, 0, 0.65), inset 0 1px 0 rgba(255, 255, 255, 0.08);
+  margin-bottom: clamp(16px, 2.5vh, 28px);
+  position: relative;
+}
+.hero-title {
+  font-size: clamp(46px, 12vw, 184px);
+  font-weight: 800;
+  letter-spacing: -0.055em;
+  line-height: 0.94;
+  display: flex;
+  justify-content: center;
+  white-space: nowrap;
+}
+.hw { display: inline-block; overflow: hidden; padding: 0.04em 0.01em 0.1em; margin: -0.04em -0.01em -0.1em; }
+.hch { display: inline-block; will-change: transform; }
+#heroSub {
+  margin-top: clamp(16px, 2.8vh, 28px);
+  font-size: clamp(15px, 1.65vw, 20px);
+  color: var(--dim);
+  max-width: 630px;
+}
+#heroSub b { color: var(--txt); font-weight: 600; }
+#heroCta {
+  margin-top: clamp(20px, 3.4vh, 34px);
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  height: 52px;
+  padding: 0 28px;
+  border-radius: 999px;
+  background: #fff;
+  color: #08090C;
+  font-weight: 700;
+  font-size: 15px;
+  transition: transform 0.2s var(--ease), box-shadow 0.25s;
+}
+#heroCta:hover { transform: translateY(-2px); box-shadow: 0 12px 36px rgba(255, 255, 255, 0.18); }
 
-/* compare */
-.procs{position:relative;display:grid;grid-template-columns:repeat(3,1fr);gap:16px;min-height:300px}
-.proc{border-radius:18px;background:#0A0B0E;border:1px solid rgba(255,107,107,.35);overflow:hidden;display:flex;flex-direction:column}
-.proc .ph{display:flex;align-items:center;justify-content:space-between;padding:10px 14px;background:#12151A;font-size:12px;font-weight:600;color:#cfd4de}
-.proc .ph i{font-style:normal;font-family:var(--mono);color:var(--r);font-size:11px}
-.proc .pb{padding:14px;font-family:var(--mono);font-size:11.5px;line-height:1.6;color:#ff8f8f;flex:1}
-.proc .pb em{font-style:normal;color:var(--mut);display:block}
-.proc .px{padding:10px 14px;font-size:12px;color:var(--r);border-top:1px solid var(--line);background:rgba(255,107,107,.05);font-weight:600}
-.merged{position:absolute;left:50%;top:50%;width:min(360px,80%);transform:translate(-50%,-50%) scale(.7);opacity:0;border-radius:20px;background:var(--gbg);border:1px solid var(--gline);padding:22px;pointer-events:none}
-.merged .mh{display:flex;align-items:center;gap:12px;margin-bottom:16px;font-weight:700;letter-spacing:.06em;font-size:14px}
-.merged .mh img{width:30px;height:30px;border-radius:9px}
-.merged .mr{display:flex;align-items:center;gap:10px;padding:10px 12px;border-radius:12px;background:rgba(0,0,0,.25);margin-top:8px;font-size:13.5px;font-weight:600}
-.merged .mr .ic{color:var(--g);font-size:16px}
-.merged .mr span{margin-left:auto;color:var(--g);font-size:12px}
-.ramrow{display:grid;grid-template-columns:auto 1fr auto;gap:26px;align-items:center;margin-top:26px;padding-top:24px;border-top:1px solid var(--line)}
-.ramnum{font-family:var(--mono);font-size:clamp(34px,5vw,60px);font-weight:500;letter-spacing:-.05em;color:var(--r);transition:color .5s;min-width:170px}
-.stage.with .ramnum{color:var(--g)}
-.ramtrack{height:12px;border-radius:99px;background:rgba(255,255,255,.06);overflow:hidden}
-.ramfill{height:100%;width:94%;border-radius:99px;background:linear-gradient(90deg,#ff5c5c,#ff9a5c);transition:width .9s var(--ease),background .5s}
-.stage.with .ramfill{width:7.5%;background:linear-gradient(90deg,#4cc98a,var(--g))}
-.ramtxt{font-size:13px;color:var(--dim);text-align:right;line-height:1.5}
-.ramtxt b{color:var(--txt)}
+#scrollCue {
+  position: absolute;
+  bottom: 24px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 12;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  font-size: 11px;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--mut);
+}
+#scrollCue i {
+  width: 1px;
+  height: 28px;
+  background: linear-gradient(var(--g), transparent);
+  animation: cueAnim 1.8s ease-in-out infinite;
+}
+@keyframes cueAnim {
+  0%, 100% { transform: scaleY(0.4); transform-origin: top; opacity: 0.35; }
+  50% { transform: scaleY(1); opacity: 1; }
+}
 
-/* svg diagrams */
-.dia{width:100%;height:auto}
-.dia text{font-family:var(--font)}
-.flow{stroke-dasharray:7 7;animation:flow 1s linear infinite}
-.flowf{stroke-dasharray:9 6;animation:flow .6s linear infinite}
-@keyframes flow{to{stroke-dashoffset:-28}}
-.fade{transition:opacity .6s var(--ease)}
-.ticker{margin-top:18px;display:flex;align-items:center;gap:12px;padding:14px 18px;border-radius:14px;background:rgba(255,255,255,.03);border:1px solid var(--line);font-size:13.5px;color:var(--dim);min-height:50px}
-.ticker i{width:8px;height:8px;border-radius:50%;background:var(--mut);flex-shrink:0;transition:background .3s,box-shadow .3s}
-.stage.auto .ticker i,.stage.game .ticker i{background:var(--g);box-shadow:0 0 10px var(--g)}
+/* Lock Reveal Stage (useful routing info emerging FROM the lock and folding back INTO it) */
+.hero-reveal {
+  position: absolute;
+  inset: 0;
+  z-index: 11;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0 clamp(20px, 5vw, 84px);
+  pointer-events: none;
+}
+.hero-reveal-grid {
+  width: 100%;
+  max-width: 1140px;
+  display: grid;
+  grid-template-columns: 0.88fr 1.12fr;
+  gap: clamp(24px, 4vw, 64px);
+  align-items: center;
+}
+#heroLockSpot {
+  width: 100%;
+  height: 360px;
+}
+.emit-col { display: flex; flex-direction: column; }
+.emit-head { opacity: 0; will-change: transform, opacity; margin-bottom: 22px; }
+.emit-head h2 {
+  font-size: clamp(28px, 3.8vw, 50px);
+  font-weight: 800;
+  letter-spacing: -0.04em;
+  line-height: 1.05;
+  margin-bottom: 12px;
+}
+.emit-head p { font-size: 15.5px; color: var(--dim); max-width: 500px; }
+.emit-cards { display: flex; flex-direction: column; gap: 12px; }
+.emit-card {
+  display: flex;
+  align-items: flex-start;
+  gap: 15px;
+  padding: 16px 18px;
+  border-radius: 18px;
+  background: rgba(15, 17, 22, 0.92);
+  border: 1px solid var(--line2);
+  opacity: 0;
+  will-change: transform, opacity;
+}
+.emit-ico {
+  width: 42px;
+  height: 42px;
+  border-radius: 12px;
+  background: var(--gbg);
+  border: 1px solid var(--gline);
+  color: var(--g);
+  display: grid;
+  place-items: center;
+  font-size: 20px;
+  flex-shrink: 0;
+}
+.emit-card b { display: block; font-size: 16px; margin-bottom: 3px; letter-spacing: -0.01em; }
+.emit-card span { display: block; font-size: 13.5px; color: var(--dim); line-height: 1.45; }
 
-/* smart pick */
-.pick{display:grid;grid-template-columns:.9fr 1.1fr;gap:clamp(24px,4vw,56px);align-items:center}
-.pick ul{list-style:none;display:flex;flex-direction:column;gap:18px;margin-top:6px}
-.pick li{display:flex;gap:14px}
-.pick li .mico{width:40px;height:40px;font-size:18px;border-radius:12px}
-.pick li b{display:block;font-size:16px;margin-bottom:2px}
-.pick li span{font-size:14px;color:var(--dim)}
-.pickwin{border-radius:22px;background:#0A0B0E;border:1px solid var(--line2);overflow:hidden;box-shadow:0 30px 80px rgba(0,0,0,.5)}
-.pickhd{display:flex;align-items:center;justify-content:space-between;padding:14px 18px;border-bottom:1px solid var(--line)}
-.rows{padding:12px 14px;display:flex;flex-direction:column;gap:8px}
-.prow{display:grid;grid-template-columns:30px 1fr 130px 70px;align-items:center;gap:12px;padding:10px 12px;border-radius:12px;background:#0F1115;border:1px solid var(--line);transition:all .35s;font-size:13px;font-weight:600}
-.prow .bar{height:6px;border-radius:9px;background:rgba(255,255,255,.07);overflow:hidden}
-.prow .bar i{display:block;height:100%;width:0;border-radius:9px;background:#6aa6ff;transition:width .6s var(--ease)}
-.prow .ms{text-align:right;font-family:var(--mono);font-size:12px;color:var(--dim)}
-.prow.test{border-color:rgba(245,196,81,.4)}
-.prow.test .bar i{background:var(--y)}
-.prow.best{background:var(--gbg);border-color:var(--gline)}
-.prow.best .bar i{background:var(--g)}
-.prow.best .ms{color:var(--g)}
-.prow.bad{border-color:rgba(255,107,107,.3)}
-.prow.bad .bar i{background:var(--r)}
-.prow.bad .ms{color:var(--r)}
-.pickft{padding:14px 18px;border-top:1px solid var(--line);font-size:13px;color:var(--dim);font-family:var(--mono)}
+/* =========================================================
+   STAGE 2: HORIZONTAL SCROLL-SCRUBBED APP TUTORIAL (5 SLIDES)
+   ========================================================= */
+#appTrack { position: relative; height: 780vh; z-index: 20; }
+.tut-sticky {
+  position: sticky;
+  top: 0;
+  height: 100vh;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+  padding-top: 52px;
+}
+.tut-top {
+  width: min(920px, 92vw);
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 16px;
+  margin-bottom: 16px;
+  flex-shrink: 0;
+}
+.tut-title-row {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+/* Anchor where the 3D lock docks during the entire App Tutorial! */
+#tutLockDock {
+  width: 42px;
+  height: 42px;
+  border-radius: 12px;
+  background: var(--tile);
+  border: 1px solid var(--line2);
+  flex-shrink: 0;
+  box-shadow: 0 10px 26px rgba(0, 0, 0, 0.5);
+}
+.tut-caption h2 {
+  font-size: clamp(20px, 2.5vw, 30px);
+  font-weight: 800;
+  letter-spacing: -0.03em;
+  line-height: 1.12;
+}
+.tut-caption p {
+  font-size: 13.5px;
+  color: var(--dim);
+  margin-top: 3px;
+}
+.tut-pills {
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+.tut-pill {
+  height: 30px;
+  padding: 0 12px;
+  border-radius: 999px;
+  background: var(--s1);
+  border: 1px solid var(--line);
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--dim);
+  transition: background 0.25s, color 0.25s, border-color 0.25s;
+}
+.tut-pill.on {
+  background: var(--gbg);
+  border-color: var(--gline);
+  color: var(--g);
+}
 
-/* stats */
-.stats{display:grid;grid-template-columns:repeat(4,1fr);gap:0;border-top:1px solid var(--line)}
-.stat{padding:34px 22px 10px 0}
-.stat .n{font-size:clamp(44px,7vw,100px);font-weight:800;letter-spacing:-.06em;line-height:1}
-.stat .n small{font-size:.38em;letter-spacing:-.02em;margin-left:6px;color:var(--dim);font-weight:600}
-.stat p{margin-top:10px;font-size:14px;color:var(--dim)}
-.oss{display:inline-flex;align-items:center;gap:8px;color:var(--g)}
+/* Horizontal Sliding Viewport */
+.h-viewport {
+  width: 100vw;
+  overflow: visible;
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  perspective: 1600px;
+}
+.h-shell {
+  width: calc(900px * var(--afit, 1));
+  height: calc(560px * var(--afit, 1));
+  position: relative;
+  flex-shrink: 0;
+}
+.h-belt {
+  display: flex;
+  gap: calc(96px * var(--afit, 1));
+  will-change: transform;
+  transform-style: preserve-3d;
+}
+.w-slot {
+  width: calc(900px * var(--afit, 1));
+  height: calc(560px * var(--afit, 1));
+  flex-shrink: 0;
+  position: relative;
+}
+.w-scale {
+  width: 900px;
+  height: 560px;
+  transform: scale(var(--afit, 1));
+  transform-origin: 0 0;
+}
 
-/* download */
-.dlwin{border-radius:28px;background:linear-gradient(180deg,#101318,#0A0B0E);border:1px solid var(--line2);overflow:hidden;box-shadow:0 40px 100px rgba(0,0,0,.5)}
-.dlbar{height:44px;display:flex;align-items:center;justify-content:space-between;padding-left:18px;font-size:12.5px;font-weight:700;letter-spacing:.07em;color:#cfd4de;border-bottom:1px solid var(--line)}
-.dlbar .cb div{width:50px;height:44px}
-.dlbody{display:grid;grid-template-columns:.85fr 1.15fr;gap:clamp(24px,5vw,64px);padding:clamp(26px,4.5vw,56px)}
-.dlleft{display:flex;flex-direction:column;justify-content:center}
-.bigav{width:150px;height:150px;border-radius:34px;box-shadow:0 30px 80px rgba(126,224,164,.18),0 0 0 1px rgba(255,255,255,.1);margin-bottom:26px}
-.dlleft h3{font-size:clamp(30px,3.6vw,46px);font-weight:800;letter-spacing:-.04em;line-height:1.05}
-.dlleft p{color:var(--dim);font-size:14.5px;margin-top:10px;max-width:340px}
-.dlright{display:flex;flex-direction:column;gap:12px}
-.dlbtn{display:flex;align-items:center;gap:16px;padding:18px 22px;border-radius:20px;background:var(--s1);border:1px solid var(--line);transition:transform .3s var(--ease),border-color .3s,background .3s}
-.dlbtn:hover{transform:translateY(-3px);border-color:var(--line2);background:var(--s2)}
-.dlbtn.pri{background:#fff;color:#08090C;border-color:#fff}
-.dlbtn.pri small{color:#4b5262}
-.dlbtn .ic{font-size:22px;flex-shrink:0}
-.dlbtn b{display:block;font-size:16px}
-.dlbtn small{display:block;font-size:12.5px;color:var(--dim);margin-top:1px}
-.dlbtn .arr{margin-left:auto}
-.hist{margin-top:14px;border-top:1px solid var(--line);padding-top:20px}
-.hist h4{font-size:11.5px;letter-spacing:.14em;text-transform:uppercase;color:var(--mut);margin-bottom:14px}
-.ver{display:grid;grid-template-columns:78px 1fr auto;gap:12px;padding:12px 0;border-bottom:1px solid var(--line);align-items:start}
-.ver:last-child{border:0}
-.ver b{font-family:var(--mono);font-size:13px}
-.ver ul{list-style:none;font-size:13px;color:var(--dim);display:flex;flex-direction:column;gap:3px}
-.ver a{font-size:12px;color:var(--g)}
-.tag{font-family:var(--font);font-size:10px;font-weight:700;padding:2px 7px;border-radius:99px;background:var(--gbg);color:var(--g);margin-left:6px}
+/* 1:1 BLOKIROVKA App Window */
+.bwin {
+  position: relative;
+  width: 900px;
+  height: 560px;
+  background: #0A0B0E;
+  border-radius: 12px;
+  border: 1px solid rgba(255, 255, 255, 0.11);
+  box-shadow: 0 34px 90px rgba(0, 0, 0, 0.72);
+  overflow: hidden;
+  user-select: none;
+  display: flex;
+  flex-direction: column;
+}
+.bwin-tb {
+  height: 36px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding-left: 12px;
+  flex-shrink: 0;
+}
+.bwin-tbl {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  font-size: 12.5px;
+  font-weight: 700;
+  letter-spacing: 0.07em;
+}
+.bwin-tbl img { width: 17px; height: 17px; border-radius: 4px; }
+.bwin-cb { display: flex; height: 36px; }
+.bwin-cb span { width: 44px; height: 36px; display: grid; place-items: center; color: #cfd4de; }
+.bwin-cb svg { width: 10px; height: 10px; }
 
-/* footer */
-.foot{max-width:1120px;margin:0 auto;padding:90px clamp(20px,4vw,40px) 44px;display:flex;justify-content:space-between;align-items:flex-end;gap:28px;flex-wrap:wrap;font-size:13.5px;color:var(--mut)}
-.foot .big{font-size:clamp(34px,6vw,88px);font-weight:800;letter-spacing:-.06em;color:var(--txt);line-height:.9;margin-bottom:14px}
-.foot nav{display:flex;gap:24px;flex-wrap:wrap}
-.foot nav a{color:var(--dim);transition:color .2s}
-.foot nav a:hover{color:#fff}
+.bwin-body { flex: 1; display: flex; min-height: 0; }
+.brail {
+  width: 54px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding: 12px 0;
+  gap: 9px;
+  flex-shrink: 0;
+}
+.brail .sp { flex: 1; }
+.brb {
+  width: 34px;
+  height: 34px;
+  border-radius: 10px;
+  background: #14171C;
+  display: grid;
+  place-items: center;
+  color: #9ea5b3;
+  font-size: 16px;
+}
+.brb.on { background: #17261F; color: var(--g); }
 
-@media (max-width:860px){
-  .rv-wrap{align-items:flex-end;justify-content:center;padding-bottom:6vh}
-  .rv{width:100%}
-  .rv p.lead{display:none}
-  .mrow{padding:10px 12px;margin-bottom:8px}
-  .procs,.pick,.dlbody{grid-template-columns:1fr}
-  .ramrow{grid-template-columns:1fr}
-  .ramtxt{text-align:left}
-  .stats{grid-template-columns:1fr 1fr}
-  .prow{grid-template-columns:26px 1fr 70px 56px}
+.bmain {
+  flex: 1;
+  position: relative;
+  border-radius: 18px 0 0 0;
+  border-top: 1px solid var(--line);
+  border-left: 1px solid var(--line);
+  background: #0B0C10;
+  padding: 28px 26px 22px;
+  overflow: hidden;
+}
+.bmain-aura {
+  position: absolute;
+  inset: 0;
+  background: radial-gradient(65% 55% at 15% 0%, rgba(126, 224, 164, 0.14), transparent 70%);
+  opacity: 0;
+  transition: opacity 0.35s;
+  pointer-events: none;
+}
+.bmain-aura.warn {
+  background: radial-gradient(65% 55% at 15% 0%, rgba(224, 82, 82, 0.16), transparent 70%);
+}
+.bmain-aura.on { opacity: 1; }
+
+.b-h1 { font-size: 32px; font-weight: 700; letter-spacing: -0.03em; line-height: 1.08; position: relative; }
+.b-h1.big { font-size: 38px; margin-top: 4px; }
+.b-sub { font-size: 12.5px; color: var(--dim); margin-top: 6px; display: flex; gap: 14px; position: relative; }
+.b-tabs { display: flex; gap: 22px; margin: 16px 0 14px; font-size: 13px; font-weight: 600; color: var(--dim); }
+.b-tabs span { padding-bottom: 6px; border-bottom: 2px solid transparent; }
+.b-tabs span.on { color: var(--g); border-color: var(--g); }
+
+/* Power row inside VPN / Zapret / TgWsProxy */
+.b-power {
+  display: flex;
+  align-items: center;
+  gap: 22px;
+  padding: 16px 20px;
+  border-radius: 18px;
+  background: var(--s1);
+  border: 1px solid var(--line);
+}
+.b-pbtn {
+  width: 64px;
+  height: 64px;
+  border-radius: 50%;
+  border: 2px solid #2b303a;
+  background: #0B0C10;
+  display: grid;
+  place-items: center;
+  font-size: 25px;
+  color: #8E96A6;
+  position: relative;
+  cursor: pointer;
+  flex-shrink: 0;
+  transition: border-color 0.25s, color 0.25s, box-shadow 0.25s;
+}
+.b-pbtn.busy { border-color: rgba(245, 196, 81, 0.45); color: var(--y); }
+.b-pbtn.on { border-color: var(--g); color: var(--g); box-shadow: 0 0 24px rgba(126, 224, 164, 0.32); }
+.b-pring {
+  position: absolute;
+  inset: -3px;
+  border-radius: 50%;
+  border: 2px solid transparent;
+  border-top-color: var(--y);
+  opacity: 0;
+}
+.b-pbtn.busy .b-pring { opacity: 1; }
+
+.b-pst { flex: 1; }
+.b-pst b { display: block; font-size: 18px; }
+.b-pst small { display: block; font-size: 12.5px; color: var(--dim); margin-top: 2px; }
+.b-pacts { display: flex; gap: 8px; align-items: center; }
+
+.bpill {
+  height: 36px;
+  padding: 0 16px;
+  border-radius: 999px;
+  background: var(--s2);
+  border: 1px solid var(--line);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  font-size: 12.5px;
+  font-weight: 600;
+  color: #e7eaf0;
+  cursor: pointer;
+  transition: background 0.2s, border-color 0.2s, color 0.2s;
+}
+.bpill:hover { border-color: var(--line2); }
+.bpill.on { background: var(--gbg); border-color: var(--gline); color: var(--g); }
+.bpill.busy { background: var(--ybg); border-color: rgba(245, 196, 81, 0.45); color: var(--y); }
+.bpill.sq { width: 36px; padding: 0; }
+
+.b-modes { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; margin-top: 12px; }
+.b-mode {
+  padding: 13px 14px;
+  border-radius: 16px;
+  background: var(--s1);
+  border: 1px solid transparent;
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  cursor: pointer;
+  transition: background 0.25s, border-color 0.25s;
+}
+.b-mode.on { background: var(--gbg); border-color: var(--gline); }
+.b-mode .ci { font-size: 24px; color: #b8beca; }
+.b-mode.on .ci { color: var(--g); }
+.b-mode b { display: block; font-size: 14px; }
+.b-mode small { display: block; font-size: 11.5px; color: var(--dim); }
+
+/* Subscription add sheet + server grid */
+.b-subbox {
+  margin-top: 12px;
+  padding: 14px 16px;
+  border-radius: 18px;
+  background: var(--s1);
+  border: 1px solid var(--line);
+  position: relative;
+}
+.b-addbar {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 10px;
+  padding: 8px 12px;
+  border-radius: 11px;
+  background: #090A0E;
+  border: 1px solid var(--line2);
+  font-family: var(--mono);
+  font-size: 11.5px;
+  color: var(--g);
+  overflow: hidden;
+  transition: border-color 0.25s;
+}
+.b-addbar span.url { flex: 1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.b-srvgrid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 8px; }
+.b-srv {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 9px 11px;
+  border-radius: 11px;
+  background: #0B0D12;
+  border: 1px solid var(--line);
+  cursor: pointer;
+  transition: background 0.2s, border-color 0.2s;
+}
+.b-srv.sel { background: var(--gbg); border-color: var(--gline); }
+.b-srv b { font-size: 12.5px; display: block; }
+.b-srv small { font-size: 10.5px; color: var(--dim); font-family: var(--mono); }
+.b-srv .ms { margin-left: auto; font-family: var(--mono); font-size: 11px; color: var(--g); }
+.flg { width: 22px; height: 15px; border-radius: 3px; overflow: hidden; flex-shrink: 0; box-shadow: 0 0 0 1px rgba(255,255,255,0.14); }
+
+/* Zapret profile pills */
+.b-pgrid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 9px; margin-top: 12px; }
+.b-prof {
+  height: 38px;
+  border-radius: 11px;
+  background: #0B0D12;
+  border: 1px solid var(--line);
+  display: grid;
+  place-items: center;
+  font-size: 12px;
+  font-weight: 600;
+  color: #cfd4de;
+  cursor: pointer;
+  transition: background 0.2s, border-color 0.2s, color 0.2s;
+}
+.b-prof.sel { background: var(--gbg); border-color: var(--gline); color: var(--g); }
+
+/* Overview cards (Slides 4 & 5) */
+.b-ovcards { display: grid; grid-template-columns: repeat(3, 1fr); gap: 14px; margin-top: 38px; }
+.b-ovcard {
+  position: relative;
+  border-radius: 20px;
+  background: var(--s1);
+  border: 1px solid var(--line);
+  padding: 18px;
+  display: flex;
+  align-items: center;
+  gap: 13px;
+  min-height: 104px;
+  cursor: pointer;
+  transition: background 0.25s, border-color 0.25s;
+}
+.b-ovcard.on { background: var(--gbg); border-color: var(--gline); }
+.b-ovcard.err { background: var(--rbg); border-color: var(--rline); }
+.b-ovcard.busy { background: var(--ybg); border-color: rgba(245, 196, 81, 0.45); }
+.b-ovcard .ci { font-size: 34px; color: #c2c8d4; flex-shrink: 0; }
+.b-ovcard.on .ci { color: var(--g); }
+.b-ovcard.err .ci { color: var(--r); }
+.b-ovcard.busy .ci { color: var(--y); }
+.b-ovcard b { display: block; font-size: 18px; }
+.b-ovcard small { display: block; font-size: 12px; color: var(--dim); margin-top: 2px; }
+.b-chk {
+  position: absolute;
+  top: 10px;
+  right: 10px;
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  background: rgba(126, 224, 164, 0.2);
+  color: var(--g);
+  display: grid;
+  place-items: center;
+  font-size: 12px;
+  opacity: 0;
+  transform: scale(0.5);
+  transition: opacity 0.25s, transform 0.25s;
+}
+.b-ovcard.on .b-chk { opacity: 1; transform: scale(1); }
+
+.b-autorow { display: flex; justify-content: center; margin-top: 30px; }
+.b-autorow .bpill { width: 220px; height: 40px; font-size: 13px; }
+.b-fixrow { position: absolute; left: 0; right: 0; bottom: 22px; display: flex; justify-content: center; }
+.b-fixrow .bpill { width: 236px; height: 40px; font-size: 13px; }
+
+/* Scrubbed virtual cursor inside each tutorial window */
+.scur {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 26px;
+  height: 26px;
+  z-index: 40;
+  pointer-events: none;
+  filter: drop-shadow(0 4px 8px rgba(0, 0, 0, 0.65));
+  will-change: transform, opacity;
+}
+.scur-ring {
+  position: absolute;
+  left: -10px;
+  top: -10px;
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  border: 2px solid var(--g);
+  opacity: 0;
+}
+
+.tut-hint {
+  margin-top: 14px;
+  font-size: 12.5px;
+  color: var(--mut);
+  flex-shrink: 0;
+}
+
+/* =========================================================
+   STAGE 3: SCROLL-UNPACKED COMPARISON (NO BUTTON NEEDED, FLAT BARS)
+   ========================================================= */
+#cmpTrack { position: relative; height: 220vh; z-index: 15; }
+.cmp-sticky {
+  position: sticky;
+  top: 0;
+  height: 100vh;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  padding: 64px clamp(20px, 4vw, 48px) 24px;
+  max-width: 1180px;
+  margin: 0 auto;
+}
+.sec-head { margin-bottom: 26px; }
+.sec-head h2 {
+  font-size: clamp(28px, 4.2vw, 54px);
+  font-weight: 800;
+  letter-spacing: -0.04em;
+  line-height: 1.04;
+  max-width: 780px;
+}
+.sec-head p { font-size: 15.5px; color: var(--dim); margin-top: 10px; max-width: 580px; }
+
+.cmp-arena {
+  display: grid;
+  grid-template-columns: 1fr 84px 1fr;
+  gap: 18px;
+  align-items: stretch;
+}
+#cmpLockHub {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 120px;
+}
+.cmp-col {
+  border-radius: 22px;
+  padding: 22px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  will-change: transform, opacity;
+}
+.cmp-col.bad {
+  background: #120E10;
+  border: 1px solid var(--rline);
+}
+.cmp-col.good {
+  background: #0E1713;
+  border: 1px solid var(--gline);
+}
+.cmp-col-hd {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding-bottom: 10px;
+  border-bottom: 1px solid var(--line);
+}
+.cmp-col-hd b { font-size: 16px; }
+.cmp-tag {
+  font-family: var(--mono);
+  font-size: 11.5px;
+  font-weight: 600;
+  padding: 3px 9px;
+  border-radius: 999px;
+}
+.cmp-col.bad .cmp-tag { background: var(--rbg); color: #ff8a8a; }
+.cmp-col.good .cmp-tag { background: var(--gbg); color: var(--g); }
+
+.cmp-item {
+  padding: 12px 14px;
+  border-radius: 14px;
+  background: rgba(0, 0, 0, 0.28);
+  border: 1px solid var(--line);
+}
+.cmp-item-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 13.5px;
+  font-weight: 700;
+  margin-bottom: 4px;
+}
+.cmp-item-top i { font-style: normal; font-family: var(--mono); font-size: 11.5px; }
+.cmp-col.bad .cmp-item-top i { color: #ff8a8a; }
+.cmp-col.good .cmp-item-top i { color: var(--g); }
+.cmp-item p { font-size: 12.5px; color: var(--dim); line-height: 1.45; }
+
+/* Flat solid-color RAM comparison bars (ZERO gradients!) */
+.ram-compare {
+  margin-top: 18px;
+  padding: 18px 22px;
+  border-radius: 18px;
+  background: var(--s1);
+  border: 1px solid var(--line);
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.ram-line {
+  display: grid;
+  grid-template-columns: 210px 1fr 110px;
+  align-items: center;
+  gap: 16px;
+  font-size: 13px;
+}
+.ram-label { font-weight: 600; color: var(--txt); }
+.ram-track {
+  height: 12px;
+  border-radius: 999px;
+  background: #1A1D24;
+  overflow: hidden;
+}
+.ram-bar-bad {
+  height: 100%;
+  width: 0%;
+  border-radius: 999px;
+  background: #E05252; /* Flat solid red, zero gradient */
+}
+.ram-bar-good {
+  height: 100%;
+  width: 0%;
+  border-radius: 999px;
+  background: #7EE0A4; /* Flat solid green, zero gradient */
+}
+.ram-val { font-family: var(--mono); font-weight: 600; text-align: right; }
+
+/* =========================================================
+   STAGE 4: AUTO ROUTING WITH 3D LOCK AS CENTRAL ROUTER
+   ========================================================= */
+#autoTrack { position: relative; height: 210vh; z-index: 15; }
+.auto-sticky {
+  position: sticky;
+  top: 0;
+  height: 100vh;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  padding: 64px clamp(20px, 4vw, 48px) 24px;
+  max-width: 1180px;
+  margin: 0 auto;
+}
+.auto-board {
+  position: relative;
+  border-radius: 24px;
+  background: var(--s1);
+  border: 1px solid var(--line);
+  padding: clamp(20px, 3vw, 34px);
+  display: grid;
+  grid-template-columns: 1fr 180px 1fr;
+  gap: 20px;
+  align-items: center;
+}
+.auto-col { display: flex; flex-direction: column; gap: 12px; z-index: 2; }
+.auto-node {
+  padding: 13px 16px;
+  border-radius: 15px;
+  background: #0A0B0F;
+  border: 1px solid var(--line);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  transition: border-color 0.3s, background 0.3s;
+}
+.auto-node.lit {
+  background: var(--gbg);
+  border-color: var(--gline);
+}
+.auto-node b { font-size: 14px; display: block; }
+.auto-node small { font-size: 12px; color: var(--dim); }
+.auto-node .badge {
+  font-family: var(--mono);
+  font-size: 11px;
+  padding: 3px 8px;
+  border-radius: 8px;
+  background: rgba(255, 255, 255, 0.05);
+  color: var(--dim);
+  white-space: nowrap;
+}
+.auto-node.lit .badge { background: rgba(126, 224, 164, 0.16); color: var(--g); }
+
+#autoLockHub {
+  width: 150px;
+  height: 150px;
+  margin: 0 auto;
+  border-radius: 50%;
+  background: radial-gradient(circle, rgba(126, 224, 164, 0.15) 0%, rgba(15, 17, 22, 0.9) 70%);
+  border: 1px solid var(--gline);
+  position: relative;
+  z-index: 2;
+}
+.auto-wires {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+  z-index: 1;
+}
+.wire-bg { stroke: rgba(255, 255, 255, 0.07); stroke-width: 2; fill: none; }
+.wire-lit { stroke: #7EE0A4; stroke-width: 2.5; fill: none; stroke-dasharray: 8 8; animation: dashMove 0.9s linear infinite; }
+@keyframes dashMove { to { stroke-dashoffset: -32; } }
+
+/* =========================================================
+   STAGE 5: SMART PICK + GAME MODE (SCROLL-DRIVEN)
+   ========================================================= */
+.dual-sec {
+  position: relative;
+  z-index: 15;
+  max-width: 1180px;
+  margin: 0 auto;
+  padding: 90px clamp(20px, 4vw, 48px) 40px;
+  display: flex;
+  flex-direction: column;
+  gap: 110px;
+}
+.split-row {
+  display: grid;
+  grid-template-columns: 0.92fr 1.08fr;
+  gap: clamp(24px, 4vw, 56px);
+  align-items: center;
+}
+#pickLockSpot, #gameLockSpot {
+  width: 52px;
+  height: 52px;
+  border-radius: 15px;
+  background: var(--tile);
+  border: 1px solid var(--line2);
+  margin-bottom: 16px;
+}
+.pick-box {
+  border-radius: 22px;
+  background: var(--s1);
+  border: 1px solid var(--line2);
+  overflow: hidden;
+}
+.pick-hd {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 14px 18px;
+  border-bottom: 1px solid var(--line);
+}
+.pick-rows { padding: 14px; display: flex; flex-direction: column; gap: 9px; }
+.p-row {
+  display: grid;
+  grid-template-columns: 26px 1fr 130px 78px;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 12px;
+  border-radius: 12px;
+  background: #0A0B0F;
+  border: 1px solid var(--line);
+  font-size: 13px;
+  font-weight: 600;
+  transition: background 0.25s, border-color 0.25s;
+}
+.p-row.best { background: var(--gbg); border-color: var(--gline); }
+.p-row.dead { background: var(--rbg); border-color: var(--rline); }
+.p-bar { height: 7px; border-radius: 99px; background: #1A1D24; overflow: hidden; }
+.p-bar i { display: block; height: 100%; width: 0%; border-radius: 99px; background: #6AA6FF; transition: width 0.35s var(--ease); }
+.p-row.best .p-bar i { background: #7EE0A4; }
+.p-row.dead .p-bar i { background: #E05252; }
+.p-ms { text-align: right; font-family: var(--mono); font-size: 12px; color: var(--dim); }
+.p-row.best .p-ms { color: var(--g); }
+.p-row.dead .p-ms { color: #ff8a8a; }
+.pick-ft {
+  padding: 12px 18px;
+  border-top: 1px solid var(--line);
+  font-family: var(--mono);
+  font-size: 12px;
+  color: var(--dim);
+}
+
+/* Game Mode SVG box */
+.game-box {
+  border-radius: 22px;
+  background: var(--s1);
+  border: 1px solid var(--line2);
+  padding: 20px;
+}
+.game-svg { width: 100%; height: auto; }
+.game-svg text { font-family: var(--font); }
+.game-note {
+  margin-top: 14px;
+  padding: 12px 16px;
+  border-radius: 12px;
+  background: #0A0B0F;
+  border: 1px solid var(--line);
+  font-size: 13px;
+  color: var(--dim);
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.game-note i { width: 8px; height: 8px; border-radius: 50%; background: var(--g); flex-shrink: 0; }
+
+/* =========================================================
+   STAGE 6: DOWNLOAD WINDOW (3D LOCK DOCKS INTO APP TILE!)
+   ========================================================= */
+.dl-sec {
+  position: relative;
+  z-index: 15;
+  max-width: 1180px;
+  margin: 0 auto;
+  padding: 80px clamp(20px, 4vw, 48px) 40px;
+}
+.dl-win {
+  border-radius: 26px;
+  background: #0E1015;
+  border: 1px solid var(--line2);
+  overflow: hidden;
+  box-shadow: 0 36px 90px rgba(0, 0, 0, 0.6);
+}
+.dl-bar {
+  height: 42px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding-left: 18px;
+  font-size: 12.5px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  color: #cfd4de;
+  border-bottom: 1px solid var(--line);
+  background: #0A0C10;
+}
+.dl-body {
+  display: grid;
+  grid-template-columns: 0.85fr 1.15fr;
+  gap: clamp(24px, 5vw, 60px);
+  padding: clamp(26px, 4.5vw, 52px);
+}
+/* Target squircle where the 3D white lock lands at the bottom of the page! */
+#dlLockTile {
+  width: 136px;
+  height: 136px;
+  border-radius: 32px;
+  background: var(--tile);
+  box-shadow: 0 24px 64px rgba(0, 0, 0, 0.6), inset 0 1px 0 rgba(255, 255, 255, 0.09);
+  margin-bottom: 24px;
+}
+.dl-left h3 { font-size: clamp(28px, 3.5vw, 44px); font-weight: 800; letter-spacing: -0.04em; line-height: 1.05; }
+.dl-left p { color: var(--dim); font-size: 14.5px; margin-top: 10px; max-width: 360px; }
+.dl-right { display: flex; flex-direction: column; gap: 12px; }
+.dl-btn {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  padding: 18px 22px;
+  border-radius: 18px;
+  background: var(--s2);
+  border: 1px solid var(--line);
+  transition: transform 0.22s var(--ease), border-color 0.22s;
+}
+.dl-btn:hover { transform: translateY(-2px); border-color: var(--line2); }
+.dl-btn.pri { background: #fff; color: #08090C; border-color: #fff; }
+.dl-btn.pri small { color: #4a5162; }
+.dl-btn .ic { font-size: 22px; flex-shrink: 0; }
+.dl-btn b { display: block; font-size: 15.5px; }
+.dl-btn small { display: block; font-size: 12.5px; color: var(--dim); margin-top: 2px; }
+.dl-btn .arr { margin-left: auto; }
+
+.hist { margin-top: 12px; border-top: 1px solid var(--line); padding-top: 18px; }
+.hist h4 { font-size: 11.5px; letter-spacing: 0.14em; text-transform: uppercase; color: var(--mut); margin-bottom: 12px; }
+.ver {
+  display: grid;
+  grid-template-columns: 92px 1fr auto;
+  gap: 12px;
+  padding: 11px 0;
+  border-bottom: 1px solid var(--line);
+  align-items: start;
+}
+.ver:last-child { border-bottom: 0; }
+.ver b { font-family: var(--mono); font-size: 13px; }
+.ver ul { list-style: none; font-size: 13px; color: var(--dim); display: flex; flex-direction: column; gap: 3px; }
+.ver a { font-size: 12px; color: var(--g); }
+.vtag { font-family: var(--font); font-size: 10px; font-weight: 700; padding: 2px 6px; border-radius: 99px; background: var(--gbg); color: var(--g); margin-left: 5px; }
+
+/* Backgroundless Footer (sawiq.org style) */
+.foot {
+  max-width: 1180px;
+  margin: 0 auto;
+  padding: 72px clamp(20px, 4vw, 48px) 44px;
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-end;
+  gap: 24px;
+  flex-wrap: wrap;
+  font-size: 13.5px;
+  color: var(--mut);
+}
+.foot-word {
+  font-size: clamp(32px, 5.5vw, 76px);
+  font-weight: 800;
+  letter-spacing: -0.055em;
+  color: var(--txt);
+  line-height: 0.92;
+  margin-bottom: 12px;
+}
+.foot nav { display: flex; gap: 24px; flex-wrap: wrap; }
+.foot nav a { color: var(--dim); transition: color 0.2s; }
+.foot nav a:hover { color: #fff; }
+
+@media (max-width: 900px) {
+  .hero-reveal-grid, .cmp-arena, .auto-board, .split-row, .dl-body { grid-template-columns: 1fr; }
+  #heroLockSpot { height: 210px; }
+  #cmpLockHub { min-height: 70px; }
+  .ram-line { grid-template-columns: 1fr; gap: 6px; }
+  .ram-val { text-align: left; }
+  .tut-pills { display: none; }
 }
 </style>
 </head>
 <body>
 
-<div id="loader"><img src="logo.png" alt="" /><div id="lcount">000</div><div id="lbar"></div></div>
+<div id="lockAura"></div>
+<canvas id="lockCanvas"></canvas>
 
 <header class="hdr">
   <a href="#" class="brand" id="brandTop"><img src="logo.png" alt="BLOKIROVKA" /><span>BLOKIROVKA</span></a>
-  <a href="#download" class="hdl" data-dl><svg class="ic" viewBox="0 0 24 24" style="font-size:15px"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>Скачать</a>
+  <a href="#download" class="hdl" data-dl>
+    <svg class="ic" viewBox="0 0 24 24" style="font-size:15px"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+    <span>Скачать</span>
+  </a>
 </header>
 
-<!-- HERO -->
+<!-- =========================================================
+     STAGE 1: HERO + 3D LOCK EMITTING SMART ROUTING INFO
+     ========================================================= -->
 <section id="heroTrack">
-  <div class="sticky" id="heroSticky">
-    <div id="bgTop"></div>
-    <div id="heroGlow"></div>
-    <canvas id="lockCanvas"></canvas>
-    <div class="hero-in" id="heroIn">
-      <img id="avTile" src="logo.png" alt="BLOKIROVKA" />
+  <div class="sticky-view">
+    <div class="hero-top-glow"></div>
+
+    <div class="hero-center" id="heroCenter">
+      <div id="avSquircle" aria-label="BLOKIROVKA"></div>
       <h1 class="hero-title" id="heroTitle" aria-label="BLOKIROVKA"></h1>
       <p id="heroSub">VPN, Zapret и TgWsProxy в одном приложении <b>с открытым кодом</b> для Windows</p>
-      <a href="#download" id="heroCta" data-dl><svg class="ic" viewBox="0 0 24 24" style="font-size:18px"><path d="M3 5.5 10.5 4.5v7H3zM11.5 4.4 21 3v8.5h-9.5zM3 12.5h7.5v7L3 18.5zM11.5 12.5H21V21l-9.5-1.4z" fill="currentColor" stroke="none"/></svg>Скачать для Windows</a>
+      <a href="#download" id="heroCta" data-dl>
+        <svg class="ic" viewBox="0 0 24 24" style="font-size:18px"><path d="M3 5.5 10.5 4.5v7H3zM11.5 4.4 21 3v8.5h-9.5zM3 12.5h7.5v7L3 18.5zM11.5 12.5H21V21l-9.5-1.4z" fill="currentColor" stroke="none"/></svg>
+        <span>Скачать для Windows</span>
+      </a>
     </div>
-    <div class="rv-wrap">
-      <div class="rv" id="rv">
-        <div class="eyebrow">Что это</div>
-        <h2>Три программы.<br>Одно приложение.</h2>
-        <p class="lead">Раньше нужен был VPN, консольный обход DPI и отдельный прокси для Telegram. BLOKIROVKA держит всё в одном процессе.</p>
-        <div class="mrow"><div class="mico"><svg class="ic" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><path d="M12 2a14.5 14.5 0 0 0 0 20 14.5 14.5 0 0 0 0-20"/><path d="M2 12h20"/></svg></div><div><b>VPN</b><span>VLESS и Hysteria2, подписки и подбор сервера</span></div></div>
-        <div class="mrow"><div class="mico"><svg class="ic" viewBox="0 0 24 24"><path d="M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z"/></svg></div><div><b>Zapret</b><span>Обход блокировок YouTube и Discord без bat-файлов</span></div></div>
-        <div class="mrow"><div class="mico"><svg class="ic" viewBox="0 0 24 24"><path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/></svg></div><div><b>TgWsProxy</b><span>Прокси для Telegram прямо внутри программы</span></div></div>
-      </div>
-    </div>
-    <div id="cue"><span>Листай вниз</span><i></i></div>
-  </div>
-</section>
 
-<!-- LIVE APP DEMO -->
-<section id="appTrack">
-  <div class="app-sticky" id="appSticky">
-    <div class="capwrap" id="capwrap"></div>
-    <div class="appbox" id="appbox"><div class="appfit"><div class="appzoom" id="appzoom">
-      <div class="app" id="app">
-        <div class="tb"><div class="tbl"><img src="logo.png" alt="">BLOKIROVKA</div>
-          <div class="cb"><div><svg viewBox="0 0 10 10"><path d="M0 5h10" stroke="currentColor" stroke-width="1"/></svg></div><div><svg viewBox="0 0 10 10"><rect x=".5" y=".5" width="9" height="9" fill="none" stroke="currentColor"/></svg></div><div><svg viewBox="0 0 10 10"><path d="M0 0l10 10M10 0 0 10" stroke="currentColor" stroke-width="1"/></svg></div></div></div>
-        <div class="abody">
-          <div class="rail" id="rail"></div>
-          <div class="amain" id="amain"></div>
+    <div class="hero-reveal">
+      <div class="hero-reveal-grid">
+        <div id="heroLockSpot"></div>
+        <div class="emit-col">
+          <div class="emit-head" id="emitHead">
+            <div class="eyebrow">Как распределяется трафик</div>
+            <h2>Открывает всё и не режет твою скорость</h2>
+            <p>Вместо того чтобы гнать весь компьютер через один медленный туннель, движок ведёт каждую задачу своим маршрутом.</p>
+          </div>
+          <div class="emit-cards">
+            <div class="emit-card" id="emit0">
+              <div class="emit-ico"><svg class="ic" viewBox="0 0 24 24"><path d="M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z"/></svg></div>
+              <div>
+                <b>YouTube и Discord на полной скорости тарифа</b>
+                <span>Открываются напрямую через встроенный Zapret без участия VPN: видео в 4K и голос без задержки.</span>
+              </div>
+            </div>
+            <div class="emit-card" id="emit1">
+              <div class="emit-ico"><svg class="ic" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><path d="M12 2a14.5 14.5 0 0 0 0 20 14.5 14.5 0 0 0 0-20"/><path d="M2 12h20"/></svg></div>
+              <div>
+                <b>Точечный VPN только там, где блокируют по IP</b>
+                <span>ChatGPT, Gemini и Spotify идут через выбранный сервер, а российские сайты и банки работают напрямую.</span>
+              </div>
+            </div>
+            <div class="emit-card" id="emit2">
+              <div class="emit-ico"><svg class="ic" viewBox="0 0 24 24"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg></div>
+              <div>
+                <b>Telegram без обрывов, а игры с родным пингом</b>
+                <span>Встроенный TgWsProxy держит звонки и загрузку медиа, а полноэкранные игры никогда не попадают в VPN.</span>
+              </div>
+            </div>
+          </div>
         </div>
-        <div id="cur"><div class="rip"></div><svg viewBox="0 0 24 24" width="26" height="26"><path d="M5 3l14 8-6 2 4 7-3 1.5-4-7-5 4z" fill="#fff" stroke="#000" stroke-width="1.2" stroke-linejoin="round"/></svg></div>
-      </div>
-    </div></div></div>
-    <div class="dots" id="dots"></div>
-    <div class="hintline">Это настоящий интерфейс. Нажимай на любые кнопки, вкладки и серверы.</div>
-  </div>
-</section>
-
-<!-- COMPARE -->
-<section class="sec" id="cmp">
-  <div class="sec-h"><div><div class="eyebrow">Сравнение</div><h2 data-split>Три программы против одной</h2></div>
-    <div class="seg" data-seg="cmp"><span class="segp"></span><button class="on" data-v="0">Без BLOKIROVKA</button><button data-v="1">С BLOKIROVKA</button></div></div>
-  <div class="stage" id="cmpStage">
-    <div class="procs" id="procs">
-      <div class="proc"><div class="ph">Zapret (winws.exe)<i>96 МБ</i></div><div class="pb"><em>C:\zapret\general.bat</em>WinDivertOpen: error 5<br>Access is denied<br>winws.exe: exit code 1</div><div class="px">Обход не запущен</div></div>
-      <div class="proc"><div class="ph">VPN клиент<i>142 МБ</i></div><div class="pb"><em>sing-box 1.14</em>FATAL start service:<br>configure tun: Access is denied<br>status: failed to connect</div><div class="px">Нет подключения</div></div>
-      <div class="proc"><div class="ph">Прокси для Telegram<i>46 МБ</i></div><div class="pb"><em>127.0.0.1:1080</em>bind: Only one usage of each<br>socket address is normally<br>permitted</div><div class="px">Порт занят</div></div>
-      <div class="merged" id="merged">
-        <div class="mh"><img src="logo.png" alt="">BLOKIROVKA</div>
-        <div class="mr"><svg class="ic" viewBox="0 0 24 24"><polyline points="20 6 9 17 4 12"/></svg>VPN<span>работает</span></div>
-        <div class="mr"><svg class="ic" viewBox="0 0 24 24"><polyline points="20 6 9 17 4 12"/></svg>Zapret<span>работает</span></div>
-        <div class="mr"><svg class="ic" viewBox="0 0 24 24"><polyline points="20 6 9 17 4 12"/></svg>TgWsProxy<span>работает</span></div>
       </div>
     </div>
-    <div class="ramrow">
-      <div class="ramnum" id="ramnum">284 МБ</div>
-      <div class="ramtrack"><div class="ramfill"></div></div>
-      <div class="ramtxt" id="ramtxt"><b>3 процесса</b><br>2 чёрных окна консоли</div>
+
+    <div id="scrollCue"><span>Крути колёсико</span><i></i></div>
+  </div>
+</section>
+
+<!-- =========================================================
+     STAGE 2: HORIZONTAL SCROLL-SCRUBBED APP TUTORIAL (5 WINDOWS)
+     ========================================================= -->
+<section id="appTrack">
+  <div class="tut-sticky">
+    <div class="tut-top">
+      <div class="tut-title-row">
+        <div id="tutLockDock" title="BLOKIROVKA"></div>
+        <div class="tut-caption">
+          <h2 id="tutH">1. Подписка и запуск VPN</h2>
+          <p id="tutP">Крути колёсико: анимация идёт ровно со скоростью твоей прокрутки</p>
+        </div>
+      </div>
+      <div class="tut-pills" id="tutPills">
+        <button class="tut-pill on" data-jump="0">1. VPN</button>
+        <button class="tut-pill" data-jump="1">2. Zapret</button>
+        <button class="tut-pill" data-jump="2">3. TgWsProxy</button>
+        <button class="tut-pill" data-jump="3">4. Автоматически</button>
+        <button class="tut-pill" data-jump="4">5. Починить сеть</button>
+      </div>
+    </div>
+
+    <div class="h-viewport">
+      <div class="h-shell">
+        <div class="h-belt" id="hBelt"></div>
+      </div>
+    </div>
+
+    <div class="tut-hint">Листай колёсиком в любую сторону или остановись и нажимай кнопки в окне сам</div>
+  </div>
+</section>
+
+<!-- =========================================================
+     STAGE 3: SCROLL-UNPACKED COMPARISON (REAL ERRORS, FLAT BARS)
+     ========================================================= -->
+<section id="cmpTrack">
+  <div class="cmp-sticky">
+    <div class="sec-head">
+      <div class="eyebrow">Реальное сравнение</div>
+      <h2>Один процесс в трее вместо трёх конфликтующих программ</h2>
+      <p>Когда VPN, батник Zapret и прокси запущены по отдельности, они делят один сетевой стек Windows и мешают друг другу.</p>
+    </div>
+
+    <div class="cmp-arena">
+      <div class="cmp-col bad" id="cmpBad">
+        <div class="cmp-col-hd">
+          <b>Связка из 3 разных программ</b>
+          <span class="cmp-tag">3 процесса</span>
+        </div>
+        <div class="cmp-item">
+          <div class="cmp-item-top"><span>general.bat (winws.exe)</span><i>~14 МБ + cmd.exe</i></div>
+          <p>Чёрное окно консоли висит в панели задач. Ошибка «WinDivert занят другим процессом» при запуске античита или второго фильтра, фризы звука.</p>
+        </div>
+        <div class="cmp-item">
+          <div class="cmp-item-top"><span>Отдельный VPN-клиент</span><i>~195 МБ ОЗУ</i></div>
+          <p>Забирает весь трафик ПК в TUN: в Fortnite и CS2 пинг взлетает до 200+ мс, выключение в катке рвёт соединение, перебивает маршрут Zapret.</p>
+        </div>
+        <div class="cmp-item">
+          <div class="cmp-item-top"><span>Отдельный прокси Telegram</span><i>~28 МБ ОЗУ</i></div>
+          <p>Конфликт локального порта (WinError 10048: адрес 127.0.0.1:1080 уже занят) и ручной перезапуск после спящего режима.</p>
+        </div>
+      </div>
+
+      <div id="cmpLockHub"></div>
+
+      <div class="cmp-col good" id="cmpGood">
+        <div class="cmp-col-hd">
+          <b>Одна BLOKIROVKA</b>
+          <span class="cmp-tag">1 приложение</span>
+        </div>
+        <div class="cmp-item">
+          <div class="cmp-item-top"><span>Обход DPI встроен в процесс</span><i>0 окон консоли</i></div>
+          <p>Никаких .bat-файлов. Движок сам видит, если фильтр WinDivert занят античитом, и сразу пишет, какой процесс закрыть.</p>
+        </div>
+        <div class="cmp-item">
+          <div class="cmp-item-top"><span>Раздельный маршрут мимо игр</span><i>родной пинг</i></div>
+          <p>VPN работает только для выбранных доменов, не трогает игры и не конфликтует с доменами, которые уже идут через Zapret.</p>
+        </div>
+        <div class="cmp-item">
+          <div class="cmp-item-top"><span>TgWsProxy внутри движка</span><i>автовосстановление</i></div>
+          <p>Поднимается вместе с приложением, добавляется в Telegram одной кнопкой и сам держит соединение после сна.</p>
+        </div>
+      </div>
+    </div>
+
+    <div class="ram-compare">
+      <div class="ram-line">
+        <span class="ram-label">Три программы вразнобой</span>
+        <div class="ram-track"><div class="ram-bar-bad" id="ramBarBad"></div></div>
+        <span class="ram-val" style="color:#ff8a8a" id="ramValBad">237 МБ</span>
+      </div>
+      <div class="ram-line">
+        <span class="ram-label">BLOKIROVKA в трее</span>
+        <div class="ram-track"><div class="ram-bar-good" id="ramBarGood"></div></div>
+        <span class="ram-val" style="color:var(--g)" id="ramValGood">22 МБ</span>
+      </div>
     </div>
   </div>
 </section>
 
-<!-- AUTO -->
-<section class="sec" id="auto">
-  <div class="sec-h"><div><div class="eyebrow">Автоматически</div><h2 data-split>Сама выбирает путь для каждого сайта</h2></div>
-    <div class="seg" data-seg="auto"><span class="segp"></span><button class="on" data-v="0">Без Авто</button><button data-v="1">С Авто</button></div></div>
-  <div class="stage" id="autoStage">
-    <svg class="dia" viewBox="0 0 900 360" id="autoSvg">
-      <defs><linearGradient id="gg" x1="0" x2="1"><stop offset="0" stop-color="#7EE0A4"/><stop offset="1" stop-color="#4CC98A"/></linearGradient></defs>
-      <g id="srcs"></g>
-      <g id="gManual" class="fade">
-        <path d="M180 47C450 47 450 137 720 137" stroke="#5B6272" stroke-width="2" fill="none" class="flow"/>
-        <path d="M180 137C450 137 450 47 720 47" stroke="#5B6272" stroke-width="2" fill="none" class="flow"/>
-        <path d="M180 227C450 227 450 317 720 317" stroke="#5B6272" stroke-width="2" fill="none" class="flow"/>
-        <path d="M180 317C450 317 450 227 720 227" stroke="#5B6272" stroke-width="2" fill="none" class="flow"/>
-        <g fill="#2a1416" stroke="#FF6B6B" stroke-width="1.5"><circle cx="360" cy="80" r="13"/><circle cx="540" cy="104" r="13"/><circle cx="360" cy="284" r="13"/><circle cx="540" cy="260" r="13"/></g>
-        <g stroke="#FF6B6B" stroke-width="2" stroke-linecap="round"><path d="M355 75l10 10M365 75l-10 10"/><path d="M535 99l10 10M545 99l-10 10"/><path d="M355 279l10 10M365 279l-10 10"/><path d="M535 255l10 10M545 255l-10 10"/></g>
-        <text x="450" y="188" text-anchor="middle" fill="#8D95A5" font-size="14" font-weight="600">Ты сам решаешь, что включить</text>
-        <text x="450" y="208" text-anchor="middle" fill="#5B6272" font-size="12">и каждый раз гадаешь, почему не открывается</text>
-      </g>
-      <g id="gAuto" class="fade" style="opacity:0">
-        <rect x="360" y="130" width="180" height="100" rx="22" fill="#16241E" stroke="#7EE0A4" stroke-opacity=".5"/>
-        <text x="450" y="174" text-anchor="middle" fill="#fff" font-size="16" font-weight="800" letter-spacing="1">BLOKIROVKA</text>
-        <text x="450" y="196" text-anchor="middle" fill="#7EE0A4" font-size="12" font-weight="600">Автоматически</text>
-        <g stroke="url(#gg)" stroke-width="2.5" fill="none" class="flow">
-          <path d="M180 47C275 47 285 150 360 156"/><path d="M180 137C275 137 285 172 360 174"/>
-          <path d="M180 227C275 227 285 192 360 190"/><path d="M180 317C275 317 285 210 360 208"/>
-          <path d="M540 156C615 150 625 47 720 47"/><path d="M540 174C615 172 625 137 720 137"/>
-          <path d="M540 190C615 192 625 227 720 227"/><path d="M540 208C615 210 625 317 720 317"/>
-        </g>
-      </g>
-      <g id="dsts"></g>
-    </svg>
-    <div class="ticker"><i></i><span id="autoTick">Включи Авто, чтобы увидеть, как BLOKIROVKA сама распределяет сервисы.</span></div>
+<!-- =========================================================
+     STAGE 4: AUTO ROUTING (3D LOCK AS CENTRAL HUB)
+     ========================================================= -->
+<section id="autoTrack">
+  <div class="auto-sticky">
+    <div class="sec-head">
+      <div class="eyebrow">Автоматически</div>
+      <h2>Сама понимает, какому сайту что нужно</h2>
+      <p>То, что открывается через Zapret, никогда не переводится на VPN. Каждый запрос идёт по самому быстрому пути.</p>
+    </div>
+
+    <div class="auto-board" id="autoBoard">
+      <svg class="auto-wires" viewBox="0 0 1000 340" preserveAspectRatio="none">
+        <path class="wire-bg" d="M290 52 C390 52, 410 170, 500 170 M290 130 C390 130, 410 170, 500 170 M290 210 C390 210, 410 170, 500 170 M290 288 C390 288, 410 170, 500 170"/>
+        <path class="wire-bg" d="M500 170 C590 170, 610 52, 710 52 M500 170 C590 170, 610 130, 710 130 M500 170 C590 170, 610 210, 710 210 M500 170 C590 170, 610 288, 710 288"/>
+        <path class="wire-lit" id="aw0" style="opacity:0" d="M290 52 C390 52, 410 170, 500 170 C590 170, 610 52, 710 52"/>
+        <path class="wire-lit" id="aw1" style="opacity:0" d="M290 130 C390 130, 410 170, 500 170 C590 170, 610 130, 710 130"/>
+        <path class="wire-lit" id="aw2" style="opacity:0" d="M290 210 C390 210, 410 170, 500 170 C590 170, 610 210, 710 210"/>
+        <path class="wire-lit" id="aw3" style="opacity:0" d="M290 288 C390 288, 410 170, 500 170 C590 170, 610 288, 710 288"/>
+      </svg>
+
+      <div class="auto-col">
+        <div class="auto-node" id="as0"><div><b>YouTube и Discord</b><small>видео 4K и голосовые каналы</small></div><span class="badge">запрос</span></div>
+        <div class="auto-node" id="as1"><div><b>ChatGPT, Gemini, Spotify</b><small>ограничение доступа по региону</small></div><span class="badge">запрос</span></div>
+        <div class="auto-node" id="as2"><div><b>Telegram Desktop</b><small>звонки, кружки и тяжёлые файлы</small></div><span class="badge">запрос</span></div>
+        <div class="auto-node" id="as3"><div><b>Полноэкранная игра и банки</b><small>Fortnite, CS2, локальные сайты</small></div><span class="badge">запрос</span></div>
+      </div>
+
+      <div id="autoLockHub"></div>
+
+      <div class="auto-col">
+        <div class="auto-node" id="ad0"><div><b>Встроенный Zapret</b><small>профиль general (ALT11)</small></div><span class="badge">без VPN</span></div>
+        <div class="auto-node" id="ad1"><div><b>Точечный VPN</b><small>Хельсинки · 36 мс</small></div><span class="badge">только домен</span></div>
+        <div class="auto-node" id="ad2"><div><b>TgWsProxy</b><small>Быстрый Cloudflare</small></div><span class="badge">127.0.0.1</span></div>
+        <div class="auto-node" id="ad3"><div><b>Прямой маршрут</b><small>мимо туннелей, пауза проверок</small></div><span class="badge">28 мс</span></div>
+      </div>
+    </div>
   </div>
 </section>
 
-<!-- SMART PICK -->
-<section class="sec" id="pick">
-  <div class="sec-h"><div><div class="eyebrow">Умный подбор</div><h2 data-split>Находит рабочий сервер за секунды</h2></div></div>
-  <div class="pick">
+<!-- =========================================================
+     STAGE 5: SMART PICK & GAME MODE
+     ========================================================= -->
+<section class="dual-sec">
+  <div class="split-row" id="pickSec">
     <div>
-      <ul>
-        <li><div class="mico"><svg class="ic" viewBox="0 0 24 24"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg></div><div><b>Проверяет все сразу</b><span>Замеряет задержку каждого сервера и профиля Zapret.</span></div></li>
-        <li><div class="mico"><svg class="ic" viewBox="0 0 24 24"><path d="M18 6 6 18M6 6l12 12"/></svg></div><div><b>Отсекает мёртвые</b><span>Серверы без ответа сразу уходят вниз списка.</span></div></li>
-        <li><div class="mico"><svg class="ic" viewBox="0 0 24 24"><polyline points="20 6 9 17 4 12"/></svg></div><div><b>Подключает лучший</b><span>И повторяет проверку сам, когда сеть меняется.</span></div></li>
-      </ul>
+      <div id="pickLockSpot"></div>
+      <div class="eyebrow">Умный подбор</div>
+      <h2 style="font-size:clamp(26px,3.6vw,44px);font-weight:800;letter-spacing:-0.035em;line-height:1.06;margin-bottom:12px;">Сам проверяет узлы и отбрасывает мёртвые</h2>
+      <p style="font-size:15px;color:var(--dim);line-height:1.55;">Одинаково работает и в VPN, и в Zapret: прогоняет реальную проверку доступности, отсекает серверы без ответа и запоминает лучший для твоей сети.</p>
     </div>
-    <div class="pickwin">
-      <div class="pickhd"><div class="seg" data-seg="pk" style="transform:scale(.88);transform-origin:left"><span class="segp"></span><button class="on" data-v="0">VPN серверы</button><button data-v="1">Профили Zapret</button></div><button class="pill" id="pkBtn"><span class="spin" id="pkSpin"></span><span id="pkLbl">Подобрать лучший</span></button></div>
-      <div class="rows" id="pkRows"></div>
-      <div class="pickft" id="pkFt">Нажми «Подобрать лучший»</div>
+
+    <div class="pick-box">
+      <div class="pick-hd">
+        <b style="font-size:14px;">Подбор лучшего маршрута</b>
+        <button class="bpill" id="btnRePick">Перепроверить</button>
+      </div>
+      <div class="pick-rows" id="pickRows"></div>
+      <div class="pick-ft" id="pickFt">Выбран лучший сервер: Хельсинки · 36 мс</div>
+    </div>
+  </div>
+
+  <div class="split-row" id="gameSec">
+    <div>
+      <div id="gameLockSpot"></div>
+      <div class="eyebrow">Игровой режим</div>
+      <h2 style="font-size:clamp(26px,3.6vw,44px);font-weight:800;letter-spacing:-0.035em;line-height:1.06;margin-bottom:12px;">В игре работает только то, что не трогает пинг</h2>
+      <p style="font-size:15px;color:var(--dim);line-height:1.55;">Как только открывается полноэкранная игра (панель задач скрыта), её трафик идёт строго напрямую, фоновые проверки ставятся на паузу, а Discord спокойно работает на фоне через Zapret.</p>
+    </div>
+
+    <div class="game-box">
+      <svg class="game-svg" viewBox="0 0 620 230">
+        <rect x="10" y="22" width="146" height="52" rx="13" fill="#0A0B0F" stroke="rgba(255,255,255,0.12)"/>
+        <text x="83" y="45" text-anchor="middle" fill="#fff" font-size="13" font-weight="700">Discord в фоне</text>
+        <text x="83" y="62" text-anchor="middle" fill="#8E96A6" font-size="11">голосовой чат</text>
+
+        <rect x="10" y="152" width="146" height="52" rx="13" fill="#0A0B0F" stroke="#E05252"/>
+        <text x="83" y="175" text-anchor="middle" fill="#fff" font-size="13" font-weight="700">Fortnite</text>
+        <text x="83" y="192" text-anchor="middle" fill="#ff9494" font-size="11">полный экран</text>
+
+        <rect x="236" y="16" width="148" height="68" rx="16" fill="#15231D" stroke="rgba(126,224,164,0.45)"/>
+        <text x="310" y="44" text-anchor="middle" fill="#fff" font-size="13.5" font-weight="800">BLOKIROVKA</text>
+        <text x="310" y="64" text-anchor="middle" fill="#7EE0A4" font-size="11" font-weight="600">проверки на паузе</text>
+
+        <path d="M156 48 H236" stroke="#7EE0A4" stroke-width="2.5" stroke-dasharray="7 7"><animate attributeName="stroke-dashoffset" from="28" to="0" dur="0.9s" repeatCount="indefinite"/></path>
+        <path d="M384 48 H464" stroke="#7EE0A4" stroke-width="2.5" stroke-dasharray="7 7"><animate attributeName="stroke-dashoffset" from="28" to="0" dur="0.9s" repeatCount="indefinite"/></path>
+
+        <!-- Direct game bypass line animated by scroll -->
+        <path id="gameOldLine" d="M156 178 C205 178, 205 64, 236 64 M384 64 C415 64, 415 178, 464 178" stroke="#5C6373" stroke-width="2" fill="none" stroke-dasharray="6 6"/>
+        <g id="gameDirectGroup" style="opacity:0">
+          <path d="M156 178 H464" stroke="#E05252" stroke-width="3.2" stroke-dasharray="9 6"><animate attributeName="stroke-dashoffset" from="30" to="0" dur="0.55s" repeatCount="indefinite"/></path>
+          <rect x="232" y="162" width="156" height="30" rx="15" fill="#221315" stroke="#E05252"/>
+          <text x="310" y="181" text-anchor="middle" fill="#ffa3a3" font-size="11.5" font-weight="700" font-family="JetBrains Mono, monospace">мимо VPN · 28 мс</text>
+        </g>
+
+        <rect x="464" y="22" width="146" height="52" rx="13" fill="#0A0B0F" stroke="rgba(126,224,164,0.4)"/>
+        <text x="537" y="45" text-anchor="middle" fill="#fff" font-size="13" font-weight="700">Zapret</text>
+        <text x="537" y="62" text-anchor="middle" fill="#7EE0A4" font-size="11">голос работает</text>
+
+        <rect x="464" y="152" width="146" height="52" rx="13" fill="#0A0B0F" stroke="#E05252"/>
+        <text x="537" y="175" text-anchor="middle" fill="#fff" font-size="13" font-weight="700">Сервер игры</text>
+        <text x="537" y="192" text-anchor="middle" fill="#ffa3a3" font-size="11" font-family="JetBrains Mono, monospace" id="gamePingLbl">напрямую · 28 мс</text>
+      </svg>
+      <div class="game-note"><i></i><span>Трафик Fortnite отделён в прямую линию под BLOKIROVKA: никаких скачков пинга и обрывов посреди катки.</span></div>
     </div>
   </div>
 </section>
 
-<!-- GAME -->
-<section class="sec" id="game">
-  <div class="sec-h"><div><div class="eyebrow">Игровой режим</div><h2 data-split>Игра идёт мимо VPN</h2><p>Запускаешь полноэкранную игру, и её трафик отделяется. Discord продолжает работать через Zapret.</p></div>
-    <div class="seg" data-seg="game"><span class="segp"></span><button class="on" data-v="0">Обычный режим</button><button data-v="1">Игровой режим</button></div></div>
-  <div class="stage" id="gameStage">
-    <svg class="dia" viewBox="0 0 900 300">
-      <g id="gSrc">
-        <rect x="10" y="30" width="190" height="60" rx="16" fill="#0F1115" stroke="rgba(255,255,255,.12)"/><text x="105" y="56" text-anchor="middle" fill="#fff" font-size="14" font-weight="700">Discord, YouTube</text><text x="105" y="75" text-anchor="middle" fill="#8D95A5" font-size="12">браузер, Telegram</text>
-        <rect id="gChip" x="10" y="190" width="190" height="60" rx="16" fill="#0F1115" stroke="rgba(255,255,255,.12)" style="transition:all .5s"/><text x="105" y="216" text-anchor="middle" fill="#fff" font-size="14" font-weight="700">Fortnite</text><text id="gChipSub" x="105" y="235" text-anchor="middle" fill="#8D95A5" font-size="12">на весь экран</text>
-      </g>
-      <rect x="380" y="20" width="150" height="150" rx="22" fill="#16241E" stroke="#7EE0A4" stroke-opacity=".45"/>
-      <text x="455" y="82" text-anchor="middle" fill="#fff" font-size="15" font-weight="800" letter-spacing="1">BLOKIROVKA</text>
-      <text id="gHub" x="455" y="106" text-anchor="middle" fill="#7EE0A4" font-size="12" font-weight="600">проверки идут</text>
-      <text x="455" y="128" text-anchor="middle" fill="#8D95A5" font-size="11">VPN + Zapret</text>
-      <path d="M200 60H380" stroke="#7EE0A4" stroke-width="2.5" class="flow"/><path d="M530 60H710" stroke="#7EE0A4" stroke-width="2.5" class="flow"/>
-      <g id="gNorm" class="fade"><path d="M200 220C290 220 310 135 380 135" stroke="#F5C451" stroke-width="2.5" fill="none" class="flow"/><path d="M530 135C600 135 620 220 710 220" stroke="#F5C451" stroke-width="2.5" fill="none" class="flow"/></g>
-      <g id="gDirect" class="fade" style="opacity:0"><path d="M200 220H710" stroke="#FF5C5C" stroke-width="3.5" class="flowf"/><rect x="355" y="203" width="200" height="34" rx="17" fill="#1E1112" stroke="#FF5C5C"/><text x="455" y="225" text-anchor="middle" fill="#FFA3A3" font-size="13" font-weight="700" font-family="JetBrains Mono,monospace">напрямую · 28 мс</text></g>
-      <rect x="710" y="30" width="180" height="60" rx="16" fill="#0F1115" stroke="rgba(126,224,164,.4)"/><text x="800" y="56" text-anchor="middle" fill="#fff" font-size="14" font-weight="700">Интернет</text><text x="800" y="75" text-anchor="middle" fill="#7EE0A4" font-size="12">всё открывается</text>
-      <rect id="gSrv" x="710" y="190" width="180" height="60" rx="16" fill="#0F1115" stroke="rgba(255,255,255,.12)" style="transition:all .5s"/><text x="800" y="216" text-anchor="middle" fill="#fff" font-size="14" font-weight="700">Игровой сервер</text><text id="gPing" x="800" y="235" text-anchor="middle" fill="#F5C451" font-size="12" font-family="JetBrains Mono,monospace">через VPN · 95 мс</text>
-    </svg>
-    <div class="ticker"><i></i><span id="gameTick">Обычный режим: игровой трафик идёт общим потоком и пинг выше.</span></div>
-  </div>
-</section>
+<!-- =========================================================
+     STAGE 6: DOWNLOAD WINDOW (3D LOCK DOCKS INTO APP TILE)
+     ========================================================= -->
+<section class="dl-sec" id="download">
+  <div class="dl-win">
+    <div class="dl-bar">
+      <span>BLOKIROVKA Setup</span>
+      <div class="bwin-cb">
+        <span><svg viewBox="0 0 10 10"><path d="M0 5h10" stroke="currentColor"/></svg></span>
+        <span><svg viewBox="0 0 10 10"><rect x="0.5" y="0.5" width="9" height="9" fill="none" stroke="currentColor"/></svg></span>
+        <span><svg viewBox="0 0 10 10"><path d="M0 0l10 10M10 0L0 10" stroke="currentColor"/></svg></span>
+      </div>
+    </div>
+    <div class="dl-body">
+      <div class="dl-left">
+        <div id="dlLockTile" aria-label="BLOKIROVKA"></div>
+        <h3>Скачать<br>BLOKIROVKA</h3>
+        <p>Windows 10 и 11 (x64). Новые версии приходят прямо внутри приложения: нажал «Загрузить», затем «Перезагрузить».</p>
+      </div>
+      <div class="dl-right">
+        <a class="dl-btn pri" href="https://github.com/dyr00l/BLOKIROVKA/releases/latest/download/BLOKIROVKA-Setup.exe">
+          <svg class="ic" viewBox="0 0 24 24"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+          <div><b>Установщик для Windows (.exe)</b><small>Стандартное окно установки Windows 11, ярлык и автообновления</small></div>
+          <svg class="ic arr" viewBox="0 0 24 24"><polyline points="9 18 15 12 9 6"/></svg>
+        </a>
+        <a class="dl-btn" href="https://github.com/dyr00l/BLOKIROVKA/releases/latest/download/BLOKIROVKA-Portable.zip">
+          <svg class="ic" viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="3"/><path d="M12 3v10M9 8h3M9 11h3"/></svg>
+          <div><b>Портативная версия (.zip)</b><small>Архив без установки: распакуй в любую папку и запускай</small></div>
+          <svg class="ic arr" viewBox="0 0 24 24"><polyline points="9 18 15 12 9 6"/></svg>
+        </a>
 
-<!-- STATS -->
-<section class="sec" id="nums">
-  <div class="sec-h"><div><div class="eyebrow">Коротко в цифрах</div><h2 data-split>Лёгкое и открытое</h2></div></div>
-  <div class="stats">
-    <div class="stat"><div class="n"><span data-count="22">0</span><small>МБ</small></div><p>памяти в работе</p></div>
-    <div class="stat"><div class="n"><span data-count="3">0</span><small>в 1</small></div><p>VPN, Zapret и TgWsProxy</p></div>
-    <div class="stat"><div class="n"><span data-count="0">0</span><small>консолей</small></div><p>никаких чёрных окон</p></div>
-    <div class="stat"><div class="n oss">MIT</div><p>открытый код на <a href="https://github.com/dyr00l/BLOKIROVKA" style="color:var(--g)" target="_blank" rel="noopener">GitHub</a></p></div>
-  </div>
-</section>
-
-<!-- DOWNLOAD -->
-<section class="sec" id="download">
-  <div class="dlwin">
-    <div class="dlbar"><span>BLOKIROVKA Setup</span><div class="cb"><div><svg viewBox="0 0 10 10"><path d="M0 5h10" stroke="currentColor"/></svg></div><div><svg viewBox="0 0 10 10"><rect x=".5" y=".5" width="9" height="9" fill="none" stroke="currentColor"/></svg></div><div><svg viewBox="0 0 10 10"><path d="M0 0l10 10M10 0 0 10" stroke="currentColor"/></svg></div></div></div>
-    <div class="dlbody">
-      <div class="dlleft"><img class="bigav" src="logo.png" alt="BLOKIROVKA" /><h3>Скачать<br>BLOKIROVKA</h3><p>Windows 10 и 11, x64. Обновления приходят прямо в приложении: нажал «Загрузить», потом «Перезапустить».</p></div>
-      <div class="dlright">
-        <a class="dlbtn pri" href="https://github.com/dyr00l/BLOKIROVKA/releases/latest/download/BLOKIROVKA-Setup.exe"><svg class="ic" viewBox="0 0 24 24"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg><div><b>Установщик</b><small>Стандартное окно Windows, ярлык и автообновления</small></div><svg class="ic arr" viewBox="0 0 24 24"><polyline points="9 18 15 12 9 6"/></svg></a>
-        <a class="dlbtn" href="https://github.com/dyr00l/BLOKIROVKA/releases/latest/download/BLOKIROVKA-Portable.zip"><svg class="ic" viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="3"/><path d="M12 3v10M9 8h3M9 11h3"/></svg><div><b>Портативная версия</b><small>ZIP без установки, запускай из любой папки</small></div><svg class="ic arr" viewBox="0 0 24 24"><polyline points="9 18 15 12 9 6"/></svg></a>
-        <div class="hist"><h4>История версий</h4>
-          <div class="ver"><b>v0.1.2<span class="tag">новая</span></b><ul><li>Исправлен запуск установщика</li><li>Обновление прямо в приложении</li></ul><a href="https://github.com/dyr00l/BLOKIROVKA/releases/tag/v0.1.2" target="_blank" rel="noopener">GitHub</a></div>
-          <div class="ver"><b>v0.1.1</b><ul><li>Hysteria2 и перенос всех серверов</li><li>Подбор лучшего сервера</li></ul><a href="https://github.com/dyr00l/BLOKIROVKA/releases/tag/v0.1.1" target="_blank" rel="noopener">GitHub</a></div>
-          <div class="ver"><b>v0.1.0</b><ul><li>Первый релиз: VPN, Zapret, TgWsProxy</li></ul><a href="https://github.com/dyr00l/BLOKIROVKA/releases/tag/v0.1.0" target="_blank" rel="noopener">GitHub</a></div>
+        <div class="hist">
+          <h4>История версий</h4>
+          <div class="ver">
+            <b>v0.1.2<span class="vtag">новая</span></b>
+            <ul>
+              <li>Исправлен запуск установщика на всех сборках Windows 10 и 11</li>
+              <li>Добавлено обновление приложения прямо из главного окна</li>
+            </ul>
+            <a href="https://github.com/dyr00l/BLOKIROVKA/releases/tag/v0.1.2" target="_blank" rel="noopener">GitHub</a>
+          </div>
+          <div class="ver">
+            <b>v0.1.1</b>
+            <ul>
+              <li>Поддержка Hysteria2 и полный перенос серверов из подписки по порядку</li>
+              <li>Подбор лучшего сервера для VPN по аналогии с Zapret</li>
+            </ul>
+            <a href="https://github.com/dyr00l/BLOKIROVKA/releases/tag/v0.1.1" target="_blank" rel="noopener">GitHub</a>
+          </div>
+          <div class="ver">
+            <b>v0.1.0</b>
+            <ul>
+              <li>Первый релиз: VPN, встроенный Zapret, TgWsProxy и игровой режим</li>
+            </ul>
+            <a href="https://github.com/dyr00l/BLOKIROVKA/releases/tag/v0.1.0" target="_blank" rel="noopener">GitHub</a>
+          </div>
         </div>
       </div>
     </div>
@@ -510,473 +1464,974 @@ svg{display:block}
 </section>
 
 <footer class="foot">
-  <div><div class="big">BLOKIROVKA</div><div>Открытый код под лицензией MIT. Сделано для Windows.</div></div>
-  <nav><a href="https://github.com/dyr00l/BLOKIROVKA" target="_blank" rel="noopener">GitHub</a><a href="https://t.me/BLOKIROVKA_APP" target="_blank" rel="noopener">Telegram</a><a href="https://discord.gg/B86BVyqn6D" target="_blank" rel="noopener">Discord</a><a href="https://github.com/dyr00l/BLOKIROVKA/issues" target="_blank" rel="noopener">Сообщить об ошибке</a></nav>
+  <div>
+    <div class="foot-word">BLOKIROVKA</div>
+    <div>Открытый исходный код · Лицензия MIT · Windows 10 / 11</div>
+  </div>
+  <nav>
+    <a href="https://github.com/dyr00l/BLOKIROVKA" target="_blank" rel="noopener">GitHub</a>
+    <a href="https://t.me/BLOKIROVKA_APP" target="_blank" rel="noopener">Telegram</a>
+    <a href="https://discord.gg/B86BVyqn6D" target="_blank" rel="noopener">Discord</a>
+    <a href="https://github.com/dyr00l/BLOKIROVKA/issues" target="_blank" rel="noopener">Сообщить об ошибке</a>
+  </nav>
 </footer>
 
 <script>
-(function(){
-'use strict';
-var $=function(s,r){return (r||document).querySelector(s)};
-var $$=function(s,r){return Array.prototype.slice.call((r||document).querySelectorAll(s))};
-gsap.registerPlugin(ScrollTrigger);
+(function () {
+  'use strict';
+  var $ = function (s, r) { return (r || document).querySelector(s); };
+  var $$ = function (s, r) { return Array.prototype.slice.call((r || document).querySelectorAll(s)); };
+  gsap.registerPlugin(ScrollTrigger);
 
-/* ---------- icons ---------- */
-var P={
- compass:'<circle cx="12" cy="12" r="10"/><polygon points="16.24 7.76 14.12 14.12 7.76 16.24 9.88 9.88 16.24 7.76"/>',
- globe:'<circle cx="12" cy="12" r="10"/><path d="M12 2a14.5 14.5 0 0 0 0 20 14.5 14.5 0 0 0 0-20"/><path d="M2 12h20"/>',
- shield:'<path d="M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z"/>',
- link:'<path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/>',
- settings:'<circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.6.85 1 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/>',
- power:'<path d="M12 2v10"/><path d="M18.4 6.6a9 9 0 1 1-12.77.04"/>',
- check:'<polyline points="20 6 9 17 4 12"/>',
- wrench:'<path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z"/>',
- chev:'<polyline points="9 18 15 12 9 6"/>',
- zap:'<polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/>',
- plus:'<path d="M12 5v14M5 12h14"/>',
- refresh:'<path d="M21 12a9 9 0 1 1-9-9c2.52 0 4.93 1 6.74 2.74L21 8"/><path d="M21 3v5h-5"/>',
- dots:'<circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/><circle cx="5" cy="12" r="1"/>',
- copy:'<rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/>',
- up:'<polyline points="17 11 12 6 7 11"/><polyline points="17 18 12 13 7 18"/>',
- x:'<path d="M18 6 6 18M6 6l12 12"/>',
- shieldc:'<path d="M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z"/><path d="m9 12 2 2 4-4"/>'
-};
-function I(n,extra){return '<svg class="ic" viewBox="0 0 24 24"'+(extra||'')+'>'+P[n]+'</svg>'}
-
-/* ---------- smooth scroll ---------- */
-var lenis=new Lenis({duration:1.15,easing:function(t){return Math.min(1,1.001-Math.pow(2,-10*t))},smoothWheel:true});
-lenis.on('scroll',ScrollTrigger.update);
-gsap.ticker.add(function(t){lenis.raf(t*1000)});
-gsap.ticker.lagSmoothing(0);
-$$('[data-dl]').forEach(function(a){a.addEventListener('click',function(e){e.preventDefault();lenis.scrollTo('#download',{offset:-30,duration:1.8,easing:function(t){return t<.5?4*t*t*t:1-Math.pow(-2*t+2,3)/2}})})});
-$('#brandTop').addEventListener('click',function(e){e.preventDefault();lenis.scrollTo(0,{duration:1.6})});
-lenis.stop();
-
-/* ---------- hero title chars ---------- */
-var title=$('#heroTitle');
-'BLOKIROVKA'.split('').forEach(function(c){var w=document.createElement('span');w.className='hw';var s=document.createElement('span');s.className='hch';s.textContent=c;w.appendChild(s);title.appendChild(w)});
-
-/* ---------- three.js lock ---------- */
-var canvas=$('#lockCanvas');
-var R=new THREE.WebGLRenderer({canvas:canvas,antialias:true,alpha:true});
-R.setPixelRatio(Math.min(window.devicePixelRatio||1,2));
-R.toneMapping=THREE.ACESFilmicToneMapping;R.toneMappingExposure=1.05;
-var scene=new THREE.Scene();
-var cam=new THREE.PerspectiveCamera(28,1,0.1,100);cam.position.z=11;
-scene.add(new THREE.AmbientLight(0xffffff,.85));
-var key=new THREE.DirectionalLight(0xffffff,2.2);key.position.set(3,5,6);scene.add(key);
-var rim=new THREE.DirectionalLight(0x7ee0a4,2.2);rim.position.set(-5,2,-3);scene.add(rim);
-var fill=new THREE.DirectionalLight(0x9fb4ff,.7);fill.position.set(0,-4,4);scene.add(fill);
-
-function rr(w,h,r){var s=new THREE.Shape(),x=-w/2,y=-h/2;s.moveTo(x+r,y);s.lineTo(x+w-r,y);s.absarc(x+w-r,y+r,r,-Math.PI/2,0,false);s.lineTo(x+w,y+h-r);s.absarc(x+w-r,y+h-r,r,0,Math.PI/2,false);s.lineTo(x+r,y+h);s.absarc(x+r,y+h-r,r,Math.PI/2,Math.PI,false);s.lineTo(x,y+r);s.absarc(x+r,y+r,r,Math.PI,Math.PI*1.5,false);return s}
-var lock=new THREE.Group();scene.add(lock);
-var white=new THREE.MeshStandardMaterial({color:0xf5f7fb,roughness:.3,metalness:.08});
-var bs=rr(1.7,1.2,.3);
-var hole=new THREE.Path();hole.moveTo(.07,-.34);hole.lineTo(.07,-.06);
-(function(){var a0=Math.atan2(-.1439,.07),a1=Math.PI*2+Math.atan2(-.1439,-.07)-Math.PI*2+Math.PI*2;a0=-1.1;a1=Math.PI+1.1;for(var k=0;k<=40;k++){var a=a0+(a1-a0)*k/40;hole.lineTo(.16*Math.cos(a),.08+.16*Math.sin(a))}})();
-hole.lineTo(-.07,-.06);hole.lineTo(-.07,-.34);
-bs.holes.push(hole);
-var bg=new THREE.ExtrudeGeometry(bs,{depth:.42,bevelEnabled:true,bevelThickness:.07,bevelSize:.06,bevelSegments:6,curveSegments:32});
-bg.center();
-var body=new THREE.Mesh(bg,white);body.position.y=-.45;lock.add(body);
-var pts=[new THREE.Vector3(-.5,0,0),new THREE.Vector3(-.5,.2,0),new THREE.Vector3(-.5,.4,0),new THREE.Vector3(-.5,.55,0)];
-for(var k=1;k<=28;k++){var a=Math.PI-Math.PI*k/28;pts.push(new THREE.Vector3(.5*Math.cos(a),.55+.5*Math.sin(a),0))}
-pts.push(new THREE.Vector3(.5,.45,0));pts.push(new THREE.Vector3(.5,.38,0));
-var tube=new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts),160,.115,24,false),white);lock.add(tube);
-var cap=new THREE.Mesh(new THREE.SphereGeometry(.115,24,24),white);cap.position.set(.5,.38,0);lock.add(cap);
-lock.children.forEach(function(m){m.position.y-=.06});
-var LH=2.3;
-var L={sx:0,sy:0,h:100,rotY:0,rotX:0,rotZ:0,op:0,glow:0};
-var W=innerWidth,H=innerHeight;
-function sizeAll(){W=innerWidth;H=innerHeight;R.setSize(W,H,false);cam.aspect=W/H;cam.updateProjectionMatrix()}
-sizeAll();
-var glowEl=$('#heroGlow');
-var clock=new THREE.Clock();
-function frame(){
-  requestAnimationFrame(frame);
-  if(L.op<=0.001&&!frame.on){return}
-  var t=clock.getElapsedTime();
-  var K=2*Math.tan(cam.fov*Math.PI/360)*cam.position.z/H;
-  var s=L.h*K/LH;
-  lock.scale.setScalar(s);
-  lock.position.set((L.sx-W/2)*K,-(L.sy-H/2)*K+Math.sin(t*1.5)*.05*s*2,0);
-  lock.rotation.set(L.rotX+Math.sin(t*.8)*.03,L.rotY+Math.sin(t*.6)*.05,L.rotZ);
-  canvas.style.opacity=L.op.toFixed(3);
-  glowEl.style.opacity=(L.glow*L.op).toFixed(3);
-  glowEl.style.transform='translate('+(L.sx-W/2)+'px,'+(L.sy-H/2)+'px) scale('+(L.h/420)+')';
-  R.render(scene,cam);
-}
-frame.on=true;frame();
-window.addEventListener('resize',function(){sizeAll();fit();ScrollTrigger.refresh()});
-
-/* ---------- hero timeline ---------- */
-function avatarC(){var r=$('#avTile').getBoundingClientRect();return {x:r.left+r.width/2,y:r.top+r.height/2,s:r.width}}
-var mobile=function(){return innerWidth<=860};
-var htl;
-function buildHero(){
-  var a=avatarC();
-  L.sx=a.x;L.sy=a.y;L.h=a.s*.56;L.rotY=0;L.rotX=0;L.rotZ=0;L.op=0;L.glow=0;
-  htl=gsap.timeline({scrollTrigger:{trigger:'#heroTrack',start:'top top',end:'bottom bottom',scrub:.9,invalidateOnRefresh:true}});
-  var cx=function(){return innerWidth/2}, cy=function(){return innerHeight/2};
-  htl.to('.hch',{yPercent:-125,stagger:.008,duration:.09,ease:'power2.in'},0)
-     .to(['#heroSub','#heroCta'],{y:-50,opacity:0,duration:.07,ease:'power2.in'},0)
-     .to('#cue',{opacity:0,duration:.03},0)
-     .to('#avTile',{opacity:0,duration:.06},.02)
-     .to(L,{op:1,duration:.03},0)
-     .to(L,{sx:cx,sy:function(){return mobile()?innerHeight*.3:innerHeight/2},h:function(){return mobile()?innerHeight*.3:Math.min(innerHeight*.58,520)},rotY:Math.PI*2,glow:1,duration:.26,ease:'power2.inOut'},.05)
-     .to(L,{sx:function(){return mobile()?innerWidth/2:innerWidth*.27},sy:function(){return mobile()?innerHeight*.24:innerHeight/2},h:function(){return mobile()?innerHeight*.26:Math.min(innerHeight*.56,500)},rotY:Math.PI*3,rotX:.12,duration:.2,ease:'power2.inOut'},.34)
-     .to('#rv',{opacity:1,duration:.04},.4)
-     .fromTo('#rv .eyebrow,#rv h2,#rv .lead',{y:40,opacity:0},{y:0,opacity:1,stagger:.025,duration:.08,ease:'power3.out'},.4)
-     .fromTo('.mrow',{opacity:0,rotateX:-75,y:50},{opacity:1,rotateX:0,y:0,stagger:.07,duration:.12,ease:'back.out(1.4)'},.5)
-     .to(L,{rotY:Math.PI*4.5,rotX:-.05,rotZ:.05,duration:.28,ease:'none'},.56)
-     .to('#rv',{opacity:0,y:-60,duration:.1,ease:'power2.in'},.88)
-     .to(L,{sy:function(){return -innerHeight*.2},h:function(){return innerHeight*.3},op:0,duration:.1,ease:'power2.in'},.89);
-}
-
-/* ---------- app demo ---------- */
-var SERVERS=[
- {n:'Автовыбор',c:null,ip:'Hysteria2',p:'HY2',ms:34},
- {n:'Франция',c:'fr',ip:'194.87.***.***',p:'VLESS',ms:41},
- {n:'Италия',c:'it',ip:'185.2.***.***',p:'VLESS',ms:57},
- {n:'Германия',c:'de',ip:'178.248.***.***',p:'VLESS',ms:48},
- {n:'Норвегия',c:'no',ip:'91.132.***.***',p:'VLESS',ms:63},
- {n:'США',c:'us',ip:'45.9.***.***',p:'HY2',ms:121},
- {n:'Хельсинки',c:'fi',ip:'95.216.***.***',p:'VLESS',ms:36},
- {n:'Россия',c:'ru',ip:'5.61.***.***',p:'VLESS',ms:19},
- {n:'Белые списки',c:'de',ip:'178.248.***.***',p:'VLESS',ms:52},
- {n:'Белые списки 2',c:'de',ip:'178.248.***.***',p:'VLESS',ms:55},
- {n:'Белые списки 3',c:'de',ip:'178.248.***.***',p:'VLESS',ms:58}
-];
-var PROFILES=['Авто','general (ALT11)','general (ALT)','general (ALT4)','general (ALT5)','general (ALT7)','general (ALT9)','general (ALT12)','general (ALT13)','general (ALT14)','general (EXP)','general (FAKE TLS AUTO)','general (SIMPLE FAKE)'];
-var st={vpn:'off',zap:'off',tg:'off',auto:false,srv:1,prof:1,tgm:2,vmode:0,page:'ov',fix:'idle',sets:[1,1,0]};
-var tm={};
-
-$('#rail').innerHTML=
- '<div class="rb on" data-p="ov">'+I('compass')+'</div><div class="rb" data-p="vpn">'+I('globe')+'</div><div class="rb" data-p="zap">'+I('shield')+'</div><div class="rb" data-p="tg">'+I('link')+'</div><div class="sp"></div><div class="rb" data-p="set">'+I('settings')+'</div><div class="rb">'+I('chev')+'</div>';
-
-function flagHTML(s){return s.c?'<img class="fl" src="https://flagcdn.com/w40/'+s.c+'.png" alt="">':'<div class="flb">'+I('zap')+'</div>'}
-function srvGrid(){return SERVERS.map(function(s,i){return '<div class="srv" data-i="'+i+'">'+flagHTML(s)+'<div><b>'+s.n+'</b><small>'+s.ip+'</small></div><div class="pr">'+s.p+'</div></div>'}).join('')}
-function profGrid(){return PROFILES.map(function(p,i){return '<div class="prof" data-i="'+i+'">'+p+'</div>'}).join('')}
-function powerPanel(id,btns){return '<div class="power"><div class="pbtn" id="pb-'+id+'">'+I('power')+'</div><div class="pst"><span id="ps-'+id+'">Отключено</span><small id="pss-'+id+'"></small></div><div class="pacts">'+btns+'</div></div>'}
-
-$('#amain').innerHTML=
- '<div class="pg ov on" id="pg-ov"><h1 id="ovH">Всё выключено</h1><div class="sub"><span id="ovS">включи нужные службы или Автоматически</span></div>'+
- '<div class="cards"><div class="card" id="cVpn"><div class="ci">'+I('globe')+'</div><div><b>VPN</b><small id="cVpnS">выключено</small></div><div class="chk">'+I('check')+'</div></div>'+
- '<div class="card" id="cZap"><div class="ci">'+I('shield')+'</div><div><b>Zapret</b><small id="cZapS">выключено</small></div><div class="chk">'+I('check')+'</div></div>'+
- '<div class="card" id="cTg"><div class="ci">'+I('link')+'</div><div><b>TgWsProxy</b><small id="cTgS">выключено</small></div><div class="chk">'+I('check')+'</div></div></div>'+
- '<div class="autorow"><div class="pill" id="bAuto"><span class="chkm" id="autoChk" style="display:none">'+I('check','style="width:14px;height:14px"')+'</span>Автоматически</div></div>'+
- '<div class="fixrow"><div class="pill" id="bFix"><span class="spin" id="fixSpin"></span><span id="fixIc">'+I('wrench','style="width:15px;height:15px"')+'</span><span id="fixT">Починить интернет</span></div></div></div>'+
-
- '<div class="pg" id="pg-vpn"><h1>VPN</h1><div class="sub"><span>Целей: 61</span><span>Трафик: 0 В</span></div>'+
- '<div class="tabs"><span class="on">Подключение</span><span>Маршруты</span><span>Параметры</span></div>'+
- powerPanel('vpn','<div class="pill" id="bBest"><span class="spin" id="bestSpin"></span><span id="bestT">Подобрать лучший</span></div><div class="pill round">'+I('plus','style="width:16px;height:16px"')+'</div>')+
- '<div class="modes"><div class="mode on" data-m="0"><div class="ci">'+I('zap')+'</div><div><b>Раздельный</b><small>Только нужные сайты</small></div></div><div class="mode" data-m="1"><div class="ci">'+I('globe')+'</div><div><b>Весь трафик</b><small>Весь компьютер через VPN</small></div></div><div class="mode" data-m="2"><div class="ci">'+I('shield')+'</div><div><b>Локальный прокси</b><small>Только настроенные программы</small></div></div></div>'+
- '<div class="sub-card"><div class="sub-h"><div><b>Подписка</b><small>11 серверов</small></div><div style="display:flex;gap:8px"><div class="pill">Показать рабочие</div><div class="pill round">'+I('refresh','style="width:15px;height:15px"')+'</div></div></div><div class="srv-grid" id="srvGrid">'+srvGrid()+'</div></div></div>'+
-
- '<div class="pg" id="pg-zap"><h1>Zapret</h1><div class="sub"><span>Ошибок: 0</span><span>Трафик: 0 В</span></div>'+
- '<div class="tabs"><span class="on">Обход</span><span>Домены</span><span>Настройки</span></div>'+
- powerPanel('zap','<div class="pill" id="bBestZ"><span class="spin" id="bestZSpin"></span><span id="bestZT">Подобрать лучший</span></div>')+
- '<div class="prof-card"><div class="sub-h" style="margin:0"><div><b>Профили</b><small>рабочих: 20</small></div><div class="pill">Показать все</div></div><div class="prof-grid" id="profGrid">'+profGrid()+'</div></div></div>'+
-
- '<div class="pg" id="pg-tg"><h1>TgWsProxy</h1><div class="sub"><span>Восстановлено: 0</span><span>Трафик: 636.0 КБ</span></div>'+
- '<div class="tabs"><span class="on">Подключение</span><span>Настройка</span></div>'+
- powerPanel('tg','<div class="pill">Добавить в Telegram</div><div class="pill round">'+I('copy','style="width:15px;height:15px"')+'</div>')+
- '<div class="modes"><div class="mode" data-t="0"><div class="ci">'+I('shield')+'</div><div><b>Экономный</b><small>64 КБ, 2 потока</small></div></div><div class="mode" data-t="1"><div class="ci">'+I('zap')+'</div><div><b>Оптимальный</b><small>128 КБ, 2 потока</small></div></div><div class="mode on" data-t="2"><div class="ci">'+I('up')+'</div><div><b>Быстрый</b><small>256 КБ, 4 потока</small></div></div></div></div>'+
-
- '<div class="pg" id="pg-set"><h1>Настройки</h1><div class="sub"><span>Основное</span></div>'+
- '<div class="setrow on" data-s="0"><div>Автозапуск с Windows<small>Запускаться свернутой в трей</small></div><div class="tgl"></div></div>'+
- '<div class="setrow on" data-s="1"><div>Игровой режим<small>Не мешать полноэкранным играм</small></div><div class="tgl"></div></div>'+
- '<div class="setrow" data-s="2"><div>Скрывать окно при запуске<small>Только значок в трее</small></div><div class="tgl"></div></div></div>';
-
-var app=$('#app');
-function render(){
-  var on=function(k){return st[k]==='on'}, any=on('vpn')||on('zap')||on('tg');
-  app.classList.toggle('anyon',any);
-  var srv=SERVERS[st.srv];
-  function card(id,k,sub){var c=$('#'+id);c.classList.toggle('on',st[k]==='on');c.classList.toggle('busy',st[k]==='busy');$('#'+id+'S').textContent=sub}
-  card('cVpn','vpn',st.vpn==='on'?srv.n+' · '+srv.ms+' мс':st.vpn==='busy'?'запуск...':'выключено');
-  card('cZap','zap',st.zap==='on'?'профиль '+PROFILES[st.prof]:st.zap==='busy'?'запуск...':'выключено');
-  card('cTg','tg',st.tg==='on'?['Экономный','Оптимальный','Быстрый'][st.tgm]+' Cloudflare':st.tg==='busy'?'запуск...':'выключено');
-  var n=['vpn','zap','tg'].filter(on).length, busy=['vpn','zap','tg'].some(function(k){return st[k]==='busy'});
-  $('#ovH').textContent=busy?'Подключаю...':any?'Интернет под контролем':'Всё выключено';
-  $('#ovS').textContent=n===3?'работают все службы':any?'работает служб: '+n+' из 3':'включи нужные службы или Автоматически';
-  $('#bAuto').classList.toggle('on',st.auto);$('#autoChk').style.display=st.auto?'inline-flex':'none';
-  ['vpn','zap','tg'].forEach(function(k){
-    var b=$('#pb-'+k);b.classList.toggle('on',st[k]==='on');b.classList.toggle('busy',st[k]==='busy');
-    $('#ps-'+k).textContent=st[k]==='on'?'Подключено':st[k]==='busy'?'Запуск...':'Отключено';
-    $('#pss-'+k).textContent=st[k]==='on'?(k==='vpn'?srv.n+' · '+srv.ms+' мс':k==='zap'?'профиль '+PROFILES[st.prof]:'127.0.0.1:1080'):'';
+  /* =========================================================
+     1. LENIS SMOOTH SCROLL
+     ========================================================= */
+  var lenis = new Lenis({
+    duration: 1.05,
+    easing: function (t) { return Math.min(1, 1.001 - Math.pow(2, -10 * t)); },
+    smoothWheel: true
   });
-  $$('#srvGrid .srv').forEach(function(e,i){e.classList.toggle('sel',i===st.srv&&st.vpn!=='off')});
-  $$('#profGrid .prof').forEach(function(e,i){e.classList.toggle('sel',i===st.prof)});
-  $$('#pg-vpn .mode').forEach(function(e){e.classList.toggle('on',+e.dataset.m===st.vmode)});
-  $$('#pg-tg .mode').forEach(function(e){e.classList.toggle('on',+e.dataset.t===st.tgm)});
-  $$('#pg-set .setrow').forEach(function(e,i){e.classList.toggle('on',!!st.sets[i])});
-  $$('#rail .rb[data-p]').forEach(function(e){e.classList.toggle('on',e.dataset.p===st.page)});
-  $$('.pg').forEach(function(e){e.classList.toggle('on',e.id==='pg-'+st.page)});
-}
-function setSvc(k,on,delay){
-  clearTimeout(tm[k]);
-  if(!on){st[k]='off';render();return}
-  if(st[k]==='on')return;
-  st[k]='busy';render();
-  tm[k]=setTimeout(function(){st[k]='on';render()},delay||750);
-}
-function toggle(k){setSvc(k,st[k]==='off')}
-function setAuto(v){st.auto=v;if(v){setSvc('zap',true,500);setSvc('tg',true,600);setSvc('vpn',true,850)}render()}
-function fix(done){
-  if(st.fix!=='idle')return;st.fix='run';
-  $('#fixSpin').classList.add('on');$('#fixIc').style.display='none';$('#fixT').textContent='Проверяю сеть...';
-  setTimeout(function(){
-    $('#fixSpin').classList.remove('on');$('#fixIc').style.display='';$('#fixIc').innerHTML=I('check','style="width:15px;height:15px"');$('#fixT').textContent='Всё работает';
-    ['zap','tg','vpn'].forEach(function(k){setSvc(k,true,300)});
-    setTimeout(function(){$('#fixIc').innerHTML=I('wrench','style="width:15px;height:15px"');$('#fixT').textContent='Починить интернет';st.fix='idle';if(done)done()},1400);
-  },1500);
-}
-function bestVpn(){
-  if($('#bestSpin').classList.contains('on'))return;
-  $('#bestSpin').classList.add('on');$('#bestT').textContent='Подбираю...';
-  setTimeout(function(){$('#bestSpin').classList.remove('on');$('#bestT').textContent='Подобрать лучший';st.srv=6;setSvc('vpn',false);setSvc('vpn',true,500);render()},1400);
-}
-function bestZap(){
-  if($('#bestZSpin').classList.contains('on'))return;
-  $('#bestZSpin').classList.add('on');$('#bestZT').textContent='Подбираю...';
-  setTimeout(function(){$('#bestZSpin').classList.remove('on');$('#bestZT').textContent='Подобрать лучший';st.prof=1;setSvc('zap',false);setSvc('zap',true,500);render()},1400);
-}
-$('#cVpn').onclick=function(){toggle('vpn')};
-$('#cZap').onclick=function(){toggle('zap')};
-$('#cTg').onclick=function(){toggle('tg')};
-$('#pb-vpn').onclick=function(){toggle('vpn')};
-$('#pb-zap').onclick=function(){toggle('zap')};
-$('#pb-tg').onclick=function(){toggle('tg')};
-$('#bAuto').onclick=function(){setAuto(!st.auto)};
-$('#bFix').onclick=function(){fix()};
-$('#bBest').onclick=bestVpn;$('#bBestZ').onclick=bestZap;
-$$('#rail .rb[data-p]').forEach(function(e){e.onclick=function(){st.page=e.dataset.p;render()}});
-$$('#srvGrid .srv').forEach(function(e){e.onclick=function(){st.srv=+e.dataset.i;setSvc('vpn',false);setSvc('vpn',true,600);render()}});
-$$('#profGrid .prof').forEach(function(e){e.onclick=function(){st.prof=+e.dataset.i;if(st.zap!=='on')setSvc('zap',true,500);render()}});
-$$('#pg-vpn .mode').forEach(function(e){e.onclick=function(){st.vmode=+e.dataset.m;render()}});
-$$('#pg-tg .mode').forEach(function(e){e.onclick=function(){st.tgm=+e.dataset.t;render()}});
-$$('#pg-set .setrow').forEach(function(e,i){e.onclick=function(){st.sets[i]=st.sets[i]?0:1;render()}});
-render();
+  lenis.on('scroll', ScrollTrigger.update);
+  gsap.ticker.add(function (t) { lenis.raf(t * 1000); });
+  gsap.ticker.lagSmoothing(0);
 
-/* app fit */
-function fit(){
-  var f=Math.min(1.12,(innerWidth-24)/940,(innerHeight-56-128-70)/660);
-  document.documentElement.style.setProperty('--fit',Math.max(.4,f).toFixed(3));
-}
-fit();
+  $$('[data-dl]').forEach(function (a) {
+    a.addEventListener('click', function (e) {
+      e.preventDefault();
+      lenis.scrollTo('#download', { offset: -24, duration: 1.5 });
+    });
+  });
+  $('#brandTop').addEventListener('click', function (e) {
+    e.preventDefault();
+    lenis.scrollTo(0, { duration: 1.3 });
+  });
 
-/* captions + steps */
-var STEPS=[
- {k:'Начало',t:'Всё выключено',d:'Так BLOKIROVKA выглядит при первом запуске. Три службы, никаких консолей.',page:'ov',focus:null,s:{vpn:0,zap:0,tg:0,a:0}},
- {k:'VPN',t:'Включи VPN одним кликом',d:'Жёлтый индикатор значит «запускаю». Через секунду сервер подключён.',page:'ov',focus:'#cVpn',act:'#cVpn',s:{vpn:1,zap:0,tg:0,a:0}},
- {k:'Zapret',t:'Добавь обход блокировок',d:'Встроенный Zapret открывает YouTube и Discord без bat-файлов.',page:'ov',focus:'#cZap',act:'#cZap',s:{vpn:1,zap:1,tg:0,a:0}},
- {k:'TgWsProxy',t:'Подключи прокси для Telegram',d:'Работает внутри программы, отдельный клиент не нужен.',page:'ov',focus:'#cTg',act:'#cTg',s:{vpn:1,zap:1,tg:1,a:0}},
- {k:'Автоматически',t:'Или доверь всё режиму «Автоматически»',d:'Он сам включит нужное и будет держать сеть под контролем.',page:'ov',focus:'#bAuto',act:'#bAuto',s:{vpn:1,zap:1,tg:1,a:1}},
- {k:'Починить интернет',t:'Что-то сломалось? Одна кнопка',d:'BLOKIROVKA проверит сеть и перезапустит всё, что нужно.',page:'ov',focus:'#bFix',act:'#bFix',s:{vpn:1,zap:1,tg:1,a:1}},
- {k:'Серверы',t:'Выбери сервер из своей подписки',d:'Все страны и протоколы VLESS и Hysteria2, как в твоей подписке.',page:'vpn',focus:'#srvGrid',act:'#srvGrid .srv[data-i="1"]',s:{vpn:1,zap:1,tg:1,a:1}},
- {k:'Попробуй сам',t:'Теперь твоя очередь',d:'Каждая кнопка в окне работает так же, как в настоящем приложении.',page:'ov',focus:null,s:{vpn:1,zap:1,tg:1,a:1}}
-];
-var capwrap=$('#capwrap'),dots=$('#dots');
-STEPS.forEach(function(s,i){
-  var c=document.createElement('div');c.className='cap';c.innerHTML='<div class="eyebrow">'+s.k+'</div><h3>'+s.t+'</h3><p>'+s.d+'</p>';capwrap.appendChild(c);
-  var d=document.createElement('button');d.setAttribute('aria-label','Шаг '+(i+1));d.onclick=function(){var tr=$('#appTrack');var top=tr.getBoundingClientRect().top+scrollY;var span=tr.offsetHeight-innerHeight;lenis.scrollTo(top+span*((i+.5)/STEPS.length),{duration:1.4})};dots.appendChild(d);
-});
-var caps=$$('.cap'),dotEls=$$('#dots button');
-function relPos(el,root){var x=0,y=0;while(el&&el!==root){x+=el.offsetLeft;y+=el.offsetTop;el=el.offsetParent}return {x:x,y:y}}
-var zoom=$('#appzoom'),cur=$('#cur');
-function focusOn(sel,scale){
-  var W0=940,H0=660;
-  if(!sel){gsap.to(zoom,{x:0,y:0,scale:1,duration:1.1,ease:'power3.inOut',overwrite:true});return}
-  var el=$(sel,app),p=relPos(el,app);
-  var cx=p.x+el.offsetWidth/2,cy=p.y+el.offsetHeight/2;
-  var s=scale||1.5;
-  var x=W0/2-s*cx,y=H0/2-s*cy;
-  x=Math.min(0,Math.max(W0-s*W0,x));y=Math.min(0,Math.max(H0-s*H0,y));
-  gsap.to(zoom,{x:x,y:y,scale:s,duration:1.1,ease:'power3.inOut',overwrite:true});
-}
-function clickAt(sel,cb){
-  var el=$(sel,app),p=relPos(el,app);
-  var tx=p.x+el.offsetWidth*.5,ty=p.y+el.offsetHeight*.55;
-  var c=gsap.timeline();
-  c.set(cur,{opacity:1,x:parseFloat(gsap.getProperty(cur,'x'))||tx+160,y:parseFloat(gsap.getProperty(cur,'y'))||ty+120})
-   .to(cur,{x:tx,y:ty,duration:.85,ease:'power3.inOut'})
-   .to(cur,{scale:.82,duration:.1})
-   .fromTo($('.rip',cur),{opacity:.9,scale:.4},{opacity:0,scale:2.4,duration:.55},'<')
-   .call(cb)
-   .to(cur,{scale:1,duration:.15})
-   .to(cur,{opacity:0,duration:.4,delay:.9});
-  return c;
-}
-var curStep=-1,stepTO=null;
-function applyStep(i){
-  var s=STEPS[i],prev=curStep,fwd=i>prev;
-  curStep=i;
-  caps.forEach(function(c,k){c.classList.toggle('on',k===i)});
-  dotEls.forEach(function(d,k){d.classList.toggle('on',k===i)});
-  gsap.killTweensOf(cur);gsap.set(cur,{opacity:0});
-  clearTimeout(stepTO);
-  st.page=s.page;
-  var want=s.s;
-  var doIt=function(){
-    st.auto=!!want.a;
-    ['vpn','zap','tg'].forEach(function(k){var kk=k==='zap'?'zap':k;setSvc(kk,!!want[kk==='zap'?'zap':kk])});
-    render();
-  };
-  render();
-  focusOn(s.focus,s.focus==='#srvGrid'?1.28:(s.focus==='#bFix'||s.focus==='#bAuto')?1.6:1.55);
-  if(fwd&&s.act&&prev>=0){
-    // apply everything except this step's own change instantly
-    var prevS=STEPS[Math.max(0,i-1)].s;
-    st.auto=!!prevS.a;['vpn','zap','tg'].forEach(function(k){if(!!prevS[k]!==(st[k]!=='off'))setSvc(k,!!prevS[k],1)});
-    render();
-    stepTO=setTimeout(function(){
-      clickAt(s.act,function(){
-        if(s.act==='#bFix'){fix()}
-        else if(s.act.indexOf('.srv')>-1){st.srv=1;setSvc('vpn',false);setSvc('vpn',true,600);render()}
-        else{doIt()}
-      });
-    },700);
-  } else {doIt()}
-}
+  /* Split hero letters */
+  var hTitle = $('#heroTitle');
+  'BLOKIROVKA'.split('').forEach(function (ch) {
+    var w = document.createElement('span');
+    w.className = 'hw';
+    var s = document.createElement('span');
+    s.className = 'hch';
+    s.textContent = ch;
+    w.appendChild(s);
+    hTitle.appendChild(w);
+  });
 
-var appTL=ScrollTrigger.create({trigger:'#appTrack',start:'top top',end:'bottom bottom',onUpdate:function(self){
-  var i=Math.min(STEPS.length-1,Math.floor(self.progress*STEPS.length));
-  if(i!==curStep)applyStep(i);
-}});
-gsap.fromTo('#appbox',{rotateX:38,y:160,scale:.78,transformOrigin:'50% 100%'},{rotateX:0,y:0,scale:1,ease:'none',scrollTrigger:{trigger:'#appTrack',start:'top bottom',end:'top top',scrub:.6}});
-gsap.fromTo('#capwrap',{opacity:0,y:60},{opacity:1,y:0,ease:'none',scrollTrigger:{trigger:'#appTrack',start:'top 80%',end:'top 20%',scrub:.6}});
-applyStep(0);
+  /* =========================================================
+     2. EXACT 1:1 THREE.JS LOCK MATCHING logo.png PIXEL-FOR-PIXEL
+     (128x128 logo.png -> 4.0 x 4.0 units; body 64x37px, pure round
+      circle hole diameter 12px, arched open shackle on right)
+     ========================================================= */
+  var canvas = $('#lockCanvas');
+  var renderer = new THREE.WebGLRenderer({ canvas: canvas, antialias: true, alpha: true });
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+  renderer.toneMapping = THREE.ACESFilmicToneMapping;
+  renderer.toneMappingExposure = 1.08;
 
-/* ---------- segmented controls ---------- */
-var segCb={};
-function initSeg(name,cb){
-  var w=$('.seg[data-seg="'+name+'"]'),p=$('.segp',w),b=$$('button',w);
-  function mv(x){p.style.width=x.offsetWidth+'px';p.style.transform='translateX('+(x.offsetLeft-4)+'px)'}
-  b.forEach(function(x){x.onclick=function(){b.forEach(function(y){y.classList.toggle('on',y===x)});mv(x);cb(+x.dataset.v)}});
-  addEventListener('resize',function(){mv($('button.on',w))});
-  setTimeout(function(){mv(b[0])},80);
-  setTimeout(function(){mv($('button.on',w))},900);
-}
+  var scene = new THREE.Scene();
+  var camera = new THREE.PerspectiveCamera(26, window.innerWidth / window.innerHeight, 0.1, 100);
+  camera.position.set(0, 0, 12);
 
-/* compare */
-var cmpTL=null;
-function setCmp(v){
-  var stg=$('#cmpStage');stg.classList.toggle('with',!!v);
-  var cards=$$('.proc',stg),mg=$('#merged');
-  var c=$('#procs'),cx=c.offsetWidth/2;
-  gsap.killTweensOf(cards.concat([mg]));
-  if(v){
-    cards.forEach(function(el,i){var ex=el.offsetLeft+el.offsetWidth/2;gsap.to(el,{x:cx-ex,y:0,scale:.55,opacity:0,duration:.8,delay:i*.06,ease:'power3.inOut'})});
-    gsap.to(mg,{opacity:1,scale:1,duration:.7,delay:.55,ease:'back.out(1.6)'});
-  }else{
-    gsap.to(mg,{opacity:0,scale:.7,duration:.4,ease:'power2.in'});
-    cards.forEach(function(el,i){gsap.to(el,{x:0,y:0,scale:1,opacity:1,duration:.8,delay:.25+i*.07,ease:'power3.out'})});
+  scene.add(new THREE.AmbientLight(0xffffff, 1.55));
+  var keyLight = new THREE.DirectionalLight(0xffffff, 1.85);
+  keyLight.position.set(3.5, 5, 8);
+  scene.add(keyLight);
+
+  var rimGreen = new THREE.DirectionalLight(0x7ee0a4, 1.55);
+  rimGreen.position.set(-6, 2, -4);
+  scene.add(rimGreen);
+
+  var fillBlue = new THREE.DirectionalLight(0xcbd5e1, 0.75);
+  fillBlue.position.set(2, -5, 5);
+  scene.add(fillBlue);
+
+  var lockGroup = new THREE.Group();
+  scene.add(lockGroup);
+
+  var lockMat = new THREE.MeshStandardMaterial({
+    color: 0xf4f6fa,
+    roughness: 0.26,
+    metalness: 0.06
+  });
+
+  function roundedRectShape(w, h, r) {
+    var s = new THREE.Shape();
+    var x = -w / 2, y = -h / 2;
+    s.moveTo(x + r, y);
+    s.lineTo(x + w - r, y);
+    s.absarc(x + w - r, y + r, r, -Math.PI / 2, 0, false);
+    s.lineTo(x + w, y + h - r);
+    s.absarc(x + w - r, y + h - r, r, 0, Math.PI / 2, false);
+    s.lineTo(x + r, y + h);
+    s.absarc(x + r, y + h - r, r, Math.PI / 2, Math.PI, false);
+    s.lineTo(x, y + r);
+    s.absarc(x + r, y + r, r, Math.PI, Math.PI * 1.5, false);
+    return s;
   }
-  var o={v:v?284:22};
-  gsap.to(o,{v:v?22:284,duration:1,ease:'power2.out',onUpdate:function(){$('#ramnum').textContent=Math.round(o.v)+' МБ'}});
-  $('#ramtxt').innerHTML=v?'<b>1 процесс</b><br>0 окон консоли':'<b>3 процесса</b><br>2 чёрных окна консоли';
-}
-initSeg('cmp',setCmp);
 
-/* auto diagram */
-var SRC=[['YouTube','режет провайдер'],['ChatGPT','недоступен из РФ'],['Telegram','обрывы и долгая загрузка'],['Игра (Fortnite)','нужен низкий пинг']];
-var DST=[['Zapret','ALT11'],['VPN','Хельсинки'],['TgWsProxy','127.0.0.1'],['Напрямую','без VPN']];
-$('#srcs').innerHTML=SRC.map(function(s,i){var y=20+i*90;return '<rect x="10" y="'+y+'" width="170" height="54" rx="16" fill="#0F1115" stroke="rgba(255,255,255,.12)"/><text x="28" y="'+(y+24)+'" fill="#fff" font-size="14" font-weight="700">'+s[0]+'</text><text x="28" y="'+(y+42)+'" fill="#8D95A5" font-size="11">'+s[1]+'</text>'}).join('');
-$('#dsts').innerHTML=DST.map(function(s,i){var y=20+i*90;return '<rect class="dr" x="720" y="'+y+'" width="170" height="54" rx="16" fill="#0F1115" stroke="rgba(255,255,255,.12)" style="transition:all .5s"/><text x="738" y="'+(y+24)+'" fill="#fff" font-size="14" font-weight="700">'+s[0]+'</text><text class="dt" x="738" y="'+(y+42)+'" fill="#5B6272" font-size="11">ждёт, пока ты включишь</text>'}).join('');
-var tickA=['YouTube не открывается: Автоматически включает Zapret с профилем ALT11','ChatGPT недоступен: домен уходит через VPN, остальной интернет идёт напрямую','Telegram обрывается: поднимается TgWsProxy на локальном порту','Запущена игра: трафик идёт напрямую, проверки на паузе'];
-var tickIv=null,tickI=0;
-function setAuto2(v){
-  $('#autoStage').classList.toggle('auto',!!v);
-  $('#gManual').style.opacity=v?0:1;$('#gAuto').style.opacity=v?1:0;
-  $$('#dsts .dr').forEach(function(r){r.setAttribute('stroke',v?'rgba(126,224,164,.55)':'rgba(255,255,255,.12)')});
-  $$('#dsts .dt').forEach(function(t,i){t.textContent=v?['включён автоматически','включён автоматически','поднят автоматически','без VPN, низкий пинг'][i]:'ждёт, пока ты включишь';t.setAttribute('fill',v?'#7EE0A4':'#5B6272')});
-  clearInterval(tickIv);
-  var el=$('#autoTick');
-  if(v){tickI=0;el.textContent=tickA[0];tickIv=setInterval(function(){tickI=(tickI+1)%tickA.length;gsap.fromTo(el,{opacity:0,y:8},{opacity:1,y:0,duration:.5});el.textContent=tickA[tickI]},2600)}
-  else el.textContent='Включи Авто, чтобы увидеть, как BLOKIROVKA сама распределяет сервисы.';
-}
-initSeg('auto',setAuto2);
+  // Compensate bevelSize = 0.045 so outer silhouette == exact 2.000 x 1.156 units
+  // and inner round circle hole == exact radius 0.1875 units (кругляшок, NO keyhole stem!)
+  var bev = 0.045;
+  var bodyShape = roundedRectShape(2.000 - bev * 2, 1.156 - bev * 2, 0.360 - bev);
+  var circleHole = new THREE.Path();
+  circleHole.absarc(0, 0, 0.1875 + bev, 0, Math.PI * 2, true);
+  bodyShape.holes.push(circleHole);
 
-/* smart pick */
-var pkMode=0,pkBusy=false;
-var PK=[
- [SERVERS[6],SERVERS[3],SERVERS[1],SERVERS[4],SERVERS[5]].map(function(s,i){return {n:s.n,f:flagHTML(s),ms:[36,48,0,63,121][i],bad:i===2}}),
- [['general (ALT11)',22,0],['general (ALT)',31,0],['general (ALT4)',0,1],['general (FAKE TLS AUTO)',44,0],['general (SIMPLE FAKE)',0,1]].map(function(r){return {n:r[0],f:'<div class="flb">'+I('shield','style="width:14px;height:14px"')+'</div>',ms:r[1],bad:!!r[2]}})
-];
-function pkRender(){
-  $('#pkRows').innerHTML=PK[pkMode].map(function(r,i){return '<div class="prow" id="pr'+i+'">'+r.f+'<span>'+r.n+'</span><div class="bar"><i></i></div><div class="ms">ожидание</div></div>'}).join('');
-  $('#pkFt').textContent='Нажми «Подобрать лучший»';
-  $('#pkLbl').textContent='Подобрать лучший';
-}
-function pkRun(){
-  if(pkBusy)return;pkBusy=true;
-  var rows=PK[pkMode];pkRender();
-  $('#pkSpin').classList.add('on');$('#pkLbl').textContent='Проверяю 0/'+rows.length;
-  var best=-1,bestMs=1e9;rows.forEach(function(r,i){if(!r.bad&&r.ms<bestMs){bestMs=r.ms;best=i}});
-  rows.forEach(function(r,i){
-    setTimeout(function(){var e=$('#pr'+i);e.classList.add('test');$('.ms',e).textContent='...';$('.bar i',e).style.width='25%';$('#pkFt').textContent='Проверяю: '+r.n}, 250+i*520);
-    setTimeout(function(){
-      var e=$('#pr'+i);e.classList.remove('test');
-      if(r.bad){e.classList.add('bad');$('.ms',e).textContent='нет ответа';$('.bar i',e).style.width='100%'}
-      else{$('.ms',e).textContent=r.ms+' мс';$('.bar i',e).style.width=Math.min(95,18+r.ms*.6)+'%'}
-      $('#pkLbl').textContent='Проверяю '+(i+1)+'/'+rows.length;
-    },250+i*520+420);
+  var bodyGeo = new THREE.ExtrudeGeometry(bodyShape, {
+    depth: 0.44,
+    bevelEnabled: true,
+    bevelThickness: 0.055,
+    bevelSize: bev,
+    bevelSegments: 8,
+    curveSegments: 40
   });
-  setTimeout(function(){
-    $('#pr'+best).classList.add('best');
-    $('#pkSpin').classList.remove('on');$('#pkLbl').textContent='Повторить';
-    $('#pkFt').textContent='Выбрано: '+rows[best].n+' ('+bestMs+' мс). Неработающие отброшены.';
-    pkBusy=false;
-  },250+rows.length*520+500);
-}
-$('#pkBtn').onclick=pkRun;
-initSeg('pk',function(v){if(pkBusy)return;pkMode=v;pkRender()});
-pkRender();
+  bodyGeo.center();
+  var bodyMesh = new THREE.Mesh(bodyGeo, lockMat);
+  // Center of body in logo.png (Y=85.0 out of 128 -> -(85-63.5)/32 = -0.672)
+  bodyMesh.position.set(0, -0.672, 0);
+  lockGroup.add(bodyMesh);
 
-/* game */
-initSeg('game',function(v){
-  var g=!!v;$('#gameStage').classList.toggle('game',g);
-  $('#gNorm').style.opacity=g?.08:1;$('#gDirect').style.opacity=g?1:0;
-  $('#gChip').setAttribute('stroke',g?'#FF5C5C':'rgba(255,255,255,.12)');
-  $('#gChipSub').textContent=g?'игра запущена':'на весь экран';$('#gChipSub').setAttribute('fill',g?'#FFA3A3':'#8D95A5');
-  $('#gSrv').setAttribute('stroke',g?'#FF5C5C':'rgba(255,255,255,.12)');
-  $('#gPing').textContent=g?'напрямую · 28 мс':'через VPN · 95 мс';$('#gPing').setAttribute('fill',g?'#FFA3A3':'#F5C451');
-  $('#gHub').textContent=g?'проверки на паузе':'проверки идут';
-  $('#gameTick').textContent=g?'Игровой режим: Fortnite идёт напрямую, Discord остаётся на Zapret, фоновые проверки не мешают.':'Обычный режим: игровой трафик идёт общим потоком и пинг выше.';
-});
+  // Exact open shackle centerline traced from logo.png pixels
+  var shackleCurve = new THREE.CatmullRomCurve3([
+    new THREE.Vector3(-0.688, -0.260, 0),
+    new THREE.Vector3(-0.697, -0.094, 0),
+    new THREE.Vector3(-0.697,  0.078, 0),
+    new THREE.Vector3(-0.666,  0.234, 0),
+    new THREE.Vector3(-0.578,  0.422, 0),
+    new THREE.Vector3(-0.406,  0.584, 0),
+    new THREE.Vector3( 0.000,  0.694, 0),
+    new THREE.Vector3( 0.313,  0.625, 0),
+    new THREE.Vector3( 0.441,  0.509, 0)
+  ]);
+  var tubeR = 0.164;
+  var shackleGeo = new THREE.TubeGeometry(shackleCurve, 96, tubeR, 28, false);
+  var shackleMesh = new THREE.Mesh(shackleGeo, lockMat);
+  lockGroup.add(shackleMesh);
 
-/* ---------- reveals ---------- */
-$$('[data-split]').forEach(function(h){
-  var words=h.textContent.trim().split(/\s+/);
-  h.innerHTML=words.map(function(w){return '<span class="w"><span class="wi">'+w+'</span></span>'}).join(' ');
-  gsap.to($$('.wi',h),{yPercent:0,y:0,stagger:.06,duration:1,ease:'power4.out',scrollTrigger:{trigger:h,start:'top 88%',once:true}});
-});
-$$('.stage,.dlwin,.pickwin,.stats .stat,.pick ul li').forEach(function(el){
-  gsap.from(el,{y:60,opacity:0,duration:1.1,ease:'power3.out',scrollTrigger:{trigger:el,start:'top 90%',once:true}});
-});
-$$('[data-count]').forEach(function(el){
-  var end=+el.dataset.count,o={v:0};
-  ScrollTrigger.create({trigger:el,start:'top 90%',once:true,onEnter:function(){gsap.to(o,{v:end,duration:1.8,ease:'power3.out',onUpdate:function(){el.textContent=Math.round(o.v)}})}});
-});
-gsap.from('.foot .big',{y:80,opacity:0,duration:1.2,ease:'power4.out',scrollTrigger:{trigger:'.foot',start:'top 92%',once:true}});
+  var tipCap = new THREE.Mesh(new THREE.SphereGeometry(tubeR, 24, 24), lockMat);
+  tipCap.position.set(0.441, 0.509, 0);
+  lockGroup.add(tipCap);
 
-/* ---------- loader + intro ---------- */
-function intro(){
-  var tl=gsap.timeline();
-  tl.to('#loader',{yPercent:-100,duration:1.1,ease:'power4.inOut'})
-    .set('#loader',{display:'none'})
-    .to('#avTile',{opacity:1,scale:1,duration:1,ease:'back.out(1.5)'},'-=.5')
-    .to('.hch',{y:0,yPercent:0,stagger:.06,duration:1.2,ease:'power4.out'},'-=.7')
-    .to('#heroSub',{opacity:1,y:0,duration:.9,ease:'power3.out'},'-=.7')
-    .to('#heroCta',{opacity:1,y:0,duration:.9,ease:'power3.out'},'-=.7')
-    .call(function(){lenis.start()});
-}
-var cnt={v:0},started=false;
-function go(){if(started)return;started=true;buildHero();ScrollTrigger.refresh();intro()}
-gsap.to(cnt,{v:100,duration:1.6,ease:'power2.inOut',onUpdate:function(){var n=Math.round(cnt.v);$('#lcount').textContent=String(n).padStart(3,'0');$('#lbar').style.width=n+'%'},onComplete:function(){
-  if(document.fonts&&document.fonts.ready){document.fonts.ready.then(go);setTimeout(go,1200)}else go();
-}});
+  var W = window.innerWidth, H = window.innerHeight;
+  function onResize() {
+    W = window.innerWidth;
+    H = window.innerHeight;
+    renderer.setSize(W, H, false);
+    camera.aspect = W / H;
+    camera.updateProjectionMatrix();
+    fitTutorial();
+  }
+
+  /* =========================================================
+     3. CONTINUOUS TOP-TO-BOTTOM 3D LOCK WAYPOINT ENGINE
+     ========================================================= */
+  var lockAura = $('#lockAura');
+  function rectCenter(el) {
+    var r = el.getBoundingClientRect();
+    return { x: r.left + r.width / 2, y: r.top + r.height / 2, w: r.width, h: r.height };
+  }
+  function clamp01(v) { return v < 0 ? 0 : v > 1 ? 1 : v; }
+  function smooth(t) { t = clamp01(t); return t * t * (3 - 2 * t); }
+  function lerp(a, b, t) { return a + (b - a) * t; }
+
+  function sectionProgress(el) {
+    var r = el.getBoundingClientRect();
+    var span = Math.max(1, el.offsetHeight - H);
+    return clamp01(-r.top / span);
+  }
+
+  var clock = new THREE.Clock();
+  function renderLockFrame() {
+    requestAnimationFrame(renderLockFrame);
+    var t = clock.getElapsedTime();
+
+    // Determine exact lock pose from live DOM anchors across the whole page!
+    var pHero = sectionProgress($('#heroTrack'));
+    var rApp = $('#appTrack').getBoundingClientRect();
+    var rCmp = $('#cmpTrack').getBoundingClientRect();
+    var rAuto = $('#autoTrack').getBoundingClientRect();
+    var rPick = $('#pickSec').getBoundingClientRect();
+    var rGame = $('#gameSec').getBoundingClientRect();
+    var rDl = $('#download').getBoundingClientRect();
+
+    var av = rectCenter($('#avSquircle'));
+    var spotHero = rectCenter($('#heroLockSpot'));
+    var dockTut = rectCenter($('#tutLockDock'));
+    var hubCmp = rectCenter($('#cmpLockHub'));
+    var hubAuto = rectCenter($('#autoLockHub'));
+    var spotPick = rectCenter($('#pickLockSpot'));
+    var spotGame = rectCenter($('#gameLockSpot'));
+    var tileDl = rectCenter($('#dlLockTile'));
+
+    // tilePx == pixel size of the 4.0-unit 128x128 tile!
+    // When tilePx == av.w, the 3D white lock is 100.0% IDENTICAL in size & position to logo.png!
+    var sx = av.x, sy = av.y, tilePx = av.w, rotY = 0, rotX = 0, rotZ = 0, aura = 0, floatAmp = 0;
+
+    if (rApp.top > H * 0.92) {
+      // Inside Hero Track (0 .. 1)
+      if (pHero < 0.24) {
+        // Detach from #avSquircle, enlarge to big centerpiece & spin 360 deg
+        var k = smooth(pHero / 0.24);
+        var targetSize = Math.min(H * 0.62, W * 0.42, 460);
+        sx = lerp(av.x, spotHero.x, k);
+        sy = lerp(av.y, spotHero.y, k);
+        tilePx = lerp(av.w, targetSize, k);
+        rotY = lerp(0, Math.PI * 2.08, k);
+        rotX = lerp(0, 0.10, k);
+        rotZ = lerp(0, -0.05, k);
+        aura = k;
+        floatAmp = k;
+      } else if (pHero < 0.76) {
+        // Hold beside emitted routing cards, gentle live 3D rotation with scroll
+        var k2 = (pHero - 0.24) / 0.52;
+        var targetSize2 = Math.min(H * 0.62, W * 0.42, 460);
+        sx = spotHero.x;
+        sy = spotHero.y;
+        tilePx = targetSize2;
+        rotY = Math.PI * 2.08 + k2 * 0.65;
+        rotX = 0.10 - k2 * 0.14;
+        rotZ = -0.05 + k2 * 0.08;
+        aura = 1;
+        floatAmp = 1;
+      } else {
+        // Cards folded back into lock -> lock flies smoothly toward #tutLockDock!
+        var k3 = smooth((pHero - 0.76) / 0.24);
+        var targetSize3 = Math.min(H * 0.62, W * 0.42, 460);
+        sx = lerp(spotHero.x, dockTut.x, k3);
+        sy = lerp(spotHero.y, dockTut.y, k3);
+        tilePx = lerp(targetSize3, dockTut.w, k3);
+        rotY = lerp(Math.PI * 2.73, Math.PI * 4.0, k3);
+        rotX = lerp(-0.04, 0, k3);
+        rotZ = lerp(0.03, 0, k3);
+        aura = 1 - k3 * 0.85;
+        floatAmp = 1 - k3;
+      }
+    } else if (rCmp.top > H * 0.85) {
+      // Docked inside #tutLockDock during the 5-window App Tutorial!
+      var kTut = smooth((H * 0.92 - rApp.top) / (H * 0.35));
+      sx = dockTut.x;
+      sy = dockTut.y;
+      tilePx = dockTut.w;
+      var pTut = sectionProgress($('#appTrack'));
+      rotY = Math.PI * 4.0 + Math.sin(pTut * Math.PI * 5) * 0.22 * kTut;
+      aura = 0.12;
+      floatAmp = 0.1;
+    } else if (rAuto.top > H * 0.85) {
+      // Flies out of tutorial dock down into #cmpLockHub (Comparison center!)
+      var kCmp = smooth((H * 0.85 - rCmp.top) / (H * 0.55));
+      sx = lerp(dockTut.x, hubCmp.x, kCmp);
+      sy = lerp(dockTut.y, hubCmp.y, kCmp);
+      tilePx = lerp(dockTut.w, 132, kCmp);
+      rotY = lerp(Math.PI * 4.0, Math.PI * 6.0, kCmp);
+      rotX = Math.sin(kCmp * Math.PI) * 0.18;
+      aura = lerp(0.12, 0.75, kCmp);
+      floatAmp = kCmp * 0.5;
+    } else if (rPick.top > H * 0.85) {
+      // Flies from Comparison hub into #autoLockHub (Central Auto Router!)
+      var kAuto = smooth((H * 0.85 - rAuto.top) / (H * 0.55));
+      var pAuto = sectionProgress($('#autoTrack'));
+      sx = lerp(hubCmp.x, hubAuto.x, kAuto);
+      sy = lerp(hubCmp.y, hubAuto.y, kAuto);
+      tilePx = lerp(132, 148, kAuto);
+      rotY = Math.PI * 6.0 + kAuto * Math.PI * 2 + pAuto * 0.9;
+      aura = 0.9;
+      floatAmp = 0.6;
+    } else if (rGame.top > H * 0.82) {
+      // Glides to #pickLockSpot
+      var kPick = smooth((H * 0.85 - rPick.top) / (H * 0.45));
+      sx = lerp(hubAuto.x, spotPick.x, kPick);
+      sy = lerp(hubAuto.y, spotPick.y, kPick);
+      tilePx = lerp(148, spotPick.w, kPick);
+      rotY = lerp(Math.PI * 8.9, Math.PI * 10.0, kPick);
+      aura = lerp(0.9, 0.2, kPick);
+      floatAmp = 0.2;
+    } else if (rDl.top > H * 0.82) {
+      // Glides to #gameLockSpot
+      var kGame = smooth((H * 0.82 - rGame.top) / (H * 0.45));
+      sx = lerp(spotPick.x, spotGame.x, kGame);
+      sy = lerp(spotPick.y, spotGame.y, kGame);
+      tilePx = lerp(spotPick.w, spotGame.w, kGame);
+      rotY = lerp(Math.PI * 10.0, Math.PI * 12.0, kGame);
+      aura = 0.2;
+      floatAmp = 0.2;
+    } else {
+      // Grand finale: flies down and docks squarely inside #dlLockTile (136x136 squircle)!
+      var kDl = smooth((H * 0.82 - rDl.top) / (H * 0.52));
+      sx = lerp(spotGame.x, tileDl.x, kDl);
+      sy = lerp(spotGame.y, tileDl.y, kDl);
+      tilePx = lerp(spotGame.w, tileDl.w, kDl);
+      rotY = lerp(Math.PI * 12.0, Math.PI * 14.0, kDl);
+      aura = lerp(0.2, 0.65, kDl);
+      floatAmp = (1 - kDl) * 0.3;
+    }
+
+    var worldPerPx = 2 * Math.tan((camera.fov * Math.PI) / 360) * camera.position.z / H;
+    // 4.0 Three.js units == full 128x128 logo.png tile!
+    var sc = (tilePx * worldPerPx) / 4.0;
+    var bob = Math.sin(t * 1.7) * 5 * floatAmp;
+
+    lockGroup.scale.setScalar(sc);
+    lockGroup.position.set((sx - W / 2) * worldPerPx, -(sy + bob - H / 2) * worldPerPx, 0);
+    lockGroup.rotation.set(
+      rotX + Math.sin(t * 0.9) * 0.035 * floatAmp,
+      rotY + Math.sin(t * 0.7) * 0.05 * floatAmp,
+      rotZ
+    );
+
+    lockAura.style.opacity = aura.toFixed(3);
+    lockAura.style.transform = 'translate3d(' + sx.toFixed(1) + 'px,' + sy.toFixed(1) + 'px,0) scale(' + (tilePx / 260).toFixed(3) + ')';
+
+    renderer.render(scene, camera);
+  }
+
+  /* =========================================================
+     4. HERO SCROLL-SCRUBBED EMIT & PACK-BACK INTO THE 3D LOCK
+     ========================================================= */
+  function setupHeroScrub() {
+    var emitHead = $('#emitHead');
+    var cards = [$('#emit0'), $('#emit1'), $('#emit2')];
+
+    ScrollTrigger.create({
+      trigger: '#heroTrack',
+      start: 'top top',
+      end: 'bottom bottom',
+      scrub: 0.5,
+      onUpdate: function (self) {
+        var p = self.progress;
+
+        // 1) Hero intro exit (0.00 -> 0.16)
+        var pExit = clamp01(p / 0.16);
+        var eExit = smooth(pExit);
+        $$('.hch').forEach(function (ch, idx) {
+          var lp = clamp01((p - idx * 0.006) / 0.12);
+          ch.style.transform = 'translateY(' + (-118 * smooth(lp)).toFixed(1) + '%)';
+        });
+        $('#avSquircle').style.opacity = (1 - clamp01(p / 0.09)).toFixed(3);
+        $('#avSquircle').style.transform = 'scale(' + (1 - 0.18 * clamp01(p / 0.09)).toFixed(3) + ')';
+        $('#heroSub').style.opacity = (1 - eExit).toFixed(3);
+        $('#heroSub').style.transform = 'translateY(' + (-36 * eExit).toFixed(1) + 'px)';
+        $('#heroCta').style.opacity = (1 - eExit).toFixed(3);
+        $('#heroCta').style.transform = 'translateY(' + (-36 * eExit).toFixed(1) + 'px)';
+        $('#heroCta').style.pointerEvents = p > 0.08 ? 'none' : 'auto';
+        $('#scrollCue').style.opacity = (1 - clamp01(p / 0.06)).toFixed(3);
+
+        // 2) Cards emerge FROM the 3D lock (0.20 -> 0.46) and pack BACK INTO the 3D lock (0.66 -> 0.84)!
+        var lockRect = $('#heroLockSpot').getBoundingClientRect();
+        var lx = lockRect.left + lockRect.width * 0.5;
+        var ly = lockRect.top + lockRect.height * 0.5;
+
+        var headIn = smooth((p - 0.19) / 0.12);
+        var headOut = smooth((p - 0.68) / 0.13);
+        var headVis = headIn * (1 - headOut);
+        emitHead.style.opacity = headVis.toFixed(3);
+        emitHead.style.transform = 'translate3d(' + ((1 - headIn) * -90 + headOut * -120).toFixed(1) + 'px,' + ((1 - headIn) * 20).toFixed(1) + 'px,0) scale(' + (0.9 + 0.1 * headVis).toFixed(3) + ')';
+
+        cards.forEach(function (card, i) {
+          var cIn = smooth((p - (0.24 + i * 0.055)) / 0.13);
+          var cOut = smooth((p - (0.65 + i * 0.04)) / 0.13);
+          var r = card.getBoundingClientRect();
+          // Natural center when translate is 0:
+          var curTx = parseFloat(card.dataset.tx || '0');
+          var curTy = parseFloat(card.dataset.ty || '0');
+          var natX = r.left - curTx + r.width * 0.5;
+          var natY = r.top - curTy + r.height * 0.5;
+          var dx = lx - natX;
+          var dy = ly - natY;
+
+          // Pull factor toward lock: 1 when inside lock, 0 when fully deployed
+          var pull = (1 - cIn) + cOut;
+          pull = clamp01(pull);
+          var tx = dx * pull;
+          var ty = dy * pull;
+          var sc = lerp(1, 0.22, pull);
+          var op = clamp01(1 - pull * 1.15);
+
+          card.dataset.tx = tx;
+          card.dataset.ty = ty;
+          card.style.opacity = op.toFixed(3);
+          card.style.transform = 'translate3d(' + tx.toFixed(1) + 'px,' + ty.toFixed(1) + 'px,0) scale(' + sc.toFixed(3) + ')';
+        });
+      }
+    });
+  }
+
+  /* =========================================================
+     5. HORIZONTAL 5-WINDOW SCROLL-SCRUBBED APP TUTORIAL
+     ========================================================= */
+  var ICONS = {
+    compass: '<circle cx="12" cy="12" r="10"/><polygon points="16.24 7.76 14.12 14.12 7.76 16.24 9.88 9.88 16.24 7.76"/>',
+    globe: '<circle cx="12" cy="12" r="10"/><path d="M12 2a14.5 14.5 0 0 0 0 20 14.5 14.5 0 0 0 0-20"/><path d="M2 12h20"/>',
+    shield: '<path d="M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z"/>',
+    link: '<path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/>',
+    settings: '<circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.6.85 1 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/>',
+    power: '<path d="M12 2v10"/><path d="M18.4 6.6a9 9 0 1 1-12.77.04"/>',
+    check: '<polyline points="20 6 9 17 4 12"/>',
+    wrench: '<path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z"/>',
+    zap: '<polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/>',
+    plus: '<path d="M12 5v14M5 12h14"/>',
+    copy: '<rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/>',
+    up: '<polyline points="17 11 12 6 7 11"/><polyline points="17 18 12 13 7 18"/>',
+    chev: '<polyline points="9 18 15 12 9 6"/>'
+  };
+  function ic(n) { return '<svg class="ic" viewBox="0 0 24 24">' + ICONS[n] + '</svg>'; }
+
+  var FLG = {
+    fi: '<svg class="flg" viewBox="0 0 22 15"><rect width="22" height="15" fill="#f8fafc"/><rect x="6" width="3.4" height="15" fill="#1d4ed8"/><rect y="5.8" width="22" height="3.4" fill="#1d4ed8"/></svg>',
+    fr: '<svg class="flg" viewBox="0 0 22 15"><rect width="7.3" height="15" fill="#1d4ed8"/><rect x="7.3" width="7.4" height="15" fill="#f8fafc"/><rect x="14.7" width="7.3" height="15" fill="#dc2626"/></svg>',
+    de: '<svg class="flg" viewBox="0 0 22 15"><rect width="22" height="5" fill="#111827"/><rect y="5" width="22" height="5" fill="#dc2626"/><rect y="10" width="22" height="5" fill="#facc15"/></svg>',
+    it: '<svg class="flg" viewBox="0 0 22 15"><rect width="7.3" height="15" fill="#16a34a"/><rect x="7.3" width="7.4" height="15" fill="#f8fafc"/><rect x="14.7" width="7.3" height="15" fill="#dc2626"/></svg>',
+    no: '<svg class="flg" viewBox="0 0 22 15"><rect width="22" height="15" fill="#dc2626"/><rect x="5.5" width="4.2" height="15" fill="#f8fafc"/><rect y="5.4" width="22" height="4.2" fill="#f8fafc"/><rect x="6.5" width="2.2" height="15" fill="#1e3a8a"/><rect y="6.4" width="22" height="2.2" fill="#1e3a8a"/></svg>',
+    us: '<svg class="flg" viewBox="0 0 22 15"><rect width="22" height="15" fill="#dc2626"/><rect y="2.5" width="22" height="2" fill="#f8fafc"/><rect y="6.5" width="22" height="2" fill="#f8fafc"/><rect y="10.5" width="22" height="2" fill="#f8fafc"/><rect width="10" height="8" fill="#1e3a8a"/></svg>'
+  };
+
+  function winShell(activeNav, innerHtml, idx) {
+    var navs = [['ov', 'compass'], ['vpn', 'globe'], ['zap', 'shield'], ['tg', 'link']];
+    var rail = navs.map(function (n) {
+      return '<div class="brb' + (n[0] === activeNav ? ' on' : '') + '">' + ic(n[1]) + '</div>';
+    }).join('') + '<div class="sp"></div><div class="brb">' + ic('settings') + '</div><div class="brb">' + ic('chev') + '</div>';
+
+    return '<div class="w-slot"><div class="w-scale"><div class="bwin" id="bwin' + idx + '">' +
+      '<div class="bwin-tb"><div class="bwin-tbl"><img src="logo.png" alt=""/><span>BLOKIROVKA</span></div>' +
+      '<div class="bwin-cb"><span><svg viewBox="0 0 10 10"><path d="M0 5h10" stroke="currentColor"/></svg></span><span><svg viewBox="0 0 10 10"><rect x="0.5" y="0.5" width="9" height="9" fill="none" stroke="currentColor"/></svg></span><span><svg viewBox="0 0 10 10"><path d="M0 0l10 10M10 0L0 10" stroke="currentColor"/></svg></span></div></div>' +
+      '<div class="bwin-body"><div class="brail">' + rail + '</div><div class="bmain">' + innerHtml +
+      '<div class="scur" id="scur' + idx + '"><div class="scur-ring" id="sring' + idx + '"></div><svg viewBox="0 0 24 24" width="26" height="26"><path d="M5 3l14 8-6 2 4 7-3 1.5-4-7-5 4z" fill="#fff" stroke="#08090C" stroke-width="1.3" stroke-linejoin="round"/></svg></div>' +
+      '</div></div></div></div></div>';
+  }
+
+  // Build the 5 Tutorial Windows inside #hBelt
+  var w0 = winShell('vpn',
+    '<div class="bmain-aura" id="w0Aura"></div>' +
+    '<div class="b-h1">VPN</div><div class="b-sub"><span id="w0Goals">Целей: 61</span><span>Раздельное туннелирование</span></div>' +
+    '<div class="b-tabs"><span class="on">Подключение</span><span>Маршруты</span><span>Параметры</span></div>' +
+    '<div class="b-power"><div class="b-pbtn" id="w0Pwr"><div class="b-pring" id="w0Ring"></div>' + ic('power') + '</div>' +
+    '<div class="b-pst"><b id="w0St">Отключено</b><small id="w0Sub">Добавь подписку или выбери сервер</small></div>' +
+    '<div class="b-pacts"><div class="bpill" id="w0Best">Подобрать лучший</div><div class="bpill sq" id="w0Add">' + ic('plus') + '</div></div></div>' +
+    '<div class="b-modes">' +
+      '<div class="b-mode on" data-w0m="0"><div class="ci">' + ic('zap') + '</div><div><b>Раздельный</b><small>Только нужные сайты</small></div></div>' +
+      '<div class="b-mode" data-w0m="1"><div class="ci">' + ic('globe') + '</div><div><b>Весь трафик</b><small>Весь ПК через VPN</small></div></div>' +
+      '<div class="b-mode" data-w0m="2"><div class="ci">' + ic('shield') + '</div><div><b>Локальный прокси</b><small>По программам</small></div></div>' +
+    '</div>' +
+    '<div class="b-subbox">' +
+      '<div class="b-addbar" id="w0Bar"><span class="url" id="w0Url">Нажми «+», чтобы вставить ссылку подписки или vless://</span><span id="w0Cnt" style="color:var(--dim)">0 серверов</span></div>' +
+      '<div class="b-srvgrid" id="w0Srvs">' +
+        '<div class="b-srv" data-s="0">' + FLG.fi + '<div><b>Хельсинки</b><small>VLESS Reality</small></div><span class="ms">36 мс</span></div>' +
+        '<div class="b-srv" data-s="1">' + FLG.fr + '<div><b>Франция</b><small>VLESS Reality</small></div><span class="ms">41 мс</span></div>' +
+        '<div class="b-srv" data-s="2">' + FLG.de + '<div><b>Германия</b><small>Hysteria2</small></div><span class="ms">48 мс</span></div>' +
+        '<div class="b-srv" data-s="3">' + FLG.no + '<div><b>Норвегия</b><small>VLESS Reality</small></div><span class="ms">63 мс</span></div>' +
+      '</div>' +
+    '</div>', 0);
+
+  var w1 = winShell('zap',
+    '<div class="bmain-aura" id="w1Aura"></div>' +
+    '<div class="b-h1">Zapret</div><div class="b-sub"><span>Ошибок: 0</span><span>Встроенный фильтр WinDivert</span></div>' +
+    '<div class="b-tabs"><span class="on">Обход</span><span>Домены</span><span>Настройки</span></div>' +
+    '<div class="b-power"><div class="b-pbtn" id="w1Pwr"><div class="b-pring" id="w1Ring"></div>' + ic('power') + '</div>' +
+    '<div class="b-pst"><b id="w1St">Отключено</b><small id="w1Sub">Выбери профиль или нажми Подобрать лучший</small></div>' +
+    '<div class="b-pacts"><div class="bpill" id="w1Best">Подобрать лучший</div></div></div>' +
+    '<div class="b-subbox" style="margin-top:14px">' +
+      '<div style="display:flex;justify-content:space-between;align-items:center"><b style="font-size:14px">Профили обхода</b><span style="font-size:12px;color:var(--dim)">рабочих: 20</span></div>' +
+      '<div class="b-pgrid" id="w1Profs">' +
+        ['Авто', 'general (ALT11)', 'general (ALT)', 'general (ALT4)', 'general (ALT7)', 'general (ALT12)', 'general (FAKE TLS)', 'general (SIMPLE FAKE)', 'general (EXP)'].map(function (p, i) {
+          return '<div class="b-prof" data-p="' + i + '">' + p + '</div>';
+        }).join('') +
+      '</div>' +
+    '</div>', 1);
+
+  var w2 = winShell('tg',
+    '<div class="bmain-aura" id="w2Aura"></div>' +
+    '<div class="b-h1">TgWsProxy</div><div class="b-sub"><span id="w2Rec">Восстановлено: 0</span><span>127.0.0.1:1080</span></div>' +
+    '<div class="b-tabs"><span class="on">Подключение</span><span>Настройка</span></div>' +
+    '<div class="b-power"><div class="b-pbtn" id="w2Pwr"><div class="b-pring" id="w2Ring"></div>' + ic('power') + '</div>' +
+    '<div class="b-pst"><b id="w2St">Отключено</b><small id="w2Sub">Встроенный локальный прокси для Telegram</small></div>' +
+    '<div class="b-pacts"><div class="bpill" id="w2AddTg">Добавить в Telegram</div><div class="bpill sq">' + ic('copy') + '</div></div></div>' +
+    '<div class="b-modes" style="margin-top:16px">' +
+      '<div class="b-mode" data-w2m="0"><div class="ci">' + ic('shield') + '</div><div><b>Экономный</b><small>64 КБ · 2 потока</small></div></div>' +
+      '<div class="b-mode on" data-w2m="1"><div class="ci">' + ic('zap') + '</div><div><b>Оптимальный</b><small>128 КБ · 2 потока</small></div></div>' +
+      '<div class="b-mode" data-w2m="2"><div class="ci">' + ic('up') + '</div><div><b>Быстрый</b><small>256 КБ · 4 потока</small></div></div>' +
+    '</div>', 2);
+
+  var w3 = winShell('ov',
+    '<div class="bmain-aura" id="w3Aura"></div>' +
+    '<div class="b-h1 big" id="w3H">Всё выключено</div><div class="b-sub"><span id="w3S">включи нужные службы или доверь сеть режиму Автоматически</span></div>' +
+    '<div class="b-ovcards">' +
+      '<div class="b-ovcard" id="w3Vpn"><div class="ci">' + ic('globe') + '</div><div><b>VPN</b><small id="w3VpnS">выключено</small></div><div class="b-chk">' + ic('check') + '</div></div>' +
+      '<div class="b-ovcard" id="w3Zap"><div class="ci">' + ic('shield') + '</div><div><b>Zapret</b><small id="w3ZapS">выключено</small></div><div class="b-chk">' + ic('check') + '</div></div>' +
+      '<div class="b-ovcard" id="w3Tg"><div class="ci">' + ic('link') + '</div><div><b>TgWsProxy</b><small id="w3TgS">выключено</small></div><div class="b-chk">' + ic('check') + '</div></div>' +
+    '</div>' +
+    '<div class="b-autorow"><div class="bpill" id="w3Auto">' + ic('check') + '<span>Автоматически</span></div></div>' +
+    '<div class="b-fixrow"><div class="bpill">' + ic('wrench') + '<span>Починить интернет</span></div></div>', 3);
+
+  var w4 = winShell('ov',
+    '<div class="bmain-aura warn on" id="w4Aura"></div>' +
+    '<div class="b-h1 big" id="w4H">Нет доступа к сети</div><div class="b-sub"><span id="w4S">сервер перестал отвечать · нажмите Починить интернет</span></div>' +
+    '<div class="b-ovcards">' +
+      '<div class="b-ovcard err" id="w4Vpn"><div class="ci">' + ic('globe') + '</div><div><b>VPN</b><small id="w4VpnS">сервер не отвечает</small></div><div class="b-chk">' + ic('check') + '</div></div>' +
+      '<div class="b-ovcard" id="w4Zap"><div class="ci">' + ic('shield') + '</div><div><b>Zapret</b><small id="w4ZapS">ожидание</small></div><div class="b-chk">' + ic('check') + '</div></div>' +
+      '<div class="b-ovcard" id="w4Tg"><div class="ci">' + ic('link') + '</div><div><b>TgWsProxy</b><small id="w4TgS">ожидание</small></div><div class="b-chk">' + ic('check') + '</div></div>' +
+    '</div>' +
+    '<div class="b-autorow"><div class="bpill on" id="w4Auto">' + ic('check') + '<span>Автоматически</span></div></div>' +
+    '<div class="b-fixrow"><div class="bpill" id="w4Fix">' + ic('wrench') + '<span id="w4FixT">Починить интернет</span></div></div>', 4);
+
+  $('#hBelt').innerHTML = w0 + w1 + w2 + w3 + w4;
+
+  function fitTutorial() {
+    var f = Math.min(1.04, (window.innerWidth - 36) / 900, (window.innerHeight - 185) / 560);
+    document.documentElement.style.setProperty('--afit', Math.max(0.36, f).toFixed(3));
+  }
+  fitTutorial();
+
+  // Manual click interactivity inside every tutorial window so user can click around freely!
+  function bindInteractiveClicks() {
+    // Window 0: VPN
+    $('#w0Pwr').onclick = function () {
+      var on = !this.classList.contains('on');
+      this.classList.toggle('on', on);
+      this.classList.remove('busy');
+      $('#w0Aura').classList.toggle('on', on);
+      $('#w0St').textContent = on ? 'Подключено' : 'Отключено';
+      $('#w0Sub').textContent = on ? 'Хельсинки · 36 мс · Раздельный' : 'Выберите сервер';
+    };
+    $('#w0Add').onclick = function () {
+      $('#w0Url').textContent = 'https://sub.blokirovka.app/vless-hy2-main';
+      $('#w0Cnt').textContent = '11 серверов';
+      $('#w0Cnt').style.color = 'var(--g)';
+    };
+    $$('#w0Srvs .b-srv').forEach(function (el) {
+      el.onclick = function () {
+        $$('#w0Srvs .b-srv').forEach(function (s) { s.classList.toggle('sel', s === el); });
+        $('#w0Pwr').classList.add('on');
+        $('#w0Aura').classList.add('on');
+        $('#w0St').textContent = 'Подключено';
+        $('#w0Sub').textContent = $('b', el).textContent + ' · ' + $('.ms', el).textContent;
+      };
+    });
+    $$('[data-w0m]').forEach(function (m) {
+      m.onclick = function () { $$('[data-w0m]').forEach(function (x) { x.classList.toggle('on', x === m); }); };
+    });
+
+    // Window 1: Zapret
+    $('#w1Pwr').onclick = function () {
+      var on = !this.classList.contains('on');
+      this.classList.toggle('on', on);
+      $('#w1Aura').classList.toggle('on', on);
+      $('#w1St').textContent = on ? 'Подключено' : 'Отключено';
+      $('#w1Sub').textContent = on ? 'профиль general (ALT11)' : 'Остановлен';
+    };
+    $$('#w1Profs .b-prof').forEach(function (el) {
+      el.onclick = function () {
+        $$('#w1Profs .b-prof').forEach(function (x) { x.classList.toggle('sel', x === el); });
+        $('#w1Pwr').classList.add('on');
+        $('#w1Aura').classList.add('on');
+        $('#w1St').textContent = 'Подключено';
+        $('#w1Sub').textContent = 'профиль ' + el.textContent;
+      };
+    });
+
+    // Window 2: TgWsProxy
+    $('#w2Pwr').onclick = function () {
+      var on = !this.classList.contains('on');
+      this.classList.toggle('on', on);
+      $('#w2Aura').classList.toggle('on', on);
+      $('#w2St').textContent = on ? 'Подключено' : 'Отключено';
+      $('#w2Sub').textContent = on ? 'Быстрый Cloudflare · 127.0.0.1:1080' : 'Остановлен';
+    };
+    $$('[data-w2m]').forEach(function (m) {
+      m.onclick = function () { $$('[data-w2m]').forEach(function (x) { x.classList.toggle('on', x === m); }); };
+    });
+
+    // Window 3 & 4: Overview cards & buttons
+    ['w3Vpn', 'w3Zap', 'w3Tg', 'w4Vpn', 'w4Zap', 'w4Tg'].forEach(function (id) {
+      $('#' + id).onclick = function () {
+        this.classList.remove('err', 'busy');
+        var on = !this.classList.contains('on');
+        this.classList.toggle('on', on);
+        $('small', this).textContent = on ? 'работает' : 'выключено';
+      };
+    });
+    $('#w3Auto').onclick = function () {
+      var on = !this.classList.contains('on');
+      this.classList.toggle('on', on);
+      ['w3Vpn', 'w3Zap', 'w3Tg'].forEach(function (id) { $('#' + id).classList.toggle('on', on); });
+      $('#w3H').textContent = on ? 'Интернет под контролем' : 'Всё выключено';
+      $('#w3Aura').classList.toggle('on', on);
+    };
+    $('#w4Fix').onclick = function () {
+      $('#w4Aura').classList.remove('warn');
+      $('#w4Aura').classList.add('on');
+      $('#w4H').textContent = 'Всё работает';
+      $('#w4S').textContent = 'маршрут восстановлен · работают все службы';
+      ['w4Vpn', 'w4Zap', 'w4Tg'].forEach(function (id) {
+        var c = $('#' + id);
+        c.classList.remove('err', 'busy');
+        c.classList.add('on');
+      });
+      $('#w4VpnS').textContent = 'Хельсинки · 36 мс';
+      $('#w4ZapS').textContent = 'профиль general (ALT11)';
+      $('#w4TgS').textContent = 'Быстрый Cloudflare';
+    };
+  }
+  bindInteractiveClicks();
+
+  // Helper to position scrubbed cursor along waypoints [(t, x, y, clickAt)]
+  function scrubCursor(idx, localP, pts) {
+    var cur = $('#scur' + idx);
+    var ring = $('#sring' + idx);
+    var seg = pts[0];
+    var next = pts[pts.length - 1];
+    for (var i = 0; i < pts.length - 1; i++) {
+      if (localP >= pts[i][0] && localP <= pts[i + 1][0]) {
+        seg = pts[i];
+        next = pts[i + 1];
+        break;
+      }
+    }
+    var k = smooth((localP - seg[0]) / Math.max(0.001, next[0] - seg[0]));
+    var x = lerp(seg[1], next[1], k);
+    var y = lerp(seg[2], next[2], k);
+
+    // Check if near any click pulse point
+    var pulse = 0;
+    pts.forEach(function (pt) {
+      if (pt[3]) {
+        var d = Math.abs(localP - pt[0]);
+        if (d < 0.06) pulse = Math.max(pulse, 1 - d / 0.06);
+      }
+    });
+
+    var sc = 1 - pulse * 0.16;
+    cur.style.opacity = (localP > 0.02 && localP < 0.98) ? '1' : '0';
+    cur.style.transform = 'translate3d(' + x.toFixed(1) + 'px,' + y.toFixed(1) + 'px,0) scale(' + sc.toFixed(3) + ')';
+    ring.style.opacity = (pulse * 0.9).toFixed(3);
+    ring.style.transform = 'scale(' + (0.6 + pulse * 1.4).toFixed(2) + ')';
+  }
+
+  var TUT_META = [
+    ['1. Подписка и запуск VPN', 'Вставляем подписку по кнопке «+», выбираем сервер Хельсинки и включаем раздельный режим'],
+    ['2. Обход блокировок Zapret', 'Выбираем рабочий профиль general (ALT11) и запускаем обход DPI без bat-файлов'],
+    ['3. Встроенный TgWsProxy', 'Переключаем на «Быстрый» (256 КБ · 4 потока) и запускаем локальный прокси для Telegram'],
+    ['4. Режим «Автоматически»', 'Одно нажатие включает контроль сети: все три модуля поднимаются и работают сообща'],
+    ['5. Кнопка «Починить интернет»', 'Если сервер лёг и нет доступа к сети, одна кнопка перепроверяет маршрут и всё чинит']
+  ];
+
+  // Scrub each slide's internal UI strictly from localP (0..1)
+  function scrubSlide0(p) {
+    scrubCursor(0, p, [
+      [0.00, 680, 260, 0],
+      [0.20, 796, 152, 1], // '+' button
+      [0.48, 220, 412, 1], // Helsinki server tile
+      [0.74, 82, 154, 1],  // Power button
+      [1.00, 140, 190, 0]
+    ]);
+    var added = p >= 0.20;
+    $('#w0Url').textContent = added ? 'https://sub.blokirovka.app/vless-hy2-main' : 'Нажми «+», чтобы вставить ссылку подписки или vless://';
+    $('#w0Cnt').textContent = added ? '11 серверов' : '0 серверов';
+    $('#w0Cnt').style.color = added ? 'var(--g)' : 'var(--dim)';
+
+    var srvPicked = p >= 0.48;
+    $$('#w0Srvs .b-srv').forEach(function (el, i) { el.classList.toggle('sel', srvPicked && i === 0); });
+
+    var pwr = $('#w0Pwr');
+    var busy = p >= 0.72 && p < 0.85;
+    var on = p >= 0.85;
+    pwr.classList.toggle('busy', busy);
+    pwr.classList.toggle('on', on);
+    $('#w0Ring').style.transform = 'rotate(' + (p * 1080).toFixed(0) + 'deg)';
+    $('#w0Aura').classList.toggle('on', on);
+    $('#w0St').textContent = on ? 'Подключено' : busy ? 'Запуск...' : 'Отключено';
+    $('#w0Sub').textContent = on ? 'Хельсинки · 36 мс · VLESS Reality' : busy ? 'Проверяю соединение...' : srvPicked ? 'Выбран: Хельсинки' : 'Добавь подписку или выбери сервер';
+  }
+
+  function scrubSlide1(p) {
+    scrubCursor(1, p, [
+      [0.00, 620, 320, 0],
+      [0.34, 410, 318, 1], // general (ALT11)
+      [0.68, 82, 154, 1],  // Power button
+      [1.00, 150, 185, 0]
+    ]);
+    var picked = p >= 0.34;
+    $$('#w1Profs .b-prof').forEach(function (el, i) { el.classList.toggle('sel', picked && i === 1); });
+    var busy = p >= 0.66 && p < 0.80;
+    var on = p >= 0.80;
+    $('#w1Pwr').classList.toggle('busy', busy);
+    $('#w1Pwr').classList.toggle('on', on);
+    $('#w1Ring').style.transform = 'rotate(' + (p * 1080).toFixed(0) + 'deg)';
+    $('#w1Aura').classList.toggle('on', on);
+    $('#w1St').textContent = on ? 'Подключено' : busy ? 'Запуск фильтра...' : 'Отключено';
+    $('#w1Sub').textContent = on ? 'профиль general (ALT11) · YouTube и Discord работают' : picked ? 'Выбран профиль general (ALT11)' : 'Выбери профиль или нажми Подобрать лучший';
+  }
+
+  function scrubSlide2(p) {
+    scrubCursor(2, p, [
+      [0.00, 420, 300, 0],
+      [0.32, 680, 268, 1], // Быстрый (256 КБ · 4 потока)
+      [0.66, 82, 154, 1],  // Power button
+      [0.92, 684, 152, 1], // Добавить в Telegram
+      [1.00, 684, 152, 0]
+    ]);
+    var fast = p >= 0.32;
+    $$('[data-w2m]').forEach(function (m, i) { m.classList.toggle('on', fast ? i === 2 : i === 1); });
+    var busy = p >= 0.64 && p < 0.78;
+    var on = p >= 0.78;
+    $('#w2Pwr').classList.toggle('busy', busy);
+    $('#w2Pwr').classList.toggle('on', on);
+    $('#w2Ring').style.transform = 'rotate(' + (p * 980).toFixed(0) + 'deg)';
+    $('#w2Aura').classList.toggle('on', on);
+    $('#w2St').textContent = on ? 'Подключено' : busy ? 'Запуск...' : 'Отключено';
+    $('#w2Sub').textContent = on ? 'Быстрый Cloudflare · 127.0.0.1:1080' : 'Встроенный локальный прокси для Telegram';
+    $('#w2AddTg').classList.toggle('on', p >= 0.90);
+    $('#w2Rec').textContent = on ? 'Восстановлено: 4' : 'Восстановлено: 0';
+  }
+
+  function scrubSlide3(p) {
+    scrubCursor(3, p, [
+      [0.00, 620, 380, 0],
+      [0.34, 420, 330, 1], // Автоматически button
+      [1.00, 460, 360, 0]
+    ]);
+    var autoOn = p >= 0.34;
+    $('#w3Auto').classList.toggle('on', autoOn);
+    var zOn = p >= 0.48, tOn = p >= 0.62, vOn = p >= 0.78;
+    $('#w3Zap').classList.toggle('on', zOn);
+    $('#w3ZapS').textContent = zOn ? 'профиль general (ALT11)' : 'выключено';
+    $('#w3Tg').classList.toggle('on', tOn);
+    $('#w3TgS').textContent = tOn ? 'Быстрый Cloudflare' : 'выключено';
+    $('#w3Vpn').classList.toggle('busy', p >= 0.64 && !vOn);
+    $('#w3Vpn').classList.toggle('on', vOn);
+    $('#w3VpnS').textContent = vOn ? 'Хельсинки · 36 мс' : (p >= 0.64 ? 'подключаю...' : 'выключено');
+
+    $('#w3Aura').classList.toggle('on', zOn || tOn || vOn);
+    $('#w3H').textContent = vOn ? 'Интернет под контролем' : autoOn ? 'Проверяю сеть...' : 'Всё выключено';
+    $('#w3S').textContent = vOn ? 'работают все службы · проверено только что' : autoOn ? 'поднимаю нужные модули по очереди' : 'включи нужные службы или доверь сеть режиму Автоматически';
+  }
+
+  function scrubSlide4(p) {
+    scrubCursor(4, p, [
+      [0.00, 560, 290, 0],
+      [0.30, 420, 468, 1], // Починить интернет
+      [1.00, 470, 410, 0]
+    ]);
+    var fixing = p >= 0.30 && p < 0.72;
+    var fixed = p >= 0.72;
+    var aura = $('#w4Aura');
+    aura.classList.toggle('warn', !fixed);
+    aura.classList.add('on');
+
+    $('#w4Fix').classList.toggle('busy', fixing);
+    $('#w4Fix').classList.toggle('on', fixed);
+    $('#w4FixT').textContent = fixed ? 'Всё работает' : fixing ? 'Переключаю сервер...' : 'Починить интернет';
+
+    var cV = $('#w4Vpn'), cZ = $('#w4Zap'), cT = $('#w4Tg');
+    cV.classList.toggle('err', !fixing && !fixed);
+    cV.classList.toggle('busy', fixing);
+    cV.classList.toggle('on', fixed);
+    $('#w4VpnS').textContent = fixed ? 'Хельсинки · 36 мс' : fixing ? 'переключаю узел...' : 'сервер не отвечает';
+
+    cZ.classList.toggle('on', fixing || fixed);
+    $('#w4ZapS').textContent = (fixing || fixed) ? 'профиль general (ALT11)' : 'ожидание';
+    cT.classList.toggle('on', fixed);
+    $('#w4TgS').textContent = fixed ? 'Быстрый Cloudflare' : 'ожидание';
+
+    $('#w4H').textContent = fixed ? 'Интернет под контролем' : fixing ? 'Проверяю сеть' : 'Нет доступа к сети';
+    $('#w4S').textContent = fixed ? 'работают все службы · резервный сервер подключён' : fixing ? 'перезапускаю обход и подбираю живой узел...' : 'сервер перестал отвечать · нажмите Починить интернет';
+  }
+
+  var SLIDE_SCRUBBERS = [scrubSlide0, scrubSlide1, scrubSlide2, scrubSlide3, scrubSlide4];
+
+  function setupTutorialScrub() {
+    var belt = $('#hBelt');
+    var pills = $$('#tutPills .tut-pill');
+
+    // 5 play zones + 4 horizontal slide transitions = 9 segments
+    // Each Play zone = 0.148, each Horizontal transition = 0.065 -> 5*0.148 + 4*0.065 = 0.74 + 0.26 = 1.00!
+    var PLAY = 0.148, TRANS = 0.065, STEP = PLAY + TRANS;
+
+    pills.forEach(function (btn) {
+      btn.onclick = function () {
+        var idx = +btn.dataset.jump;
+        var tr = $('#appTrack');
+        var top = tr.getBoundingClientRect().top + window.scrollY;
+        var span = tr.offsetHeight - window.innerHeight;
+        var targetP = idx * STEP + PLAY * 0.85;
+        lenis.scrollTo(top + span * Math.min(0.99, targetP), { duration: 1.2 });
+      };
+    });
+
+    ScrollTrigger.create({
+      trigger: '#appTrack',
+      start: 'top top',
+      end: 'bottom bottom',
+      scrub: 0.45,
+      onUpdate: function (self) {
+        var p = self.progress;
+        var slidePos = 0; // continuous 0.0 .. 4.0 horizontal index
+        var activeIdx = 0;
+
+        for (var i = 0; i < 5; i++) {
+          var s0 = i * STEP;
+          var sPlayEnd = s0 + PLAY;
+          var sTransEnd = sPlayEnd + TRANS;
+
+          if (p <= s0) {
+            SLIDE_SCRUBBERS[i](0);
+          } else if (p <= sPlayEnd) {
+            var lp = (p - s0) / PLAY;
+            SLIDE_SCRUBBERS[i](lp);
+            slidePos = i;
+            activeIdx = i;
+          } else {
+            SLIDE_SCRUBBERS[i](1);
+            if (i < 4 && p <= sTransEnd) {
+              var tp = smooth((p - sPlayEnd) / TRANS);
+              slidePos = i + tp;
+              activeIdx = tp < 0.5 ? i : i + 1;
+            } else if (i === 4) {
+              slidePos = 4;
+              activeIdx = 4;
+            }
+          }
+        }
+
+        var fit = parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--afit')) || 1;
+        var stride = (900 + 96) * fit;
+        var tx = -slidePos * stride;
+        // Subtle 3D velocity tilt during horizontal window handoff
+        var frac = slidePos - Math.floor(slidePos);
+        var tiltY = Math.sin(frac * Math.PI) * -7;
+        belt.style.transform = 'translate3d(' + tx.toFixed(1) + 'px,0,0) rotateY(' + tiltY.toFixed(2) + 'deg)';
+
+        $('#tutH').textContent = TUT_META[activeIdx][0];
+        $('#tutP').textContent = TUT_META[activeIdx][1];
+        pills.forEach(function (b, k) { b.classList.toggle('on', k === activeIdx); });
+      }
+    });
+  }
+
+  /* =========================================================
+     6. STAGE 3: SCROLL-UNPACKED COMPARISON (EMERGES FROM 3D LOCK)
+     ========================================================= */
+  function setupComparisonScrub() {
+    var bad = $('#cmpBad'), good = $('#cmpGood');
+    var barBad = $('#ramBarBad'), barGood = $('#ramBarGood');
+    var valBad = $('#ramValBad'), valGood = $('#ramValGood');
+
+    ScrollTrigger.create({
+      trigger: '#cmpTrack',
+      start: 'top 65%',
+      end: 'bottom bottom',
+      scrub: 0.5,
+      onUpdate: function (self) {
+        var k = smooth(clamp01(self.progress / 0.52));
+        // Both columns emerge outward from the central 3D lock (#cmpLockHub)!
+        bad.style.opacity = k.toFixed(3);
+        bad.style.transform = 'translate3d(' + ((1 - k) * 160).toFixed(1) + 'px,0,0) scale(' + lerp(0.84, 1, k).toFixed(3) + ')';
+        good.style.opacity = k.toFixed(3);
+        good.style.transform = 'translate3d(' + ((1 - k) * -160).toFixed(1) + 'px,0,0) scale(' + lerp(0.84, 1, k).toFixed(3) + ')';
+
+        var kb = smooth(clamp01((self.progress - 0.18) / 0.45));
+        barBad.style.width = (kb * 92).toFixed(1) + '%';
+        barGood.style.width = (kb * 9.2).toFixed(1) + '%';
+        valBad.textContent = Math.round(kb * 237) + ' МБ';
+        valGood.textContent = Math.round(kb * 22) + ' МБ';
+      }
+    });
+  }
+
+  /* =========================================================
+     7. STAGE 4: AUTO ROUTING SCRUBBED THROUGH CENTRAL 3D LOCK
+     ========================================================= */
+  function setupAutoScrub() {
+    ScrollTrigger.create({
+      trigger: '#autoTrack',
+      start: 'top 45%',
+      end: 'bottom bottom',
+      scrub: 0.4,
+      onUpdate: function (self) {
+        var p = self.progress;
+        for (var i = 0; i < 4; i++) {
+          var on = p > (0.08 + i * 0.16);
+          $('#as' + i).classList.toggle('lit', on);
+          $('#ad' + i).classList.toggle('lit', on);
+          $('#aw' + i).style.opacity = on ? '1' : '0';
+        }
+      }
+    });
+  }
+
+  /* =========================================================
+     8. STAGE 5: SMART PICK & GAME MODE SCROLL ANIMATIONS
+     ========================================================= */
+  var PICK_DATA = [
+    { flg: FLG.fi, name: 'Хельсинки · VLESS', ms: 36, w: 28, best: true },
+    { flg: FLG.fr, name: 'Франция · VLESS', ms: 41, w: 34 },
+    { flg: FLG.de, name: 'Германия · Hysteria2', ms: 48, w: 42 },
+    { flg: FLG.it, name: 'Италия · VLESS', ms: 0, w: 100, dead: true },
+    { flg: FLG.us, name: 'США · Hysteria2', ms: 121, w: 82 }
+  ];
+
+  function renderPickRows() {
+    $('#pickRows').innerHTML = PICK_DATA.map(function (r, i) {
+      return '<div class="p-row" id="prow' + i + '">' + r.flg + '<span>' + r.name + '</span><div class="p-bar"><i id="pbar' + i + '"></i></div><span class="p-ms" id="pms' + i + '">...</span></div>';
+    }).join('');
+  }
+  renderPickRows();
+
+  function applyPickProgress(p) {
+    PICK_DATA.forEach(function (r, i) {
+      var rp = clamp01((p - i * 0.14) / 0.28);
+      var row = $('#prow' + i);
+      var bar = $('#pbar' + i);
+      var ms = $('#pms' + i);
+      bar.style.width = (rp * r.w).toFixed(1) + '%';
+      row.classList.toggle('best', !!r.best && rp >= 0.95);
+      row.classList.toggle('dead', !!r.dead && rp >= 0.95);
+      if (rp < 0.2) ms.textContent = 'ожидание';
+      else if (rp < 0.95) ms.textContent = 'проверка...';
+      else ms.textContent = r.dead ? 'нет ответа' : (r.ms + ' мс');
+    });
+    $('#pickFt').textContent = p >= 0.85
+      ? 'Выбран лучший сервер: Хельсинки · 36 мс (неработающие отброшены)'
+      : 'Проверяю задержку и доступность серверов...';
+  }
+
+  ScrollTrigger.create({
+    trigger: '#pickSec',
+    start: 'top 80%',
+    end: 'bottom 45%',
+    scrub: 0.5,
+    onUpdate: function (self) { applyPickProgress(self.progress); }
+  });
+
+  $('#btnRePick').onclick = function () {
+    var o = { v: 0 };
+    gsap.to(o, { v: 1, duration: 1.4, ease: 'power2.out', onUpdate: function () { applyPickProgress(o.v); } });
+  };
+
+  ScrollTrigger.create({
+    trigger: '#gameSec',
+    start: 'top 78%',
+    end: 'center center',
+    scrub: 0.5,
+    onUpdate: function (self) {
+      var k = smooth(self.progress);
+      $('#gameOldLine').style.opacity = (1 - k * 0.88).toFixed(2);
+      $('#gameDirectGroup').style.opacity = k.toFixed(2);
+    }
+  });
+
+  /* =========================================================
+     9. INIT
+     ========================================================= */
+  window.addEventListener('resize', function () {
+    onResize();
+    ScrollTrigger.refresh();
+  });
+  onResize();
+  setupHeroScrub();
+  setupTutorialScrub();
+  setupComparisonScrub();
+  setupAutoScrub();
+  renderLockFrame();
 })();
 </script>
 </body>
