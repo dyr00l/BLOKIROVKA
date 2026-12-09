@@ -1,6 +1,6 @@
 #![windows_subsystem = "windows"]
 
-//! Автономный установщик `BLOKIROVKA-Setup.exe` (один файл для передачи другу).
+//! Автономный установщик `BLOKIROVKA-Setup.exe` со стандартным окном Windows 11 (`TaskDialogIndirect`).
 //!
 //! Вшивает `blokirovka.exe`, `WinDivert.dll` и `WinDivert64.sys`, ставит их в
 //! `%LOCALAPPDATA%\Programs\BLOKIROVKA`, создаёт ярлыки и при выданных правах
@@ -12,7 +12,16 @@ use std::process::Command;
 use std::sync::{Arc, Mutex};
 
 use base64::Engine;
-use eframe::egui;
+use windows_sys::Win32::Foundation::{HWND, LPARAM, S_OK, WPARAM};
+use windows_sys::core::BOOL;
+use windows_sys::Win32::UI::Controls::{
+    TASKDIALOGCONFIG, TASKDIALOG_BUTTON, TDE_CONTENT, TDF_ALLOW_DIALOG_CANCELLATION,
+    TDF_CALLBACK_TIMER, TDF_SHOW_MARQUEE_PROGRESS_BAR, TDF_USE_COMMAND_LINKS,
+    TDF_VERIFICATION_FLAG_CHECKED, TDM_CLICK_BUTTON, TDM_SET_BUTTON_ELEVATION_REQUIRED_STATE,
+    TDM_SET_ELEMENT_TEXT, TDM_SET_MARQUEE_PROGRESS_BAR, TDN_CREATED, TDN_TIMER,
+    TDCBF_CANCEL_BUTTON, TDCBF_OK_BUTTON, TD_ERROR_ICON, TD_INFORMATION_ICON, TaskDialogIndirect,
+};
+use windows_sys::Win32::UI::WindowsAndMessaging::{IDCANCEL, IDOK, SendMessageW};
 use winreg::RegKey;
 use winreg::enums::{HKEY_CURRENT_USER, KEY_SET_VALUE};
 
@@ -20,14 +29,15 @@ const CREATE_NO_WINDOW: u32 = 0x0800_0000;
 const PAYLOAD_EXE: &[u8] = include_bytes!("../../target/release/blokirovka.exe");
 const PAYLOAD_DLL: &[u8] = include_bytes!("../../vendor/windivert/x64/WinDivert.dll");
 const PAYLOAD_SYS: &[u8] = include_bytes!("../../vendor/windivert/x64/WinDivert64.sys");
-const FONT_REGULAR: &[u8] = include_bytes!("../../assets/fonts/Inter-Regular.ttf");
-const FONT_MEDIUM: &[u8] = include_bytes!("../../assets/fonts/Inter-Medium.ttf");
-const FONT_SEMIBOLD: &[u8] = include_bytes!("../../assets/fonts/Inter-SemiBold.ttf");
 
 const LAUNCH_TASK: &str = r"Blokirovka\Launch";
 const FAST_AUTOSTART_TASK: &str = r"Blokirovka\FastAutostart";
 const TASK_REV: &str = "v3";
 const FAST_TASK_REV: &str = "fast-v1";
+
+const BTN_INSTALL_ADMIN: i32 = 100;
+const BTN_INSTALL_USER: i32 = 101;
+const BTN_RETRY: i32 = 102;
 
 #[derive(Clone)]
 struct InstallOpts {
@@ -46,234 +56,313 @@ impl Default for InstallOpts {
     }
 }
 
-#[derive(Clone)]
-enum Stage {
-    Ready,
-    Installing(String),
-    Done(PathBuf),
-    Error(String),
+fn wide(s: &str) -> Vec<u16> {
+    s.encode_utf16().chain(std::iter::once(0)).collect()
 }
 
-struct SetupApp {
-    opts: InstallOpts,
-    stage: Arc<Mutex<Stage>>,
-    is_admin: bool,
-    install_dir: PathBuf,
-    auto_started: bool,
-}
-
-impl SetupApp {
-    fn new(cc: &eframe::CreationContext<'_>, opts: InstallOpts, auto_install: bool) -> Self {
-        apply_style(&cc.egui_ctx);
-        let install_dir = dirs::data_local_dir()
-            .unwrap_or_else(|| PathBuf::from("."))
-            .join("Programs")
-            .join("BLOKIROVKA");
-        let app = Self {
-            opts,
-            stage: Arc::new(Mutex::new(Stage::Ready)),
-            is_admin: is_admin(),
-            install_dir,
-            auto_started: false,
+/// Активирует Common Controls v6 через Activation Context, чтобы `TaskDialogIndirect`
+/// всегда открывался в нативном стиле Windows 11 без конфликтов манифестов линкера.
+fn enable_visual_styles() {
+    #[repr(C)]
+    #[allow(non_snake_case)]
+    struct ActCtxW {
+        cbSize: u32,
+        dwFlags: u32,
+        lpSource: *const u16,
+        wProcessorArchitecture: u16,
+        wLangId: u16,
+        lpAssemblyDirectory: *const u16,
+        lpResourceName: *const u16,
+        lpApplicationName: *const u16,
+        hModule: isize,
+    }
+    #[link(name = "kernel32")]
+    unsafe extern "system" {
+        fn CreateActCtxW(pActCtx: *const ActCtxW) -> isize;
+        fn ActivateActCtx(hActCtx: isize, lpCookie: *mut usize) -> i32;
+    }
+    let manifest_path = std::env::temp_dir().join("blokirovka-comctl6.manifest");
+    let xml = r#"<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<assembly xmlns="urn:schemas-microsoft-com:asm.v1" manifestVersion="1.0">
+  <dependency>
+    <dependentAssembly>
+      <assemblyIdentity type="win32" name="Microsoft.Windows.Common-Controls" version="6.0.0.0" processorArchitecture="*" publicKeyToken="6595b64144ccf1df" language="*"/>
+    </dependentAssembly>
+  </dependency>
+</assembly>"#;
+    if std::fs::write(&manifest_path, xml).is_ok() {
+        let src = wide(&manifest_path.display().to_string());
+        let ctx = ActCtxW {
+            cbSize: std::mem::size_of::<ActCtxW>() as u32,
+            dwFlags: 0,
+            lpSource: src.as_ptr(),
+            wProcessorArchitecture: 0,
+            wLangId: 0,
+            lpAssemblyDirectory: std::ptr::null(),
+            lpResourceName: std::ptr::null(),
+            lpApplicationName: std::ptr::null(),
+            hModule: 0,
         };
-        if auto_install {
-            app.start_install(cc.egui_ctx.clone());
-        }
-        app
-    }
-
-    fn start_install(&self, ctx: egui::Context) {
-        if self.opts.admin_autostart && !self.is_admin {
-            if let Err(err) = relaunch_as_admin(&self.opts) {
-                *self.stage.lock().unwrap_or_else(|e| e.into_inner()) =
-                    Stage::Error(format!("Не удалось запросить права: {err}"));
-                return;
+        unsafe {
+            let h = CreateActCtxW(&ctx);
+            if h != -1 && h != 0 {
+                let mut cookie = 0usize;
+                let _ = ActivateActCtx(h, &mut cookie);
             }
-            std::process::exit(0);
         }
-
-        let stage = self.stage.clone();
-        let opts = self.opts.clone();
-        let install_dir = self.install_dir.clone();
-        let admin = self.is_admin;
-        *stage.lock().unwrap_or_else(|e| e.into_inner()) =
-            Stage::Installing("Подготовка файлов…".into());
-        std::thread::spawn(move || {
-            let res = run_install(&install_dir, &opts, admin, |msg| {
-                *stage.lock().unwrap_or_else(|e| e.into_inner()) = Stage::Installing(msg.into());
-                ctx.request_repaint();
-            });
-            *stage.lock().unwrap_or_else(|e| e.into_inner()) = match res {
-                Ok(exe) => Stage::Done(exe),
-                Err(err) => Stage::Error(format!("{err:#}")),
-            };
-            ctx.request_repaint();
-        });
+        let _ = std::fs::remove_file(&manifest_path);
     }
 }
 
-impl eframe::App for SetupApp {
-    fn update(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
-        if !self.auto_started {
-            self.auto_started = true;
+struct ProgressState {
+    status: String,
+    done: Option<Result<PathBuf, String>>,
+    closed: bool,
+}
+
+unsafe extern "system" fn welcome_callback(
+    hwnd: HWND,
+    msg: u32,
+    _wparam: WPARAM,
+    _lparam: LPARAM,
+    lp_ref_data: isize,
+) -> windows_sys::core::HRESULT {
+    if msg == TDN_CREATED as u32 && lp_ref_data == 0 {
+        unsafe {
+            SendMessageW(
+                hwnd,
+                TDM_SET_BUTTON_ELEVATION_REQUIRED_STATE as u32,
+                BTN_INSTALL_ADMIN as WPARAM,
+                1,
+            );
         }
-        let stage = self.stage.lock().unwrap_or_else(|e| e.into_inner()).clone();
-        let panel = egui::CentralPanel::default().frame(
-            egui::Frame::new()
-                .fill(egui::Color32::from_rgb(8, 9, 12))
-                .inner_margin(egui::Margin::same(24)),
+    }
+    S_OK
+}
+
+unsafe extern "system" fn progress_callback(
+    hwnd: HWND,
+    msg: u32,
+    _wparam: WPARAM,
+    _lparam: LPARAM,
+    lp_ref_data: isize,
+) -> windows_sys::core::HRESULT {
+    let state_ptr = lp_ref_data as *const Mutex<ProgressState>;
+    if state_ptr.is_null() {
+        return S_OK;
+    }
+    let state = unsafe { &*state_ptr };
+    if msg == TDN_CREATED as u32 {
+        unsafe {
+            SendMessageW(hwnd, TDM_SET_MARQUEE_PROGRESS_BAR as u32, 1, 0);
+        }
+    } else if msg == TDN_TIMER as u32 {
+        let (status, finished) = {
+            let mut g = state.lock().unwrap_or_else(|e| e.into_inner());
+            let fin = g.done.is_some() && !g.closed;
+            if fin {
+                g.closed = true;
+            }
+            (g.status.clone(), fin)
+        };
+        let w = wide(&status);
+        unsafe {
+            SendMessageW(
+                hwnd,
+                TDM_SET_ELEMENT_TEXT as u32,
+                TDE_CONTENT as WPARAM,
+                w.as_ptr() as LPARAM,
+            );
+            if finished {
+                SendMessageW(hwnd, TDM_CLICK_BUTTON as u32, IDCANCEL as WPARAM, 0);
+            }
+        }
+    }
+    S_OK
+}
+
+fn show_welcome_dialog(install_dir: &Path, admin: bool) -> Option<InstallOpts> {
+    let title = wide("Установка BLOKIROVKA");
+    let main_inst = wide("Установить BLOKIROVKA");
+    let content = wide(&format!(
+        "VPN, Zapret и TgWsProxy в одном приложении.\nПапка установки: {}",
+        install_dir.display()
+    ));
+    let verify = wide("Создать ярлыки в меню «Пуск» и на Рабочем столе");
+    let lbl_admin = wide("Установить (рекомендуется)\nДля системного TUN (VPN), Zapret и автозапуска");
+    let lbl_user = wide("Установить без прав администратора\nТолько локальный прокси и TgWsProxy");
+
+    let buttons = [
+        TASKDIALOG_BUTTON {
+            nButtonID: BTN_INSTALL_ADMIN,
+            pszButtonText: lbl_admin.as_ptr(),
+        },
+        TASKDIALOG_BUTTON {
+            nButtonID: BTN_INSTALL_USER,
+            pszButtonText: lbl_user.as_ptr(),
+        },
+    ];
+
+    let mut cfg: TASKDIALOGCONFIG = unsafe { std::mem::zeroed() };
+    cfg.cbSize = std::mem::size_of::<TASKDIALOGCONFIG>() as u32;
+    cfg.dwFlags = TDF_USE_COMMAND_LINKS
+        | TDF_ALLOW_DIALOG_CANCELLATION
+        | TDF_VERIFICATION_FLAG_CHECKED;
+    cfg.dwCommonButtons = TDCBF_CANCEL_BUTTON;
+    cfg.pszWindowTitle = title.as_ptr();
+    cfg.pszMainInstruction = main_inst.as_ptr();
+    cfg.pszContent = content.as_ptr();
+    cfg.pszVerificationText = verify.as_ptr();
+    cfg.cButtons = buttons.len() as u32;
+    cfg.pButtons = buttons.as_ptr();
+    cfg.nDefaultButton = BTN_INSTALL_ADMIN;
+    cfg.pfCallback = Some(welcome_callback);
+    cfg.lpCallbackData = if admin { 1 } else { 0 };
+
+    let mut clicked: i32 = 0;
+    let mut verified: BOOL = 0;
+    let hr = unsafe {
+        TaskDialogIndirect(
+            &cfg,
+            &mut clicked,
+            std::ptr::null_mut(),
+            &mut verified,
+        )
+    };
+    if hr != S_OK || clicked == IDCANCEL {
+        return None;
+    }
+    Some(InstallOpts {
+        admin_autostart: clicked == BTN_INSTALL_ADMIN,
+        shortcuts: verified != 0,
+        launch_after: false,
+    })
+}
+
+fn run_install_with_dialog(
+    install_dir: &Path,
+    opts: &InstallOpts,
+    admin: bool,
+) -> Result<PathBuf, String> {
+    let state = Arc::new(Mutex::new(ProgressState {
+        status: "Подготовка файлов…".into(),
+        done: None,
+        closed: false,
+    }));
+    let state_bg = state.clone();
+    let dir_bg = install_dir.to_path_buf();
+    let opts_bg = opts.clone();
+    std::thread::spawn(move || {
+        let res = run_install(&dir_bg, &opts_bg, admin, |msg| {
+            state_bg.lock().unwrap_or_else(|e| e.into_inner()).status = msg.to_string();
+        })
+        .map_err(|e| format!("{e:#}"));
+        state_bg.lock().unwrap_or_else(|e| e.into_inner()).done = Some(res);
+    });
+
+    let title = wide("Установка BLOKIROVKA");
+    let main_inst = wide("Устанавливаю BLOKIROVKA…");
+    let content = wide("Подождите несколько секунд.");
+    let mut cfg: TASKDIALOGCONFIG = unsafe { std::mem::zeroed() };
+    cfg.cbSize = std::mem::size_of::<TASKDIALOGCONFIG>() as u32;
+    cfg.dwFlags = TDF_SHOW_MARQUEE_PROGRESS_BAR | TDF_CALLBACK_TIMER;
+    cfg.dwCommonButtons = TDCBF_CANCEL_BUTTON;
+    cfg.pszWindowTitle = title.as_ptr();
+    cfg.pszMainInstruction = main_inst.as_ptr();
+    cfg.pszContent = content.as_ptr();
+    cfg.pfCallback = Some(progress_callback);
+    cfg.lpCallbackData = Arc::as_ptr(&state) as isize;
+
+    unsafe {
+        TaskDialogIndirect(
+            &cfg,
+            std::ptr::null_mut(),
+            std::ptr::null_mut(),
+            std::ptr::null_mut(),
         );
-        panel.show(ctx, |ui| {
-            ui.label(
-                egui::RichText::new("УСТАНОВКА")
-                    .size(10.5)
-                    .color(egui::Color32::from_rgb(140, 147, 162)),
-            );
-            ui.add_space(4.0);
-            ui.label(
-                egui::RichText::new("BLOKIROVKA")
-                    .size(26.0)
-                    .color(egui::Color32::from_rgb(242, 244, 248)),
-            );
-            ui.label(
-                egui::RichText::new("VPN + Zapret + TgWsProxy в одном приложении")
-                    .size(12.5)
-                    .color(egui::Color32::from_rgb(140, 147, 162)),
-            );
-            ui.add_space(16.0);
+    }
 
-            let card = egui::Frame::new()
-                .fill(egui::Color32::from_rgb(16, 18, 23))
-                .stroke(egui::Stroke::new(1.0_f32, egui::Color32::from_rgb(29, 33, 40)))
-                .corner_radius(egui::CornerRadius::same(16))
-                .inner_margin(egui::Margin::same(16));
-            card.show(ui, |ui| {
-                ui.set_width(ui.available_width());
-                let editable = matches!(stage, Stage::Ready | Stage::Error(_));
-                ui.add_enabled_ui(editable, |ui| {
-                    ui.checkbox(
-                        &mut self.opts.admin_autostart,
-                        "Выдать права администратора и быстрый автозапуск",
-                    );
-                    ui.add_space(6.0);
-                    ui.checkbox(
-                        &mut self.opts.shortcuts,
-                        "Создать ярлыки в меню «Пуск» и на Рабочем столе",
-                    );
-                    ui.add_space(6.0);
-                    ui.checkbox(
-                        &mut self.opts.launch_after,
-                        "Запустить BLOKIROVKA сразу после установки",
-                    );
-                });
-                ui.add_space(10.0);
-                ui.label(
-                    egui::RichText::new(format!("Папка: {}", self.install_dir.display()))
-                        .size(11.5)
-                        .color(egui::Color32::from_rgb(140, 147, 162)),
-                );
-            });
+    state
+        .lock()
+        .unwrap_or_else(|e| e.into_inner())
+        .done
+        .clone()
+        .unwrap_or_else(|| Err("Установка прервана".into()))
+}
 
-            ui.add_space(16.0);
+fn show_done_dialog(exe: &Path, auto_launch: bool) {
+    let title = wide("Установка BLOKIROVKA");
+    let main_inst = wide("BLOKIROVKA установлена");
+    let dir = exe.parent().unwrap_or(Path::new(".")).display().to_string();
+    let content = wide(&format!("Файлы установлены в:\n{dir}"));
+    let verify = wide("Запустить BLOKIROVKA сейчас");
 
-            match stage {
-                Stage::Ready => {
-                    let text = if self.opts.admin_autostart && !self.is_admin {
-                        "Установить (запросит UAC)"
-                    } else {
-                        "Установить"
-                    };
-                    if pill_button(ui, text, egui::Color32::from_rgb(170, 184, 255), true) {
-                        self.start_install(ctx.clone());
-                    }
-                }
-                Stage::Installing(msg) => {
-                    ui.horizontal(|ui| {
-                        ui.spinner();
-                        ui.add_space(8.0);
-                        ui.label(
-                            egui::RichText::new(msg)
-                                .size(13.0)
-                                .color(egui::Color32::from_rgb(236, 197, 102)),
-                        );
-                    });
-                }
-                Stage::Done(exe) => {
-                    ui.label(
-                        egui::RichText::new(format!("Готово! Установлено в {}", exe.display()))
-                            .size(13.0)
-                            .color(egui::Color32::from_rgb(116, 214, 150)),
-                    );
-                    ui.add_space(10.0);
-                    if pill_button(ui, "Готово", egui::Color32::from_rgb(116, 214, 150), true) {
-                        ctx.send_viewport_cmd(egui::ViewportCommand::Close);
-                    }
-                }
-                Stage::Error(err) => {
-                    ui.label(
-                        egui::RichText::new(format!("Ошибка: {err}"))
-                            .size(12.5)
-                            .color(egui::Color32::from_rgb(255, 146, 159)),
-                    );
-                    ui.add_space(10.0);
-                    if pill_button(
-                        ui,
-                        "Повторить установку",
-                        egui::Color32::from_rgb(170, 184, 255),
-                        true,
-                    ) {
-                        self.start_install(ctx.clone());
-                    }
-                }
+    let mut cfg: TASKDIALOGCONFIG = unsafe { std::mem::zeroed() };
+    cfg.cbSize = std::mem::size_of::<TASKDIALOGCONFIG>() as u32;
+    cfg.dwFlags = if auto_launch {
+        TDF_VERIFICATION_FLAG_CHECKED
+    } else {
+        0
+    };
+    cfg.dwCommonButtons = TDCBF_OK_BUTTON;
+    cfg.Anonymous1.pszMainIcon = TD_INFORMATION_ICON;
+    cfg.pszWindowTitle = title.as_ptr();
+    cfg.pszMainInstruction = main_inst.as_ptr();
+    cfg.pszContent = content.as_ptr();
+    cfg.pszVerificationText = verify.as_ptr();
+
+    let mut clicked: i32 = 0;
+    let mut verified: BOOL = 0;
+    let hr = unsafe {
+        TaskDialogIndirect(
+            &cfg,
+            &mut clicked,
+            std::ptr::null_mut(),
+            &mut verified,
+        )
+    };
+    if hr == S_OK && clicked == IDOK && verified != 0 {
+        if let Some(dir) = exe.parent() {
+            let mut cmd = Command::new(exe);
+            if is_admin() {
+                cmd.arg("--elevated");
             }
-        });
+            let _ = cmd.current_dir(dir).spawn();
+        }
     }
 }
 
-fn pill_button(ui: &mut egui::Ui, text: &str, color: egui::Color32, primary: bool) -> bool {
-    let fill = if primary {
-        color
-    } else {
-        egui::Color32::from_rgb(22, 25, 32)
-    };
-    let fg = if primary {
-        egui::Color32::from_rgb(10, 12, 16)
-    } else {
-        color
-    };
-    let btn = egui::Button::new(egui::RichText::new(text).size(13.5).color(fg))
-        .fill(fill)
-        .corner_radius(egui::CornerRadius::same(255))
-        .min_size(egui::vec2(ui.available_width(), 40.0));
-    ui.add(btn).clicked()
-}
+fn show_error_dialog(err: &str) -> bool {
+    let title = wide("Установка BLOKIROVKA");
+    let main_inst = wide("Не удалось завершить установку");
+    let content = wide(err);
+    let retry_lbl = wide("Повторить установку");
+    let buttons = [TASKDIALOG_BUTTON {
+        nButtonID: BTN_RETRY,
+        pszButtonText: retry_lbl.as_ptr(),
+    }];
 
-fn apply_style(ctx: &egui::Context) {
-    let mut fonts = egui::FontDefinitions::default();
-    fonts.font_data.insert(
-        "inter_reg".into(),
-        egui::FontData::from_static(FONT_REGULAR).into(),
-    );
-    fonts.font_data.insert(
-        "inter_med".into(),
-        egui::FontData::from_static(FONT_MEDIUM).into(),
-    );
-    fonts.font_data.insert(
-        "inter_semi".into(),
-        egui::FontData::from_static(FONT_SEMIBOLD).into(),
-    );
-    if let Some(fam) = fonts.families.get_mut(&egui::FontFamily::Proportional) {
-        fam.insert(0, "inter_reg".into());
-        fam.insert(1, "inter_med".into());
-        fam.insert(2, "inter_semi".into());
-    }
-    ctx.set_fonts(fonts);
+    let mut cfg: TASKDIALOGCONFIG = unsafe { std::mem::zeroed() };
+    cfg.cbSize = std::mem::size_of::<TASKDIALOGCONFIG>() as u32;
+    cfg.dwFlags = TDF_ALLOW_DIALOG_CANCELLATION;
+    cfg.dwCommonButtons = TDCBF_CANCEL_BUTTON;
+    cfg.Anonymous1.pszMainIcon = TD_ERROR_ICON;
+    cfg.pszWindowTitle = title.as_ptr();
+    cfg.pszMainInstruction = main_inst.as_ptr();
+    cfg.pszContent = content.as_ptr();
+    cfg.cButtons = buttons.len() as u32;
+    cfg.pButtons = buttons.as_ptr();
 
-    let mut visuals = egui::Visuals::dark();
-    visuals.window_fill = egui::Color32::from_rgb(8, 9, 12);
-    visuals.panel_fill = egui::Color32::from_rgb(8, 9, 12);
-    visuals.override_text_color = Some(egui::Color32::from_rgb(242, 244, 248));
-    ctx.set_visuals(visuals);
+    let mut clicked: i32 = 0;
+    let _ = unsafe {
+        TaskDialogIndirect(
+            &cfg,
+            &mut clicked,
+            std::ptr::null_mut(),
+            std::ptr::null_mut(),
+        )
+    };
+    clicked == BTN_RETRY
 }
 
 fn run_install(
@@ -591,7 +680,7 @@ fn is_admin() -> bool {
     }
 }
 
-fn main() -> eframe::Result {
+fn main() {
     let args: Vec<String> = std::env::args().skip(1).collect();
     if args.iter().any(|a| a == "--check") {
         println!(
@@ -601,25 +690,46 @@ fn main() -> eframe::Result {
             PAYLOAD_DLL.len(),
             PAYLOAD_SYS.len()
         );
-        return Ok(());
+        return;
     }
+    enable_visual_styles();
+    let install_dir = dirs::data_local_dir()
+        .unwrap_or_else(|| PathBuf::from("."))
+        .join("Programs")
+        .join("BLOKIROVKA");
+    let admin = is_admin();
     let auto_install = args.iter().any(|a| a == "--auto-install");
-    let opts = InstallOpts {
-        admin_autostart: true,
-        shortcuts: !args.iter().any(|a| a == "--no-shortcuts"),
-        launch_after: !args.iter().any(|a| a == "--no-launch"),
+    let opts = if auto_install {
+        InstallOpts {
+            admin_autostart: true,
+            shortcuts: !args.iter().any(|a| a == "--no-shortcuts"),
+            launch_after: false,
+        }
+    } else {
+        let Some(chosen) = show_welcome_dialog(&install_dir, admin) else {
+            return;
+        };
+        if chosen.admin_autostart && !admin {
+            if let Err(err) = relaunch_as_admin(&chosen) {
+                let _ = show_error_dialog(&format!("Не удалось запросить права администратора: {err}"));
+            }
+            return;
+        }
+        chosen
     };
-    let options = eframe::NativeOptions {
-        viewport: egui::ViewportBuilder::default()
-            .with_inner_size([480.0, 360.0])
-            .with_resizable(false)
-            .with_title("Установка BLOKIROVKA"),
-        renderer: eframe::Renderer::Glow,
-        ..Default::default()
-    };
-    eframe::run_native(
-        "Установка BLOKIROVKA",
-        options,
-        Box::new(move |cc| Ok(Box::new(SetupApp::new(cc, opts, auto_install)))),
-    )
+
+    let auto_launch = !args.iter().any(|a| a == "--no-launch");
+    loop {
+        match run_install_with_dialog(&install_dir, &opts, admin) {
+            Ok(exe) => {
+                show_done_dialog(&exe, auto_launch);
+                break;
+            }
+            Err(err) => {
+                if !show_error_dialog(&err) {
+                    break;
+                }
+            }
+        }
+    }
 }

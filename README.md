@@ -2,11 +2,11 @@
 
 Одно приложение для Windows вместо связки VPN, Zapret и TgWsProxy. Работает из системного трея, само проверяет доступность сайтов и выбирает подходящий путь для каждого сервиса.
 
-## Скачать
+## Скачать и сообщество
 
-[Сайт проекта](https://dyr00l.github.io/BLOKIROVKA/) · [Скачать для Windows](https://github.com/dyr00l/BLOKIROVKA/releases/latest) · [Релизы и список изменений](https://github.com/dyr00l/BLOKIROVKA/releases)
+[Сайт проекта](https://dyr00l.github.io/BLOKIROVKA/) · [Релизы (Setup и Portable ZIP)](https://github.com/dyr00l/BLOKIROVKA/releases/latest) · [Telegram](https://t.me/BLOKIROVKA_APP) · [Discord](https://discord.gg/B86BVyqn6D)
 
-Поддерживается Windows 10 и 11 (x64). Локальный прокси, TgWsProxy и интерфейс работают без прав администратора. Для системного TUN и драйвера WinDivert достаточно один раз подтвердить UAC на экране «Обзор» или в «Настройках».
+Поддерживается Windows 10 и 11 (x64). Доступны два варианта: стандартный установщик `BLOKIROVKA-Setup.exe` и архив `BLOKIROVKA-Portable.zip`.
 
 ## Как это работает
 
@@ -29,7 +29,7 @@ cargo test
 .\build.ps1 -Dist -Check
 ```
 
-Готовые `BLOKIROVKA.exe` и `BLOKIROVKA-Setup.exe` появятся в папке `dist`. Данные и логи приложения хранятся в `%LOCALAPPDATA%\Blokirovka`.
+Готовые `BLOKIROVKA-Setup.exe` и `BLOKIROVKA-Portable.zip` появятся в папке `dist`. Данные и логи приложения хранятся в `%LOCALAPPDATA%\Blokirovka`.
 
 ## Лицензия
 
