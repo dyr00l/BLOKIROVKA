@@ -5,7 +5,7 @@
 //! читает готовый снимок.
 //!
 //! GPU берётся из счётчиков PDH (`\GPU Engine(*)\Utilization Percentage`).
-//! Если счётчиков нет (старый драйвер), поле остаётся `None` — интерфейс
+//! Если счётчиков нет (старый драйвер), поле остаётся `None` - интерфейс
 //! просто не показывает строку GPU.
 
 use std::collections::HashMap;
@@ -29,7 +29,9 @@ pub struct Metrics {
     pub gpu: Option<f32>,
     pub gpu_mem_mb: Option<u64>,
     pub processes: Vec<ProcRow>,
-    /// Сколько всего процессов в системе (в списке — только верхушка).
+    /// Процессы самой BLOKIROVKA и её подпроцессов (sing-box и т.д.).
+    pub app_processes: Vec<ProcRow>,
+    /// Сколько всего процессов в системе (в списке - только верхушка).
     pub process_count: usize,
 }
 
@@ -59,6 +61,15 @@ impl Default for Sampler {
 }
 
 impl Sampler {
+    /// Освобождает дескрипторы PDH и историю процессов при уходе с экрана диагностики.
+    pub fn release(&mut self) {
+        self.gpu = None;
+        self.prev_cpu = None;
+        self.prev_proc.clear();
+        self.prev_proc.shrink_to_fit();
+        self.prev_at = None;
+    }
+
     pub fn sample(&mut self) -> Metrics {
         let now = Instant::now();
         let elapsed = self
@@ -72,7 +83,7 @@ impl Sampler {
             self.gpu = GpuQuery::new();
         }
         let gpu = self.gpu.as_mut().and_then(|q| q.sample());
-        let (processes, process_count) = self.processes(elapsed);
+        let (processes, app_processes, process_count) = self.processes(elapsed);
 
         self.prev_at = Some(now);
         Metrics {
@@ -82,6 +93,7 @@ impl Sampler {
             gpu: gpu.as_ref().map(|g| g.0),
             gpu_mem_mb: gpu.and_then(|g| g.1),
             processes,
+            app_processes,
             process_count,
         }
     }
@@ -121,7 +133,7 @@ impl Sampler {
         }
     }
 
-    fn processes(&mut self, elapsed: f64) -> (Vec<ProcRow>, usize) {
+    fn processes(&mut self, elapsed: f64) -> (Vec<ProcRow>, Vec<ProcRow>, usize) {
         #[cfg(windows)]
         unsafe {
             use windows_sys::Win32::Foundation::{CloseHandle, INVALID_HANDLE_VALUE};
@@ -138,7 +150,7 @@ impl Sampler {
 
             let snapshot = CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0);
             if snapshot == INVALID_HANDLE_VALUE {
-                return (Vec::new(), 0);
+                return (Vec::new(), Vec::new(), 0);
             }
 
             let mut entry = PROCESSENTRY32W {
@@ -212,20 +224,36 @@ impl Sampler {
             CloseHandle(snapshot);
             self.prev_proc = next_cpu;
 
-            // Сверху — самые прожорливые по памяти; 8 строк достаточно,
+            // Сверху - самые прожорливые по памяти; 8 строк достаточно,
             // полный список всё равно не поместится в карточку.
+            let mut app_rows: Vec<ProcRow> = rows
+                .iter()
+                .filter(|r| {
+                    let low = r.name.to_ascii_lowercase();
+                    low == "blokirovka.exe"
+                        || low == "blokirovka-vpn.exe"
+                        || low == "sing-box.exe"
+                })
+                .cloned()
+                .collect();
+            app_rows.sort_by(|a, b| {
+                b.mem_mb
+                    .partial_cmp(&a.mem_mb)
+                    .unwrap_or(std::cmp::Ordering::Equal)
+            });
+
             rows.sort_by(|a, b| {
                 b.mem_mb
                     .partial_cmp(&a.mem_mb)
                     .unwrap_or(std::cmp::Ordering::Equal)
             });
             rows.truncate(8);
-            (rows, total)
+            (rows, app_rows, total)
         }
         #[cfg(not(windows))]
         {
             let _ = elapsed;
-            (Vec::new(), 0)
+            (Vec::new(), Vec::new(), 0)
         }
     }
 }
@@ -277,6 +305,7 @@ impl GpuQuery {
                 PdhAddEnglishCounterW(query, engine_path.as_ptr(), 0, &mut engine) == 0;
             let _ = PdhAddEnglishCounterW(query, memory_path.as_ptr(), 0, &mut memory);
             if !ok_engine {
+                windows_sys::Win32::System::Performance::PdhCloseQuery(query);
                 return None;
             }
             Some(Self {
@@ -297,6 +326,17 @@ impl GpuQuery {
             let mem = counter_sum(self.memory, PDH_FMT_DOUBLE)
                 .map(|bytes| (bytes / (1024.0 * 1024.0)) as u64);
             Some(((usage as f32).clamp(0.0, 100.0), mem))
+        }
+    }
+}
+
+#[cfg(windows)]
+impl Drop for GpuQuery {
+    fn drop(&mut self) {
+        if !self.query.is_null() {
+            unsafe {
+                let _ = windows_sys::Win32::System::Performance::PdhCloseQuery(self.query);
+            }
         }
     }
 }

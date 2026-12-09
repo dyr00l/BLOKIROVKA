@@ -1,7 +1,7 @@
 //! Каталог сервисов и целей проверки.
 //!
 //! Домены используются Auto для генерации hostlist (Zapret) и route-правил (VPN).
-//! Цели — реальные endpoint'ы, по которым видно, работает ли сервис через текущий путь.
+//! Цели - реальные endpoint'ы, по которым видно, работает ли сервис через текущий путь.
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Group {
@@ -149,20 +149,18 @@ pub fn services() -> Vec<Service> {
                 "discordapp.net",
                 "discord.media",
                 "discordstatus.com",
+                "discord.new",
+                "dis.gd",
+                "discord-activities.com",
             ],
             targets: vec![
                 http(
                     "api gateway",
-                    "https://discord.com/api/v9/gateway",
+                    "https://discord.com/api/v10/gateway",
                     Expect::Status(200),
                     true,
                 ),
-                http(
-                    "gateway ws",
-                    "https://gateway.discord.gg/?v=10&encoding=json",
-                    Expect::AnyBelow(500),
-                    true,
-                ),
+                tcp("gateway ws", "gateway.discord.gg", 443),
             ],
         },
         Service {
@@ -194,8 +192,18 @@ pub fn services() -> Vec<Service> {
                 "openai.com",
                 "oaistatic.com",
                 "oaiusercontent.com",
+                "auth0.com",
                 "auth0.openai.com",
                 "api.openai.com",
+                "challenges.cloudflare.com",
+                "openaiapi-site.azureedge.net",
+                "featuregates.org",
+                "featureassets.org",
+                "assetsconfigcdn.org",
+                "statsigapi.net",
+                "statsig.com",
+                "events.statsigapi.net",
+                "prodregistryv2.org",
             ],
             targets: vec![
                 http(
@@ -222,6 +230,22 @@ pub fn services() -> Vec<Service> {
                 "bard.google.com",
                 "aistudio.google.com",
                 "generativelanguage.googleapis.com",
+                "alkalimakersuite-pa.clients6.google.com",
+                "jnn-pa.googleapis.com",
+                "waa-pa.clients6.google.com",
+                "signaler-pa.clients6.google.com",
+                "proactivebackend-pa.googleapis.com",
+                "geller-pa.googleapis.com",
+                "aisandbox-pa.googleapis.com",
+                "clients6.google.com",
+                "ogads-pa.clients6.google.com",
+                "peoplestack-pa.clients6.google.com",
+                "assistant-s3-pa.googleapis.com",
+                "feedback-pa.clients6.google.com",
+                "notifications-pa.googleapis.com",
+                "ogs.google.com",
+                "apis.google.com",
+                "accounts.google.com",
             ],
             targets: vec![
                 http("gemini", "https://gemini.google.com/", Expect::AnyBelow(500), true),
@@ -283,8 +307,8 @@ pub fn services() -> Vec<Service> {
             id: "spotify",
             title: "Spotify",
             group: Group::Media,
-            critical: false,
-            domains: &["spotify.com", "scdn.co", "spotifycdn.com"],
+            critical: true,
+            domains: &["spotify.com", "scdn.co", "spotifycdn.com", "spotify.link"],
             targets: vec![http("web", "https://open.spotify.com/", Expect::AnyBelow(500), true)],
         },
         Service {
@@ -310,6 +334,12 @@ pub fn services() -> Vec<Service> {
                 http(
                     "api",
                     "https://api-v2.soundcloud.com/",
+                    Expect::AnyBelow(500),
+                    true,
+                ),
+                http(
+                    "media cdn",
+                    "https://cf-media.sndcdn.com/",
                     Expect::AnyBelow(500),
                     true,
                 ),
@@ -397,7 +427,7 @@ pub fn services() -> Vec<Service> {
             title: "Claude",
             group: Group::Ai,
             critical: false,
-            domains: &["claude.ai", "anthropic.com"],
+            domains: &["claude.ai", "claude.com", "anthropic.com"],
             targets: vec![
                 http("web", "https://claude.ai/", Expect::AnyBelow(500), true),
                 http(
@@ -416,18 +446,28 @@ pub fn services() -> Vec<Service> {
             domains: &[
                 "copilot.microsoft.com",
                 "copilot.cloud.microsoft",
-                "bing.com",
-                "bing.net",
+                "sydney.bing.com",
+                "edgeservices.bing.com",
             ],
-            targets: vec![
-                http(
-                    "copilot",
-                    "https://copilot.microsoft.com/",
-                    Expect::AnyBelow(500),
-                    true,
-                ),
-                http("bing", "https://www.bing.com/", Expect::AnyBelow(500), true),
-            ],
+            targets: vec![http(
+                "copilot",
+                "https://copilot.microsoft.com/",
+                Expect::AnyBelow(500),
+                true,
+            )],
+        },
+        Service {
+            id: "midjourney",
+            title: "Midjourney",
+            group: Group::Ai,
+            critical: false,
+            domains: &["midjourney.com"],
+            targets: vec![http(
+                "web",
+                "https://www.midjourney.com/",
+                Expect::AnyBelow(500),
+                true,
+            )],
         },
         Service {
             id: "perplexity",
@@ -472,6 +512,19 @@ pub fn services() -> Vec<Service> {
             domains: &["github.com", "githubusercontent.com", "githubassets.com", "github.io"],
             targets: vec![http("api", "https://api.github.com/", Expect::AnyBelow(500), true)],
         },
+        Service {
+            id: "speedtest",
+            title: "Speedtest",
+            group: Group::Core,
+            critical: false,
+            domains: &["speedtest.net", "cdnst.net", "ooklaserver.net"],
+            targets: vec![http(
+                "web",
+                "https://www.speedtest.net/",
+                Expect::AnyBelow(500),
+                true,
+            )],
+        },
     ]
 }
 
@@ -494,7 +547,10 @@ pub fn critical() -> Vec<Service> {
 
 /// Цели, по которым сравниваем стратегии Zapret (должны покрывать разные типы DPI).
 pub fn benchmark() -> Vec<Service> {
-    let wanted = ["youtube", "discord", "chatgpt", "google", "cloudflare"];
+    // Инфраструктура (google/cloudflare) исключена: она открывается на любом
+    // профиле и ранее выбирала «пустые» стратегии, при которых YouTube был
+    // нулевой. Мерием только реально заблокированные цели.
+    let wanted = ["youtube", "discord", "telegram", "chatgpt", "soundcloud"];
     services()
         .into_iter()
         .filter(|s| wanted.contains(&s.id))

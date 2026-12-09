@@ -2,7 +2,7 @@
 //!
 //! Формат кадра: `[длина 2 байта + тег][данные + тег]`, у каждого
 //! направления свой счётчик nonce. Соль ответа сервер присылает первой,
-//! поэтому `Reader` читает её лениво — иначе туннель ждал бы данных,
+//! поэтому `Reader` читает её лениво - иначе туннель ждал бы данных,
 //! которых сервер ещё не получил.
 
 use std::io;
@@ -57,8 +57,10 @@ impl<W: AsyncWrite + Unpin> AsyncWrite for Writer<W> {
     ) -> Poll<io::Result<usize>> {
         let this = &mut *self;
         // Сначала дописываем то, что осталось от прошлого вызова.
-        if this.flush_pending(cx).is_pending() {
-            return Poll::Pending;
+        match this.flush_pending(cx) {
+            Poll::Ready(Ok(())) => {}
+            Poll::Pending => return Poll::Pending,
+            Poll::Ready(Err(err)) => return Poll::Ready(Err(err)),
         }
         if buf.is_empty() {
             return Poll::Ready(Ok(0));
@@ -80,9 +82,11 @@ impl<W: AsyncWrite + Unpin> AsyncWrite for Writer<W> {
         }
         this.pending = pending;
         this.pos = 0;
-        // Данные приняты в буфер — даже если сокет сейчас занят, писать
+        // Данные приняты в буфер - даже если сокет сейчас занят, писать
         // их будем при следующем poll_write/poll_flush.
-        let _ = this.flush_pending(cx);
+        if let Poll::Ready(Err(err)) = this.flush_pending(cx) {
+            return Poll::Ready(Err(err));
+        }
         Poll::Ready(Ok(buf.len()))
     }
 
@@ -158,8 +162,8 @@ impl<R: AsyncRead + Unpin> Reader<R> {
                 Poll::Ready(Ok(())) => {
                     let n = rb.filled().len();
                     if n == 0 {
-                        // Конец потока на границе кадра — это нормальное
-                        // закрытие; посреди кадра — ошибка.
+                        // Конец потока на границе кадра - это нормальное
+                        // закрытие; посреди кадра - ошибка.
                         if self.raw.is_empty() && matches!(self.stage, Stage::Length) {
                             self.eof = true;
                             return Poll::Ready(Ok(()));
@@ -175,7 +179,7 @@ impl<R: AsyncRead + Unpin> Reader<R> {
         Poll::Ready(Ok(()))
     }
 
-    /// Продвигает состояние на один кадр. `Ok(false)` — пока нет данных.
+    /// Продвигает состояние на один кадр. `Ok(false)` - пока нет данных.
     fn advance(&mut self) -> io::Result<bool> {
         match self.stage {
             Stage::Salt => {

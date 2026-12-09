@@ -144,7 +144,7 @@ impl HealthTracker {
         if snap.iter().all(|s| s.level == HealthLevel::Unknown) {
             return HealthLevel::Unknown;
         }
-        // Один упавший сервис из двадцати — это «нестабильно», а не «всё
+        // Один упавший сервис из двадцати - это «нестабильно», а не «всё
         // недоступно». Красный статус заслуживает критичный сервис (YouTube,
         // Telegram, ChatGPT) или массовый сбой.
         let down: Vec<&ServiceHealth> = snap
@@ -199,6 +199,7 @@ mod tests {
             target: "x".into(),
             path: crate::core::probe::ProbePath::System,
             ok: false,
+            geo_blocked: false,
             latency_ms: 0,
             status: None,
             error: Some("таймаут".into()),

@@ -560,6 +560,7 @@ fn default_target_set() -> TargetSet {
             ("dis.gd".into(), Target::DiscordCloudflare),
         ],
         ip_prefixes: vec![],
-        discord_voice_udp_ports: vec![(19294, 19344), (50000, 50100)],
+        discord_voice_udp_ports: vec![(19294, 19344), (50000, 50200)],
+        ipset_all: false,
     }
 }

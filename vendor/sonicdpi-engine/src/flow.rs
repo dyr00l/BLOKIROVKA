@@ -102,8 +102,8 @@ impl Flow {
     }
 }
 
-/// Bounded flow table with simple LRU-ish eviction.
-/// 64k flows is plenty for a desktop and bounds memory at ~8 MiB.
+/// Bounded flow table with periodic TTL eviction.
+/// 4k active flows keeps desktop memory around ~0.5 MiB instead of ~8-10 MiB.
 pub struct FlowTable {
     inner: HashMap<FlowKey, Flow>,
     cap: usize,
@@ -111,12 +111,12 @@ pub struct FlowTable {
 
 impl FlowTable {
     pub fn new() -> Self {
-        Self::with_capacity(65_536)
+        Self::with_capacity(4_096)
     }
 
     pub fn with_capacity(cap: usize) -> Self {
         Self {
-            inner: HashMap::with_capacity(cap.min(4096)),
+            inner: HashMap::with_capacity(cap.min(512)),
             cap,
         }
     }
@@ -141,8 +141,16 @@ impl FlowTable {
     }
 
     fn evict_oldest(&mut self) {
-        if let Some((&k, _)) = self.inner.iter().min_by_key(|(_, f)| f.last_seen) {
-            self.inner.remove(&k);
+        let now = Instant::now();
+        self.inner
+            .retain(|_, f| now.duration_since(f.last_seen).as_secs() < 90);
+        if self.inner.len() >= self.cap {
+            if let Some((&k, _)) = self.inner.iter().min_by_key(|(_, f)| f.last_seen) {
+                self.inner.remove(&k);
+            }
+        }
+        if self.inner.capacity() > self.cap * 2 && self.inner.len() < self.cap / 2 {
+            self.inner.shrink_to(self.cap);
         }
     }
 }

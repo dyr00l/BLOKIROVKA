@@ -20,10 +20,27 @@ pub use sonicdpi_engine::Engine as SonicEngine;
 pub struct InterceptorConfig {
     /// TCP-порты назначения (обычно 80 и 443).
     pub tcp_ports: Vec<u16>,
+    /// Дополнительные диапазоны TCP-портов (например, 1024..=65535 для GameFilter).
+    pub tcp_port_ranges: Vec<PortRange>,
     /// UDP-порты назначения (443 и диапазоны голоса Discord).
     pub udp_ports: Vec<PortRange>,
     /// Отдавать ли движку входящий трафик.
     pub include_inbound: bool,
+    /// Дропать исходящий QUIC (UDP 443): браузеры мгновенно падают на TCP,
+    /// который обход чинит надёжнее. Фейк-стратегии QUIC при этом отключаются
+    /// сами — дроп идёт до движка.
+    pub drop_quic_udp: bool,
+    /// Приоритет фильтра WinDivert (выше = раньше, обычный = 0).
+    pub priority: i16,
+    /// Зарезервированный диапазон локальных портов, который живой обход не трогает
+    /// (используется фоновым подбором стратегий параллельно без остановки Zapret).
+    pub exclude_local_port_range: Option<(u16, u16)>,
+    /// Если задан — перехватывать только трафик с этого локального порта
+    /// (изолированная проверка одного профиля-кандидата).
+    pub probe_local_port: Option<u16>,
+    /// Диапазон локальных TCP-портов для изолированного подбора профиля
+    /// (несколько параллельных `curl --local-port` без остановки живого Zapret).
+    pub probe_local_port_range: Option<(u16, u16)>,
 }
 
 #[derive(Debug, Clone, Copy)]

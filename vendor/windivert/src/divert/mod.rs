@@ -20,7 +20,7 @@ use windows::{
                 CloseServiceHandle, ControlService, OpenSCManagerA, OpenServiceA,
                 SC_MANAGER_ALL_ACCESS, SERVICE_CONTROL_STOP, SERVICE_STATUS,
             },
-            Threading::{CreateEventA, TlsAlloc, TlsGetValue, TlsSetValue},
+            Threading::{CreateEventA, TlsAlloc, TlsFree, TlsGetValue, TlsSetValue},
         },
     },
 };
@@ -47,6 +47,9 @@ impl<L: layer::WinDivertLayerTrait> WinDivert<L> {
         let handle = unsafe { sys::WinDivertOpen(filter.as_ptr(), layer, priority, flags) };
         if handle.is_invalid() {
             let open_err = WinDivertOpenError::try_from(std::io::Error::last_os_error())?;
+            if windivert_tls_idx != u32::MAX {
+                unsafe { let _ = TlsFree(windivert_tls_idx); }
+            }
             Err(open_err.into())
         } else {
             Ok(Self {
@@ -94,6 +97,10 @@ impl<L: layer::WinDivertLayerTrait> WinDivert<L> {
     /// Handle close function.
     pub fn close(&mut self, action: CloseAction) -> WinResult<()> {
         let res = unsafe { sys::WinDivertClose(self.handle) };
+        if self._tls_idx != u32::MAX {
+            unsafe { let _ = TlsFree(self._tls_idx); }
+            self._tls_idx = u32::MAX;
+        }
         if !res.as_bool() {
             return Err(WinError::from(unsafe { GetLastError() }));
         }
@@ -209,22 +216,23 @@ impl WinDivert<()> {
         let mut status = MaybeUninit::<SERVICE_STATUS>::uninit();
         unsafe {
             let manager = OpenSCManagerA(None, None, SC_MANAGER_ALL_ACCESS)?;
-            let service = OpenServiceA(
+            let service = match OpenServiceA(
                 manager,
                 PCSTR::from_raw("WinDivert".as_ptr()),
                 SC_MANAGER_ALL_ACCESS,
-            )?;
+            ) {
+                Ok(s) => s,
+                Err(e) => {
+                    let _ = CloseServiceHandle(manager);
+                    return Err(e);
+                }
+            };
             let res = ControlService(service, SERVICE_CONTROL_STOP, status.as_mut_ptr());
-            if !res.as_bool() {
-                return Err(WinError::from(GetLastError()));
-            }
-            let res = CloseServiceHandle(service);
-            if !res.as_bool() {
-                return Err(WinError::from(GetLastError()));
-            }
-            let res = CloseServiceHandle(manager);
-            if !res.as_bool() {
-                return Err(WinError::from(GetLastError()));
+            let ctrl_err = (!res.as_bool()).then(|| WinError::from(GetLastError()));
+            let svc_err = (!CloseServiceHandle(service).as_bool()).then(|| WinError::from(GetLastError()));
+            let mgr_err = (!CloseServiceHandle(manager).as_bool()).then(|| WinError::from(GetLastError()));
+            if let Some(err) = ctrl_err.or(svc_err).or(mgr_err) {
+                return Err(err);
             }
         }
         Ok(())
@@ -242,5 +250,36 @@ pub enum CloseAction {
 impl Default for CloseAction {
     fn default() -> Self {
         Self::Nothing
+    }
+}
+
+
+/// Проверяет синтаксис фильтра WinDivert для указанного слоя без открытия драйвера.
+pub fn validate_filter(filter: &str, layer: WinDivertLayer) -> Result<(), String> {
+    let c_filter = CString::new(filter).map_err(|e| format!("недопустимая строка фильтра: {e}"))?;
+    let mut err_ptr: *const std::os::raw::c_char = std::ptr::null();
+    let mut err_pos: u32 = 0;
+    let ok = unsafe {
+        sys::WinDivertHelperCompileFilter(
+            c_filter.as_ptr(),
+            layer,
+            std::ptr::null_mut(),
+            0,
+            &mut err_ptr,
+            &mut err_pos,
+        )
+    }
+    .as_bool();
+    if ok {
+        Ok(())
+    } else {
+        let msg = if err_ptr.is_null() {
+            "Invalid parameter".to_string()
+        } else {
+            unsafe { std::ffi::CStr::from_ptr(err_ptr) }
+                .to_string_lossy()
+                .into_owned()
+        };
+        Err(format!("{msg} (поз. {err_pos})"))
     }
 }

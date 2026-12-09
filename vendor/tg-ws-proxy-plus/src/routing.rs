@@ -158,6 +158,21 @@ impl Routing {
             kind,
             endpoint,
         };
+        if self.config.cfproxy && !init.test && self.config.pool_size > 0 {
+            if let Some(socket) = self.pool.take(Key::Cf(init.dc)).await {
+                let host = "cloudflare-pool".to_string();
+                self.stats.cf.fetch_add(1, Relaxed);
+                return Ok(Selection {
+                    upstream: Upstream::WebSocket {
+                        socket: Box::new(socket),
+                        split: true,
+                    },
+                    route: route(Kind::WebSocket, host),
+                    elapsed: Duration::from_millis(0),
+                    session: None,
+                });
+            }
+        }
         if self.config.pool_size > 0
             && crate::config::parse_dc_ips(&self.config.dc_ip)?.contains_key(&init.dc)
         {
@@ -173,23 +188,34 @@ impl Routing {
                 .await
                 .ordered(init.dc)
                 .into_iter()
-                .take(12)
+                .take(6)
             {
                 let host = format!("kws{}.{}", init.dc, base);
                 domain_order.push(host.clone());
+                candidates.push(route(Kind::WebSocket, host.clone()));
                 if init.media && self.config.h2_enabled() {
                     candidates.push(route(Kind::H2, host.clone()));
                 }
-                candidates.push(route(Kind::WebSocket, host));
+                if !self.config.no_secure {
+                    // Фолбэк на ws:// поверх зашифрованного MTProto, если TLS режется ТСПУ без Zapret.
+                    candidates.push(route(Kind::WebSocketPlain, host));
+                }
             }
         }
         if let Some(ip) = dc_ip(init.dc, init.test) {
             candidates.push(route(Kind::Tcp, ip.into()));
         }
+        let media_vpn_fallback = init.media && self.network.has_upstream_socks();
         let mut candidates: Vec<_> = candidates
             .into_iter()
             .filter_map(|route| {
-                let score = self.metrics.score(&route)?;
+                let mut score = self.metrics.score(&route)?;
+                // Российские ТСПУ часто пропускают мелкие текстовые пакеты напрямую,
+                // но жёстко режут скорость медиа/стикеров/видео на прямой маршрут DC,
+                // либо вовсе глушат 149.154.167.220. При включённом CFProxy начинаем с CF H2/WS.
+                if self.config.cfproxy && route.kind == Kind::Direct {
+                    score = score.saturating_add(if init.media { 1500 } else { 250 });
+                }
                 let offset = if self.metrics.known(&route) {
                     0
                 } else {
@@ -216,7 +242,12 @@ impl Routing {
         let attempt = |route: Route| {
             async move {
                 let begin = Instant::now();
-                match timeout(Duration::from_secs(8), self.connect_route(&route)).await {
+                match timeout(
+                    Duration::from_secs(3),
+                    self.connect_route(&route, media_vpn_fallback),
+                )
+                .await
+                {
                     Ok(Ok((upstream, session))) => {
                         self.metrics.connected(&route, begin.elapsed());
                         Ok(Selection {
@@ -240,15 +271,18 @@ impl Routing {
         };
         let selection = performance::race_with_fallback(
             candidates.into_iter().map(|(_, route)| attempt(route)),
-            Duration::from_millis(200),
-            Duration::from_secs(8),
+            Duration::from_millis(150),
+            Duration::from_secs(5),
             fallback.map(attempt),
         )
         .await?;
-        if matches!(selection.route.kind, Kind::H2 | Kind::WebSocket)
-            && let Some((_, base)) = selection.route.endpoint.split_once('.')
+        if matches!(
+            selection.route.kind,
+            Kind::H2 | Kind::WebSocket | Kind::WebSocketPlain
+        ) && let Some((_, base)) = selection.route.endpoint.split_once('.')
         {
             self.domains.lock().await.prefer(init.dc, base);
+            self.pool.prefer_cf(init.dc, base);
         }
         match selection.route.kind {
             Kind::Direct => {
@@ -258,7 +292,7 @@ impl Routing {
                 self.stats.h2.fetch_add(1, Relaxed);
                 self.stats.cf.fetch_add(1, Relaxed);
             }
-            Kind::Worker | Kind::WebSocket => {
+            Kind::Worker | Kind::WebSocket | Kind::WebSocketPlain => {
                 self.stats.cf.fetch_add(1, Relaxed);
             }
             Kind::Tcp => {
@@ -275,7 +309,11 @@ impl Routing {
         Ok(selection)
     }
 
-    async fn connect_route(&self, route: &Route) -> Result<(Upstream, Option<Session>)> {
+    async fn connect_route(
+        &self,
+        route: &Route,
+        media_vpn_fallback: bool,
+    ) -> Result<(Upstream, Option<Session>)> {
         let _permit = self.handshakes.acquire().await?;
         let upstream = match route.kind {
             Kind::Direct | Kind::Worker => {
@@ -298,21 +336,28 @@ impl Routing {
                     split: route.kind == Kind::Direct,
                 }
             }
-            Kind::WebSocket => Upstream::WebSocket {
+            Kind::WebSocket | Kind::WebSocketPlain => Upstream::WebSocket {
                 socket: Box::new(
                     self.network
                         .websocket(
                             &route.endpoint,
                             &route.endpoint,
                             "/apiws",
-                            !self.config.no_secure,
+                            route.kind == Kind::WebSocket && !self.config.no_secure,
                             false,
                         )
                         .await?,
                 ),
                 split: true,
             },
-            Kind::Tcp => Upstream::Tcp(self.network.tcp(&route.endpoint, 443).await?),
+            Kind::Tcp => {
+                let tcp = if media_vpn_fallback {
+                    self.network.tcp_via_upstream(&route.endpoint, 443).await?
+                } else {
+                    self.network.tcp(&route.endpoint, 443).await?
+                };
+                Upstream::Tcp(tcp)
+            }
             Kind::H2 => {
                 let session = self
                     .lanes
@@ -345,6 +390,13 @@ impl Routing {
         if lane.closed() {
             self.lanes.invalidate(lane);
         }
+    }
+
+    /// Мягкий сброс только медиа-маршрутов (фото/видео/файлы), без обрыва чатов.
+    pub async fn invalidate_media(&self) {
+        self.lanes.clear();
+        self.pool.invalidate_media().await;
+        self.domains.lock().await.preferred.clear();
     }
 
     pub fn report(&self) -> Vec<String> {
@@ -386,6 +438,7 @@ impl Routing {
                     domains.sort();
                     domains.dedup();
                     if domains.len() >= 3 {
+                        self.pool.set_cf_domains(domains.clone());
                         self.domains.lock().await.replace(domains);
                         log::info!("CF domain list refreshed");
                     } else {

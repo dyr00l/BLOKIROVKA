@@ -13,7 +13,7 @@ pub struct JobObject {
     handle: HANDLE,
 }
 
-// HANDLE — просто указатель; объект принадлежит движку и используется из одного потока.
+// HANDLE - просто указатель; объект принадлежит движку и используется из одного потока.
 unsafe impl Send for JobObject {}
 unsafe impl Sync for JobObject {}
 

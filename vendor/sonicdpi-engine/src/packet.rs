@@ -42,10 +42,16 @@ impl Packet {
             }
             InternetSlice::Ipv6(v6) => {
                 let h = v6.header();
+                let ext_len = v6
+                    .payload()
+                    .payload
+                    .as_ptr()
+                    .addr()
+                    .saturating_sub(bytes.as_ptr().addr());
                 (
                     IpAddr::V6(h.source_addr()),
                     IpAddr::V6(h.destination_addr()),
-                    40, // fixed IPv6 header; extension headers handled below if needed
+                    ext_len as u16,
                     true,
                 )
             }

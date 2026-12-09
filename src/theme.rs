@@ -1,17 +1,17 @@
-﻿//! Визуальный слой BLOKIROVKA: почти чёрная сцена, крупная типографика и
+//! Визуальный слой BLOKIROVKA: почти чёрная сцена, крупная типографика и
 //! один мягкий акцент.
 //!
-//! Ориентир — студийные сайты (mowa.studio, Cheese AI): тонкие линии, много
+//! Ориентир - студийные сайты (mowa.studio, Cheese AI): тонкие линии, много
 //! воздуха, большие числа, спокойный лавандово-синий акцент.
 //!
 //! Правила для экранов:
-//! * Поверхности почти чёрные (в светлой теме — бумажные), без градиентов.
-//! * Линии — волосяные: 1 px и почти прозрачные. Рамка не должна «кричать».
+//! * Поверхности почти чёрные (в светлой теме - бумажные), без градиентов.
+//! * Линии - волосяные: 1 px и почти прозрачные. Рамка не должна «кричать».
 //! * Акцент один: лавандово-синий. Он означает действие или включённое
 //!   состояние, и больше ничего.
-//! * Цвет состояния: зелёный — работает, жёлтый — внимание, красный — ошибка.
+//! * Цвет состояния: зелёный - работает, жёлтый - внимание, красный - ошибка.
 //! * Сетка отступов 4 px: 4 · 8 · 12 · 16 · 24 · 32.
-//! * Скругления: карточка 20, контрол 12, кнопка и пилюля — 999.
+//! * Скругления: карточка 20, контрол 12, кнопка и пилюля - 999.
 
 use std::sync::{OnceLock, RwLock};
 
@@ -37,7 +37,7 @@ pub struct Palette {
     pub accent: Color32,
 }
 
-/// Геометрия приложения. Одна на все экраны — чтобы карточки, поля и кнопки
+/// Геометрия приложения. Одна на все экраны - чтобы карточки, поля и кнопки
 /// не «прыгали» при переходе между разделами.
 #[derive(Clone, Copy)]
 pub struct Shape {
@@ -46,7 +46,7 @@ pub struct Shape {
     pub button_radius: u8,
     pub pad_x: i8,
     pub pad_y: i8,
-    /// Толщина рамки карточки; 0 — без рамки.
+    /// Толщина рамки карточки; 0 - без рамки.
     pub border: f32,
     pub shadow: egui::epaint::Shadow,
     pub control_h: f32,
@@ -70,7 +70,7 @@ const SHAPE: Shape = Shape {
     button_radius: 255,
     pad_x: 20,
     pad_y: 18,
-    border: 1.0,
+    border: 0.0,
     shadow: egui::epaint::Shadow {
         offset: [0, 0],
         blur: 0,
@@ -81,9 +81,9 @@ const SHAPE: Shape = Shape {
     nav_h: 42.0,
     content_pad_x: 32,
     content_pad_y: 24,
-    nav_pad_x: 14,
+    nav_pad_x: 9,
     nav_pad_y: 16,
-    title_h: 52.0,
+    title_h: 38.0,
     gap: 10.0,
     section_size: 16.0,
 };
@@ -105,7 +105,7 @@ const DARK: Palette = Palette {
     warn: Color32::from_rgb(0xEC, 0xC5, 0x66),
     danger: Color32::from_rgb(0xFF, 0x92, 0x9F),
     hover: Color32::from_rgb(0x1A, 0x1E, 0x25),
-    accent: Color32::from_rgb(0xAA, 0xB8, 0xFF),
+    accent: Color32::from_rgb(0x74, 0xD6, 0x96),
 };
 
 const LIGHT: Palette = Palette {
@@ -124,7 +124,7 @@ const LIGHT: Palette = Palette {
     warn: Color32::from_rgb(0x86, 0x57, 0x00),
     danger: Color32::from_rgb(0xC0, 0x28, 0x38),
     hover: Color32::from_rgb(0xEE, 0xF0, 0xF5),
-    accent: Color32::from_rgb(0x4B, 0x5B, 0xD6),
+    accent: Color32::from_rgb(0x14, 0x74, 0x3B),
 };
 
 const ALL_PALETTES: [Palette; 2] = [DARK, LIGHT];
@@ -249,7 +249,7 @@ pub fn reapply(ctx: &egui::Context) {
 
 // ─────────────────────────────────────────── акцент
 
-/// Единственный акцент приложения — лавандово-синий. Он не зависит от темы
+/// Единственный акцент приложения - лавандово-синий. Он не зависит от темы
 /// Windows: случайный системный цвет (оранжевый, зелёный) разрушал бы
 /// композицию, а бренд должен узнаваться на любой машине.
 pub fn accent() -> Color32 {
@@ -319,7 +319,7 @@ pub fn medium(size: f32) -> FontId {
 }
 
 /// Крупный заголовок. Отдельная функция, чтобы все экраны брали один кегль
-/// и не изобретали свой: 34 px — заголовок экрана, 52 px — герой «Обзора».
+/// и не изобретали свой: 34 px - заголовок экрана, 52 px - герой «Обзора».
 pub fn display(size: f32) -> FontId {
     semibold(size)
 }
@@ -345,7 +345,7 @@ fn read_system_font(names: &[&str]) -> Option<Vec<u8>> {
 }
 
 fn install_fonts(ctx: &egui::Context) {
-    // Интерфейс — Inter (OFL, в assets/fonts): нейтральный шрифт в духе
+    // Интерфейс - Inter (OFL, в assets/fonts): нейтральный шрифт в духе
     // Google Sans с кириллицей. Системный Segoe остаётся запасным, чтобы
     // редкие символы не рисовались квадратами.
     let mut fonts = egui::FontDefinitions::default();
@@ -384,16 +384,23 @@ fn install_fonts(ctx: &egui::Context) {
         "segoe".to_owned()
     });
 
+    // Цветные смайлики в названиях серверов рисуются векторно (egui не умеет COLR/CPAL
+    // из seguiemj.ttf и рендерит их монохромными контурами).
+    let emoji: Option<String> = None;
+
     let body = fonts.families.entry(FontFamily::Proportional).or_default();
     body.push(regular.to_owned());
     body.push(medium.to_owned());
     if let Some(fallback) = &fallback {
         body.push(fallback.clone());
     }
+    if let Some(emoji) = &emoji {
+        body.push(emoji.clone());
+    }
 
-    // Журнал: моноширинный системный шрифт, иначе — Inter.
+    // Журнал: моноширинный системный шрифт (consola меньше CascadiaMono по ОЗУ), иначе - Inter.
     let mono = fonts.families.entry(FontFamily::Monospace).or_default();
-    let mono_name = read_system_font(&["CascadiaMono.ttf", "consola.ttf"]).map(|bytes| {
+    let mono_name = read_system_font(&["consola.ttf", "lucon.ttf"]).map(|bytes| {
         fonts.font_data.insert(
             "mono".to_owned(),
             std::sync::Arc::new(FontData::from_owned(bytes)),
@@ -404,23 +411,28 @@ fn install_fonts(ctx: &egui::Context) {
         mono.push(mono_name);
     }
     mono.push(regular.to_owned());
+    if let Some(emoji) = &emoji {
+        mono.push(emoji.clone());
+    }
 
     // Отдельные семейства начертаний: `semibold()` и `medium()` в виджетах.
+    // Запасные шрифты нужны и в medium/semibold: имена серверов набраны ими,
+    // иначе эмодзи в них рисовались квадратами и знаками вопроса.
+    let extra: Vec<String> = [fallback, emoji].into_iter().flatten().collect();
     let medium_family = FontFamily::Name(std::sync::Arc::from("medium"));
     let medium_list = fonts.families.entry(medium_family).or_default();
     medium_list.push(medium.to_owned());
     medium_list.push(regular.to_owned());
+    medium_list.extend(extra.iter().cloned());
 
     let semibold_family = FontFamily::Name(std::sync::Arc::from("semibold"));
     let semibold_list = fonts.families.entry(semibold_family).or_default();
     semibold_list.push(semibold.to_owned());
     semibold_list.push(medium.to_owned());
     semibold_list.push(regular.to_owned());
-    if let Some(fallback) = &fallback {
-        semibold_list.push(fallback.clone());
-    }
+    semibold_list.extend(extra.iter().cloned());
 
-    // Иконки — Lucide (ISC, assets/fonts). Шрифт вшит в бинарник, поэтому
+    // Иконки - Lucide (ISC, assets/fonts). Шрифт вшит в бинарник, поэтому
     // рисунок не зависит от установленных в Windows иконочных шрифтов.
     fonts.font_data.insert(
         "lucide".to_owned(),
@@ -448,9 +460,16 @@ pub fn install_style(ctx: &egui::Context) {
     style.spacing.interact_size = egui::vec2(24.0, shape.control_h);
     style.spacing.menu_margin = egui::Margin::same(6);
     style.spacing.indent = 16.0;
-    style.spacing.scroll.bar_width = 8.0;
-    style.spacing.scroll.floating = true;
+    style.spacing.scroll.bar_width = 6.0;
+    style.spacing.scroll.handle_min_length = 28.0;
+    style.spacing.scroll.bar_inner_margin = 2.0;
+    style.spacing.scroll.bar_outer_margin = 2.0;
+    style.spacing.scroll.floating = false;
     style.spacing.scroll.foreground_color = false;
+    style.spacing.scroll.dormant_background_opacity = 0.0;
+    style.spacing.scroll.active_background_opacity = 0.08;
+    style.spacing.scroll.dormant_handle_opacity = 0.22;
+    style.spacing.scroll.active_handle_opacity = 0.48;
 
     style.text_styles = [
         (TextStyle::Heading, semibold(34.0)),
@@ -478,7 +497,9 @@ pub fn install_style(ctx: &egui::Context) {
     visuals.selection.bg_fill = accent.gamma_multiply(0.30);
     visuals.selection.stroke = Stroke::new(1.0_f32, accent);
     visuals.hyperlink_color = accent;
-    visuals.weak_text_color = Some(text_faint());
+    // Подсказки полей (hint) заметно бледнее основного текста: иначе
+    // «Поиск» и плейсхолдеры читались ярче введённого текста.
+    visuals.weak_text_color = Some(text_faint().gamma_multiply(0.72));
     visuals.error_fg_color = danger();
     visuals.warn_fg_color = warn();
     visuals.slider_trailing_fill = true;
@@ -532,8 +553,8 @@ pub const GAP_XL: f32 = 24.0;
 pub const GAP_XXL: f32 = 32.0;
 
 pub const TITLEBAR_H: f32 = 52.0;
-pub const NAV_W: f32 = 232.0;
-pub const NAV_W_COLLAPSED: f32 = 68.0;
+pub const NAV_W: f32 = 144.0;
+pub const NAV_W_COLLAPSED: f32 = 56.0;
 pub const CARD_PAD_X: i8 = 20;
 pub const CARD_PAD_Y: i8 = 18;
 
@@ -545,7 +566,7 @@ pub fn gap_s() -> f32 {
 mod tests {
     use super::*;
 
-    /// Текст на поверхностях должен читаться в обеих сторонах: 4,5:1 —
+    /// Текст на поверхностях должен читаться в обеих сторонах: 4,5:1 -
     /// минимум WCAG AA для мелких подписей. Тест ловит случайное «затемнение».
     #[test]
     fn text_contrast_is_readable() {
@@ -555,7 +576,7 @@ mod tests {
                     let ratio = contrast(text, surface);
                     assert!(
                         ratio >= 4.5,
-                        "{}: текст {text:?} на поверхности {surface:?} — {ratio:.2}:1",
+                        "{}: текст {text:?} на поверхности {surface:?} - {ratio:.2}:1",
                         if palette.light { "светлая" } else { "тёмная" },
                     );
                 }
@@ -571,22 +592,22 @@ mod tests {
                 let ratio = contrast(color, palette.card);
                 assert!(
                     ratio >= 4.5,
-                    "{}: {color:?} на карточке — {ratio:.2}:1",
+                    "{}: {color:?} на карточке - {ratio:.2}:1",
                     if palette.light { "светлая" } else { "тёмная" }
                 );
             }
         }
     }
 
-    /// Акцент — это текст на кнопках и активных пунктах: он обязан читаться
-    /// на фоне, а подпись на заливке — на самом акценте.
+    /// Акцент - это текст на кнопках и активных пунктах: он обязан читаться
+    /// на фоне, а подпись на заливке - на самом акценте.
     #[test]
     fn accent_is_readable() {
         for palette in ALL_PALETTES {
             let ratio = contrast(palette.accent, palette.bg);
             assert!(
                 ratio >= 4.5,
-                "{}: акцент на фоне — {ratio:.2}:1",
+                "{}: акцент на фоне - {ratio:.2}:1",
                 if palette.light { "светлая" } else { "тёмная" }
             );
             let on = if contrast(palette.accent, Color32::BLACK)
@@ -599,7 +620,7 @@ mod tests {
             let ratio = contrast(on, palette.accent);
             assert!(
                 ratio >= 4.5,
-                "{}: подпись на акценте — {ratio:.2}:1",
+                "{}: подпись на акценте - {ratio:.2}:1",
                 if palette.light { "светлая" } else { "тёмная" }
             );
         }

@@ -90,7 +90,12 @@ fn header_offsets(bytes: &[u8]) -> Option<(u16, usize)> {
     let sp = SlicedPacket::from_ip(bytes).ok()?;
     let ip_hdr_len = match sp.net.as_ref()? {
         InternetSlice::Ipv4(v4) => (v4.header().ihl() as u16) * 4,
-        InternetSlice::Ipv6(_) => 40,
+        InternetSlice::Ipv6(v6) => v6
+            .payload()
+            .payload
+            .as_ptr()
+            .addr()
+            .saturating_sub(bytes.as_ptr().addr()) as u16,
     };
     let l4_off = ip_hdr_len as usize;
     match sp.transport.as_ref()? {

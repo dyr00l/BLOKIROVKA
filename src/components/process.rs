@@ -52,6 +52,11 @@ impl SpawnSpec {
         self.args.extend(items.into_iter().map(Into::into));
         self
     }
+
+    pub fn env(mut self, key: impl Into<String>, value: impl Into<String>) -> Self {
+        self.env.push((key.into(), value.into()));
+        self
+    }
 }
 
 enum Inner {
@@ -68,7 +73,7 @@ struct RawProcess {
     desktop: windows_sys::Win32::Foundation::HANDLE,
 }
 
-// HANDLE — обычный указатель, но процессом владеет один поток движка.
+// HANDLE - обычный указатель, но процессом владеет один поток движка.
 unsafe impl Send for RawProcess {}
 
 impl Drop for RawProcess {
@@ -113,10 +118,15 @@ impl ChildProc {
                 let _ = child.start_kill();
                 let _ = tokio::time::timeout(Duration::from_secs(5), child.wait()).await;
             }
-            Inner::Raw(raw) => unsafe {
-                windows_sys::Win32::System::Threading::TerminateProcess(raw.handle, 1);
-                windows_sys::Win32::System::Threading::WaitForSingleObject(raw.handle, 5000);
-            },
+            Inner::Raw(raw) => {
+                let handle = raw.handle as usize;
+                let _ = tokio::task::spawn_blocking(move || unsafe {
+                    let h = handle as windows_sys::Win32::Foundation::HANDLE;
+                    windows_sys::Win32::System::Threading::TerminateProcess(h, 1);
+                    windows_sys::Win32::System::Threading::WaitForSingleObject(h, 5000);
+                })
+                .await;
+            }
         }
         // PyInstaller-бинарники запускают реальный процесс дочерним: без обхода
         // дерева «остановить» значило бы оставить прокси висеть в фоне.
@@ -286,7 +296,7 @@ pub fn spawn_on_hidden_desktop(
 }
 
 fn raw_running(handle: windows_sys::Win32::Foundation::HANDLE) -> bool {
-    // 0x102 — WAIT_TIMEOUT: процесс ещё жив.
+    // 0x102 - WAIT_TIMEOUT: процесс ещё жив.
     unsafe { windows_sys::Win32::System::Threading::WaitForSingleObject(handle, 0) == 0x102 }
 }
 
@@ -299,7 +309,7 @@ fn raw_exit(
         windows_sys::Win32::System::Threading::GetExitCodeProcess(handle, &mut code)
     };
     if ok == 0 || code == 259 {
-        // 259 — STILL_ACTIVE.
+        // 259 - STILL_ACTIVE.
         return None;
     }
     Some(std::process::ExitStatus::from_raw(code))
@@ -355,10 +365,22 @@ fn spawn_reader<R>(
             if text.is_empty() {
                 continue;
             }
-            // Дублируем stderr в файл журнала: в UI строка обрезается, а разбираться
-            // с ошибками sing-box приходится по полному тексту.
+            // Дублируем stderr в файл журнала, но единичные прямые таймауты sing-box
+            // опускаем в debug, чтобы не засорять логи фоновым шумом закрытых соединений.
+            let singbox_direct_noise = source == "sing-box"
+                && (text.contains("using outbound/direct[direct]")
+                    || text.contains("inbound/tun[tun-in]: process")
+                        && (text.contains("i/o timeout")
+                            || text.contains("connection refused")
+                            || text.contains("unreachable")
+                            || text.contains("connection reset")
+                            || text.contains("use of closed network connection")));
             if stderr {
-                tracing::warn!(target: "child", "{source}: {text}");
+                if singbox_direct_noise {
+                    tracing::debug!(target: "child", "{source}: {text}");
+                } else {
+                    tracing::warn!(target: "child", "{source}: {text}");
+                }
             }
             let _ = tx.send(ProcLine {
                 source: source.clone(),

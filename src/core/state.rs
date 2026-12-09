@@ -16,8 +16,20 @@ pub const STATE_VERSION: u32 = 1;
 pub struct NetworkState {
     /// Лучшая стратегия Zapret для этой сети (id стратегии).
     pub best_strategy: Option<String>,
+    /// Несколько рабочих стратегий Zapret для быстрого переключения без перебора.
+    pub working_strategies: Vec<String>,
     /// Когда подбирали стратегию (RFC3339).
     pub benchmarked_at: Option<String>,
+    /// Unix-время последнего завершённого полного подбора.
+    pub benchmarked_unix: Option<u64>,
+    /// Лучший VPN-сервер для этой сети (id сервера).
+    pub best_vpn_server: Option<String>,
+    /// Рабочие VPN-серверы для этой сети (по убыванию качества).
+    pub working_vpn_servers: Vec<String>,
+    /// Краткие результаты проверки VPN-серверов (`id -> описание`).
+    pub vpn_server_notes: BTreeMap<String, String>,
+    /// Unix-время последнего подбора VPN-сервера.
+    pub vpn_benchmarked_unix: Option<u64>,
     /// Домены, которые пришлось отправить в VPN.
     pub vpn_domains: Vec<String>,
     /// Приносил ли Zapret пользу в этой сети.
@@ -32,6 +44,9 @@ pub struct LearnedState {
     pub version: u32,
     pub updated_at: String,
     pub networks: BTreeMap<String, NetworkState>,
+    /// Отпечатки установленных приложений (`size:mtime_secs`), чтобы автоматически
+    /// замечать обновления Discord/Telegram/браузеров и обновлять правила.
+    pub app_versions: BTreeMap<String, String>,
 }
 
 impl Default for LearnedState {
@@ -40,6 +55,7 @@ impl Default for LearnedState {
             version: STATE_VERSION,
             updated_at: String::new(),
             networks: BTreeMap::new(),
+            app_versions: BTreeMap::new(),
         }
     }
 }

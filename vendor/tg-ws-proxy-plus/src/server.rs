@@ -14,8 +14,12 @@ use futures_util::{SinkExt, StreamExt};
 use std::{
     collections::BTreeMap,
     future::Future,
-    sync::{Arc, atomic::Ordering::Relaxed},
-    time::{Duration, SystemTime, UNIX_EPOCH},
+    net::SocketAddr,
+    sync::{
+        Arc, RwLock,
+        atomic::{AtomicBool, AtomicU64, Ordering::Relaxed},
+    },
+    time::{Duration, Instant, SystemTime, UNIX_EPOCH},
 };
 use tokio::{
     io::{AsyncRead, AsyncReadExt, AsyncWrite, AsyncWriteExt},
@@ -27,6 +31,32 @@ use tokio::{
 use tokio_tungstenite::tungstenite::Message;
 
 pub async fn run(config: Config, shutdown: impl Future<Output = ()>) -> Result<()> {
+    run_with_control(
+        config,
+        Arc::new(Stats::default()),
+        Arc::new(RwLock::new(None)),
+        shutdown,
+    )
+    .await
+}
+
+pub async fn run_with_control(
+    config: Config,
+    stats: Arc<Stats>,
+    upstream_socks: Arc<RwLock<Option<SocketAddr>>>,
+    shutdown: impl Future<Output = ()>,
+) -> Result<()> {
+    let (_tx, rx) = tokio::sync::watch::channel(0u64);
+    run_with_control_and_refresh(config, stats, upstream_socks, rx, shutdown).await
+}
+
+pub async fn run_with_control_and_refresh(
+    config: Config,
+    stats: Arc<Stats>,
+    upstream_socks: Arc<RwLock<Option<SocketAddr>>>,
+    media_refresh: tokio::sync::watch::Receiver<u64>,
+    shutdown: impl Future<Output = ()>,
+) -> Result<()> {
     config.validate()?;
     let listener = TcpListener::bind((config.host.as_str(), config.port))
         .await
@@ -36,14 +66,15 @@ pub async fn run(config: Config, shutdown: impl Future<Output = ()>) -> Result<(
                 config.host, config.port
             )
         })?;
-    let network = Network::new(config.buf_kb * 1024)?;
-    let routing = Routing::new(Arc::new(config), network, Arc::new(Stats::default()));
-    serve(listener, routing, shutdown).await
+    let network = Network::new_with_upstream(config.buf_kb * 1024, upstream_socks)?;
+    let routing = Routing::new(Arc::new(config), network, stats);
+    serve(listener, routing, media_refresh, shutdown).await
 }
 
 pub async fn serve(
     listener: TcpListener,
     routing: Arc<Routing>,
+    mut media_refresh: tokio::sync::watch::Receiver<u64>,
     shutdown: impl Future<Output = ()>,
 ) -> Result<()> {
     let replay_cache = Arc::new(Mutex::new(BTreeMap::<[u8; 32], u64>::new()));
@@ -68,13 +99,16 @@ pub async fn serve(
     loop {
         tokio::select! {
             _ = &mut shutdown => break,
+            Ok(()) = media_refresh.changed() => {
+                routing.invalidate_media().await;
+            }
             _ = stats_tick.tick() => { log::info!("stats: {}", routing.stats.summary()); for line in routing.report() { log::info!("performance: {line}"); } },
             Some(result) = clients.join_next(), if !clients.is_empty() => { if let Err(error) = result { log::error!("client task failed: {error}"); } }
             Some(result) = background.join_next(), if !background.is_empty() => { if let Err(error) = result { log::error!("background task failed: {error}"); } }
             accepted = listener.accept() => {
                 let (stream, peer) = match accepted { Ok(value) => value, Err(error) => { log::warn!("accept failed: {error}"); tokio::time::sleep(Duration::from_secs(1)).await; continue; } };
                 let Ok(permit) = capacity.clone().try_acquire_owned() else { log::debug!("connection limit reached"); continue; };
-                let routing = routing.clone(); let cache = replay_cache.clone();
+                let routing = routing.clone(); let cache = replay_cache.clone(); let client_refresh = media_refresh.clone();
                 clients.spawn(async move {
                     let _permit = permit;
                     let stats = routing.stats.clone();
@@ -82,7 +116,7 @@ pub async fn serve(
                     struct Active(Arc<Stats>);
                     impl Drop for Active { fn drop(&mut self) { self.0.active.fetch_sub(1, Relaxed); } }
                     let _active = Active(stats);
-                    if let Err(error) = handle_client(stream, &routing, &cache).await { log::debug!("client {peer}: {error:#}"); }
+                    if let Err(error) = handle_client(stream, &routing, &cache, client_refresh).await { log::debug!("client {peer}: {error:#}"); }
                 });
             }
         }
@@ -190,6 +224,7 @@ async fn handle_client(
     stream: TcpStream,
     routing: &Routing,
     cache: &Mutex<BTreeMap<[u8; 32], u64>>,
+    mut media_refresh: tokio::sync::watch::Receiver<u64>,
 ) -> Result<()> {
     let Some((stream, init)) = client_stream(stream, routing, cache).await? else {
         return Ok(());
@@ -205,26 +240,40 @@ async fn handle_client(
             return Err(error);
         }
     };
+    let is_media = init.media;
     let relay = crypto::relay_init(init.protocol, init.dc, init.media)?;
     let started = std::time::Instant::now();
     let selected = routing.choose(&init).await?;
     let stream = routing.metrics.observe(selected.route, stream, started);
     let _session = selected.session;
-    match selected.upstream {
-        Upstream::Tcp(mut remote) => {
-            timeout(WRITE_TIMEOUT, remote.write_all(&relay.bytes)).await??;
-            bridge_tcp(stream, Box::new(remote), init, relay, &routing.stats).await
-        }
-        Upstream::WebSocket { socket, split } => {
-            bridge_ws(stream, *socket, init, relay, split, &routing.stats).await
-        }
-        Upstream::H2(lane) => {
-            let result = bridge_h2(stream, lane.clone(), init, routing.stats.clone()).await;
-            if result.is_err() {
-                routing.invalidate_h2(&lane).await;
+    let bridge = async {
+        match selected.upstream {
+            Upstream::Tcp(mut remote) => {
+                timeout(WRITE_TIMEOUT, remote.write_all(&relay.bytes)).await??;
+                bridge_tcp(stream, Box::new(remote), init, relay, &routing.stats).await
             }
-            result
+            Upstream::WebSocket { socket, split } => {
+                bridge_ws(stream, *socket, init, relay, split, &routing.stats).await
+            }
+            Upstream::H2(lane) => {
+                let result = bridge_h2(stream, lane.clone(), init, routing.stats.clone()).await;
+                if result.is_err() {
+                    routing.invalidate_h2(&lane).await;
+                }
+                result
+            }
         }
+    };
+    if is_media {
+        media_refresh.borrow_and_update();
+        tokio::select! {
+            res = bridge => res,
+            Ok(()) = media_refresh.changed() => {
+                anyhow::bail!("media channel refreshed");
+            }
+        }
+    } else {
+        bridge.await
     }
 }
 
@@ -280,6 +329,9 @@ pub async fn bridge_ws(
     .await??;
     let (mut sink, mut source) = socket.split();
     let (mut reader, mut writer) = tokio::io::split(client);
+    let session_start = Instant::now();
+    let awaiting_reply = AtomicBool::new(false);
+    let last_up_ms = AtomicU64::new(0);
     let upload = async {
         let mut buffer = vec![0; 32 * 1024];
         let mut splitter = Splitter::new(init.protocol);
@@ -293,6 +345,9 @@ pub async fn bridge_ws(
                 }
                 timeout(WRITE_TIMEOUT, sink.close()).await??;
                 return Ok::<_, anyhow::Error>(());
+            }
+            if !awaiting_reply.swap(true, Relaxed) {
+                last_up_ms.store(session_start.elapsed().as_millis() as u64, Relaxed);
             }
             init.decrypt.apply_keystream(&mut buffer[..n]);
             if split {
@@ -320,6 +375,7 @@ pub async fn bridge_ws(
                 Message::Close(_) => break,
                 _ => continue,
             };
+            awaiting_reply.store(false, Relaxed);
             let mut data = data.to_vec();
             relay.decrypt.apply_keystream(&mut data);
             init.encrypt.apply_keystream(&mut data);
@@ -329,7 +385,26 @@ pub async fn bridge_ws(
         }
         Ok::<_, anyhow::Error>(())
     };
-    tokio::select! { result = upload => result, result = download => result }
+    let stall_watch = async {
+        let mut tick = tokio::time::interval(Duration::from_secs(2));
+        tick.tick().await;
+        loop {
+            tick.tick().await;
+            if awaiting_reply.load(Relaxed) {
+                let now_ms = session_start.elapsed().as_millis() as u64;
+                let since = now_ms.saturating_sub(last_up_ms.load(Relaxed));
+                if since >= 18_000 {
+                    stats.errors.fetch_add(1, Relaxed);
+                    anyhow::bail!("WebSocket upstream stalled for {} ms", since);
+                }
+            }
+        }
+    };
+    tokio::select! {
+        result = upload => result,
+        result = download => result,
+        result = stall_watch => result,
+    }
 }
 
 pub use crate::h2_channel::{bridge_h2, transport_error};

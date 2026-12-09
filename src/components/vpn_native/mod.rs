@@ -1,10 +1,10 @@
 //! Своё VPN-ядро на Rust: локальный SOCKS5-прокси поверх VLESS, Trojan
 //! и Shadowsocks.
 //!
-//! Зачем: sing-box — единственный внешний процесс, и он остаётся только
+//! Зачем: sing-box - единственный внешний процесс, и он остаётся только
 //! там, где нужен TUN, REALITY, WebSocket или экзотические протоколы.
 //! Для режима «только прокси» (и для запуска без прав) соединение можно
-//! поднимать прямо в нашем процессе — без .exe, Job Object и конфига.
+//! поднимать прямо в нашем процессе - без .exe, Job Object и конфига.
 
 pub mod crypto;
 pub mod protocol;
@@ -20,7 +20,7 @@ use tokio::sync::watch;
 
 use protocol::{Addr, Dialer, SsSession, Stream, Target};
 
-/// Запущенный локальный прокси. Остановка — `stop()` или `Drop`.
+/// Запущенный локальный прокси. Остановка - `stop()` или `Drop`.
 pub struct Proxy {
     port: u16,
     protocol: &'static str,
@@ -92,7 +92,7 @@ pub async fn start_on(outbound: Value, ports: &[u16]) -> Result<Proxy> {
             // Второй порт нужен только для проверок: без него VPN работает.
             Err(err) => tracing::warn!(
                 target: "engine",
-                "Rust-ядро: порт {port} не занят ({err}) — проверки через прокси пропущены"
+                "Rust-ядро: порт {port} не занят ({err}) - проверки через прокси пропущены"
             ),
         }
     }
@@ -111,7 +111,7 @@ pub async fn start_on(outbound: Value, ports: &[u16]) -> Result<Proxy> {
                             let dialer = dialer.clone();
                             tokio::spawn(async move {
                                 if let Err(err) = handle(stream, dialer).await {
-                                    tracing::debug!(target: "engine", "Rust-ядро: {peer} — {err:#}");
+                                    tracing::debug!(target: "engine", "Rust-ядро: {peer} - {err:#}");
                                 }
                             });
                         }
@@ -158,11 +158,20 @@ async fn handle(mut client: TcpStream, dialer: Dialer) -> Result<()> {
     }
     let target = read_target(&mut client, req[3]).await?;
 
-    let (remote, ss) = match dialer.open(&target).await {
-        Ok(pair) => pair,
-        Err(err) => {
+    let (remote, ss) = match tokio::time::timeout(
+        std::time::Duration::from_secs(15),
+        dialer.open(&target),
+    )
+    .await
+    {
+        Ok(Ok(pair)) => pair,
+        Ok(Err(err)) => {
             let _ = client.write_all(&[5, 5, 0, 1, 0, 0, 0, 0, 0, 0]).await;
             return Err(err);
+        }
+        Err(_) => {
+            let _ = client.write_all(&[5, 4, 0, 1, 0, 0, 0, 0, 0, 0]).await;
+            anyhow::bail!("таймаут подключения к удалённому серверу");
         }
     };
     client.write_all(&[5, 0, 0, 1, 0, 0, 0, 0, 0, 0]).await?;
@@ -215,11 +224,13 @@ async fn relay(client: TcpStream, remote: Stream, ss: Option<SsSession>) -> Resu
                 let mut client_rx = client_rx;
                 let _ = tokio::io::copy(&mut client_rx, &mut writer).await;
                 let _ = writer.flush().await;
+                let _ = writer.shutdown().await;
             };
             let down = async move {
                 let mut client_tx = client_tx;
                 let _ = tokio::io::copy(&mut reader, &mut client_tx).await;
                 let _ = client_tx.flush().await;
+                let _ = client_tx.shutdown().await;
             };
             tokio::join!(up, down);
             Ok(())

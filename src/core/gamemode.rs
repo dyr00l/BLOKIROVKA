@@ -15,14 +15,45 @@ const NOT_GAMES: &[&str] = &[
     "thorium.exe",
     "yandex.exe",
     "browser.exe",
+    "zen.exe",
+    "librewolf.exe",
+    "floorp.exe",
+    "waterfox.exe",
+    "arc.exe",
     "vlc.exe",
     "mpv.exe",
     "wmplayer.exe",
+    "kittytune.exe",
+    "spotify.exe",
+    "yandexmusic.exe",
+    "foobar2000.exe",
     "telegram.exe",
+    "ayugram.exe",
+    "exteragram.exe",
+    "kotatogram.exe",
+    "unigram.exe",
     "discord.exe",
+    "discordptb.exe",
+    "discordcanary.exe",
+    "obs64.exe",
+    "obs32.exe",
+    "steam.exe",
+    "steamwebhelper.exe",
+    "epicgameslauncher.exe",
+    "epicwebhelper.exe",
+    "zcode.exe",
+    "code.exe",
+    "antigravity.exe",
     "explorer.exe",
     "blokirovka.exe",
     "applicationframehost.exe",
+    "chronosd.exe",
+    "snippingtool.exe",
+    "windowsterminal.exe",
+    "powershell.exe",
+    "cmd.exe",
+    "wallpaper32.exe",
+    "wallpaper64.exe",
 ];
 
 #[derive(Debug, Clone, Default)]
@@ -54,6 +85,15 @@ pub fn evaluate(info: Option<&ForegroundInfo>, cfg: &GameModeConfig) -> GameStat
         return GameStatus::default();
     };
     let proc_lower = info.process.to_ascii_lowercase();
+
+    if !info.fullscreen {
+        return GameStatus {
+            active: false,
+            process: info.process.clone(),
+            title: info.title.clone(),
+            reason: None,
+        };
+    }
 
     if !proc_lower.is_empty()
         && cfg
@@ -105,8 +145,10 @@ mod tests {
     #[test]
     fn known_game_enables_mode() {
         let cfg = GameModeConfig::default();
-        let st = evaluate(Some(&info("cs2.exe", false)), &cfg);
-        assert!(st.active);
+        let windowed = evaluate(Some(&info("cs2.exe", false)), &cfg);
+        assert!(!windowed.active);
+        let fullscreen = evaluate(Some(&info("cs2.exe", true)), &cfg);
+        assert!(fullscreen.active);
     }
 
     #[test]

@@ -7,7 +7,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::util::{atomic_write, random_hex};
 
-pub const CONFIG_VERSION: u32 = 1;
+pub const CONFIG_VERSION: u32 = 4;
 
 #[derive(Debug, Clone)]
 pub struct Paths {
@@ -112,13 +112,16 @@ impl AppConfig {
         if paths.config.exists() {
             let text = std::fs::read_to_string(&paths.config)
                 .with_context(|| format!("чтение {}", paths.config.display()))?;
-            // Блокнот и PowerShell сохраняют UTF-8 с BOM — TOML его не ждёт.
+            // Блокнот и PowerShell сохраняют UTF-8 с BOM - TOML его не ждёт.
             let text = text.strip_prefix('\u{feff}').unwrap_or(&text);
             let mut cfg: Self = toml::from_str(text).unwrap_or_else(|err| {
                 tracing::warn!("конфиг повреждён, беру значения по умолчанию: {err}");
                 Self::default()
             });
-            cfg.migrate();
+            let migrated = cfg.migrate();
+            if migrated {
+                let _ = cfg.save(paths);
+            }
             Ok(cfg)
         } else {
             let cfg = Self::default();
@@ -132,18 +135,42 @@ impl AppConfig {
         atomic_write(&paths.config, text.as_bytes())
     }
 
-    fn migrate(&mut self) {
+    fn migrate(&mut self) -> bool {
+        let mut changed = false;
+        if self.version < 2 {
+            // Запрет больше не ставится на паузу по умолчанию;
+            // при уже выданных правах включаем быстрый автозапуск без очереди HKCU\Run.
+            self.auto.game_mode.relax_dpi = false;
+            if self.ui.autostart && self.ui.always_admin {
+                self.ui.fast_autostart = true;
+            }
+            changed = true;
+        }
+        if self.version < 3 {
+            self.auto.game_mode.relax_dpi = false;
+            changed = true;
+        }
+        if self.version < 4 {
+            // Не выключаем весь VPN во время игры (фоновые приложения/ИИ могут
+            // использовать VPN); игры сами идут напрямую через bypass_processes + Zapret.
+            self.auto.game_mode.pause_vpn_in_game = false;
+            changed = true;
+        }
         if self.version < CONFIG_VERSION {
             self.version = CONFIG_VERSION;
+            changed = true;
         }
         if self.tg.secret.len() != 32 || !self.tg.secret.chars().all(|c| c.is_ascii_hexdigit()) {
             self.tg.secret = random_hex(16);
+            changed = true;
         }
         for s in &mut self.servers {
             if s.id.is_empty() {
                 s.id = uuid::Uuid::new_v4().to_string();
+                changed = true;
             }
         }
+        changed
     }
 }
 
@@ -154,10 +181,16 @@ pub struct UiConfig {
     pub start_minimized: bool,
     pub close_to_tray: bool,
     pub autostart: bool,
+    /// Что включать при запуске приложения.
+    #[serde(default)]
+    pub start_mode: StartMode,
     pub show_advanced: bool,
     pub confirm_quit: bool,
     /// Запускать с правами администратора без запроса UAC (задача Планировщика).
     pub always_admin: bool,
+    /// Быстрый автозапуск через задачу Планировщика с высоким приоритетом
+    /// (`LogonTrigger`, без ожидания очереди `HKCU\Run`).
+    pub fast_autostart: bool,
     /// Размер и состояние окна, чтобы при следующем запуске всё было как было.
     pub window_width: f32,
     pub window_height: f32,
@@ -175,14 +208,16 @@ impl Default for UiConfig {
             start_minimized: false,
             close_to_tray: true,
             autostart: true,
+            start_mode: StartMode::Last,
             show_advanced: false,
             confirm_quit: false,
             always_admin: true,
+            fast_autostart: false,
             window_width: 1100.0,
             window_height: 780.0,
             window_maximized: false,
             nav_collapsed: false,
-            nav_width: 220.0,
+            nav_width: 144.0,
         }
     }
 }
@@ -193,6 +228,19 @@ pub enum Language {
     #[default]
     Ru,
     En,
+}
+
+/// Что включать при старте приложения.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum StartMode {
+    /// Как было перед закрытием (поведение по умолчанию).
+    #[default]
+    Last,
+    /// Всегда включать VPN, Zapret и TgWsProxy.
+    All,
+    /// Ничего не включать.
+    Nothing,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -206,13 +254,70 @@ pub struct VpnConfig {
     pub socks_proxy_port: u16,
     pub allow_lan: bool,
     pub auto_select_best: bool,
+    /// Автоматически проверять пинг при переходе на вкладку VPN.
+    #[serde(default = "default_true")]
+    pub auto_ping_on_open: bool,
     /// Домены, которые Auto отправил в VPN (split-tunnel).
     pub split_domains: Vec<String>,
+    /// IP и подсети для точечного VPN (`1.2.3.4/32`, `10.0.0.0/24`): когда у
+    /// цели нет SNI - дата-центры Telegram, игровые серверы.
+    pub split_ips: Vec<String>,
+    /// Приложения, чей трафик целиком уходит в VPN (имя процесса, как его
+    /// видит Windows: `Telegram.exe`). Точечно: остальная система - мимо VPN.
+    pub split_processes: Vec<String>,
+    /// Приложения, которые всегда идут напрямую мимо VPN (например, Antigravity),
+    /// чтобы включённый VPN не ломал другие локальные или чувствительные программы.
+    #[serde(default = "default_bypass_processes")]
+    pub bypass_processes: Vec<String>,
     pub full_tunnel: bool,
     /// Использовать TUN (иначе только локальный прокси).
     pub use_tun: bool,
     /// Своё ядро на Rust для режима «только прокси»: VLESS, Trojan, Shadowsocks.
     pub native_core: bool,
+}
+
+pub(crate) fn default_bypass_processes() -> Vec<String> {
+    vec![
+        "Antigravity.exe".to_string(),
+        "ag_dns.exe".to_string(),
+        "language_server.exe".to_string(),
+        "language_server_windows_x64.exe".to_string(),
+        "FortniteClient-Win64-Shipping.exe".to_string(),
+        "FortniteClient-Win64-Shipping_EAC_EOS.exe".to_string(),
+        "FortniteClient-Win64-Shipping_BE.exe".to_string(),
+        "FortniteLauncher.exe".to_string(),
+        "FortniteBootstrapper.exe".to_string(),
+        "EasyAntiCheat_EOS.exe".to_string(),
+        "EasyAntiCheat.exe".to_string(),
+        "EpicGamesLauncher.exe".to_string(),
+        "EpicWebHelper.exe".to_string(),
+        "EpicOnlineServicesUserHelper.exe".to_string(),
+        "UnrealCEFSubProcess.exe".to_string(),
+        "CrashReportClient.exe".to_string(),
+        "cs2.exe".to_string(),
+        "csgo.exe".to_string(),
+        "dota2.exe".to_string(),
+        "valorant.exe".to_string(),
+        "RiotClientServices.exe".to_string(),
+        "GTA5.exe".to_string(),
+        "RDR2.exe".to_string(),
+        "Warzone.exe".to_string(),
+        "tslgame.exe".to_string(),
+        "r5apex.exe".to_string(),
+        "Minecraft.exe".to_string(),
+        "javaw.exe".to_string(),
+        "RobloxPlayerBeta.exe".to_string(),
+        "BEService.exe".to_string(),
+        "kittytune.exe".to_string(),
+        "yandexmusic.exe".to_string(),
+        "applemusic.exe".to_string(),
+        "itunes.exe".to_string(),
+        "deezer.exe".to_string(),
+        "tidal.exe".to_string(),
+        "foobar2000.exe".to_string(),
+        "aimp.exe".to_string(),
+        "musicbee.exe".to_string(),
+    ]
 }
 
 impl Default for VpnConfig {
@@ -226,7 +331,11 @@ impl Default for VpnConfig {
             socks_proxy_port: 21082,
             allow_lan: false,
             auto_select_best: true,
+            auto_ping_on_open: true,
             split_domains: Vec::new(),
+            split_ips: Vec::new(),
+            split_processes: Vec::new(),
+            bypass_processes: default_bypass_processes(),
             full_tunnel: false,
             use_tun: true,
             native_core: true,
@@ -259,6 +368,13 @@ pub struct DpiConfig {
     pub ai_bypass: bool,
     /// Закреплять IP ИИ-сервисов в системном hosts (как RUnlock).
     pub ai_hosts: bool,
+    /// Блокировать QUIC (исходящий UDP 443): браузеры сразу падают на TCP,
+    /// который обход чинит надёжнее, и не зависают на HTTP/3.
+    pub block_quic: bool,
+    /// Режим YouTube WS пакета Flowseal 2.0.0 (блок GooglevideoWS):
+    /// disabled / ws-fake / ws-disorder / ws-disorder2. По умолчанию -
+    /// как у Flowseal (ws-disorder).
+    pub youtube_ws: String,
     /// Лучшие стратегии по network_id: network -> strategy name.
     pub best_by_network: std::collections::BTreeMap<String, String>,
 }
@@ -276,6 +392,8 @@ impl Default for DpiConfig {
             hostlist_exclude: Vec::new(),
             ai_bypass: true,
             ai_hosts: false,
+            block_quic: false,
+            youtube_ws: "ws-disorder".to_string(),
             best_by_network: Default::default(),
         }
     }
@@ -300,10 +418,17 @@ pub enum IpsetMode {
     All,
 }
 
+fn default_true() -> bool {
+    true
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(default)]
 pub struct TgConfig {
     pub enabled_on_start: bool,
+    /// Автоматически подбирать режим работы («Экономный» / «Оптимальный» / «Быстрый»).
+    #[serde(default = "default_true")]
+    pub auto_mode: bool,
     pub host: String,
     pub port: u16,
     pub secret: String,
@@ -324,12 +449,14 @@ impl Default for TgConfig {
     fn default() -> Self {
         Self {
             enabled_on_start: false,
+            auto_mode: true,
             host: "127.0.0.1".into(),
             port: 1443,
             secret: random_hex(16),
             worker_domain: None,
             use_cfproxy: true,
             use_h2: true,
+            // Как у проверенного TgWsProxy (Flowseal): просторные буферы и пул.
             buffer_kb: 256,
             pool_size: 4,
             no_secure: false,
@@ -345,16 +472,31 @@ impl TgConfig {
             self.host, self.port, self.secret
         )
     }
+
+    pub fn mode_name(&self) -> &'static str {
+        match (self.buffer_kb, self.pool_size) {
+            (0..=96, 1..=2) => "Экономный",
+            (97..=192, 1..=3) => "Оптимальный",
+            _ if self.buffer_kb >= 193 || self.pool_size >= 4 => "Быстрый",
+            _ => "Оптимальный",
+        }
+    }
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(default)]
 pub struct AutoConfig {
     pub enabled: bool,
+    /// Интервал проверок в секундах; `0` - автоматический адаптивный режим.
     pub interval_secs: u64,
     pub prefer_zapret: bool,
     pub escalate_to_vpn: bool,
     pub learn_domains: bool,
+    /// Умная авто-чистка списков (Auto сам удаляет разовые неиспользуемые домены).
+    #[serde(default = "default_true")]
+    pub auto_cleanup: bool,
+    /// Фиксированная авто-чистка неиспользуемых списков (дней; 0 - никогда при выкл auto_cleanup).
+    pub cleanup_days: u32,
     pub game_mode: GameModeConfig,
     pub last_network: Option<String>,
 }
@@ -363,10 +505,12 @@ impl Default for AutoConfig {
     fn default() -> Self {
         Self {
             enabled: true,
-            interval_secs: 30,
+            interval_secs: 0,
             prefer_zapret: true,
             escalate_to_vpn: true,
             learn_domains: true,
+            auto_cleanup: true,
+            cleanup_days: 0,
             game_mode: GameModeConfig::default(),
             last_network: None,
         }
@@ -381,6 +525,8 @@ pub struct GameModeConfig {
     pub detect_fullscreen: bool,
     pub processes: Vec<String>,
     pub relax_dpi: bool,
+    /// Отключать VPN (TUN) во время игры - оставлять только Zapret.
+    pub pause_vpn_in_game: bool,
 }
 
 impl Default for GameModeConfig {
@@ -398,13 +544,16 @@ impl Default for GameModeConfig {
                 "GTA5.exe".into(),
                 "RDR2.exe".into(),
                 "fortnite.exe".into(),
+                "FortniteClient-Win64-Shipping.exe".into(),
+                "FortniteClient-Win64-Shipping_EAC_EOS.exe".into(),
                 "Warzone.exe".into(),
                 "tslgame.exe".into(),
                 "r5apex.exe".into(),
                 "Minecraft.exe".into(),
                 "javaw.exe".into(),
             ],
-            relax_dpi: true,
+            relax_dpi: false,
+            pause_vpn_in_game: false,
         }
     }
 }

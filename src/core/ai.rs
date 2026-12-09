@@ -7,7 +7,7 @@
 //!
 //! Важно: hosts меняется только между своими маркерами, исходный файл один раз
 //! копируется в `hosts.blokirovka.bak`. Без прав администратора запись не
-//! выполняется — вызывающий код обязан это проверить.
+//! выполняется - вызывающий код обязан это проверить.
 
 use std::collections::BTreeSet;
 use std::net::IpAddr;
@@ -23,7 +23,7 @@ const MARK_BEGIN: &str = "# BLOKIROVKA AI BEGIN";
 const MARK_END: &str = "# BLOKIROVKA AI END";
 const MAX_IPS_PER_DOMAIN: usize = 2;
 
-/// Домены всех сервисов группы AI — из общего каталога, чтобы Auto и пробы
+/// Домены всех сервисов группы AI - из общего каталога, чтобы Auto и пробы
 /// видели ровно то же, что и обход.
 pub fn domains() -> Vec<String> {
     targets::services()
@@ -88,7 +88,7 @@ pub async fn refresh() -> Result<usize, String> {
     let resolved = join_all(domains.iter().map(|domain| resolve(&client, domain))).await;
     let entries: Vec<(String, Vec<IpAddr>)> = resolved.into_iter().flatten().collect();
     if entries.is_empty() {
-        return Err("не удалось получить IP ни для одного домена — DNS недоступен".into());
+        return Err("не удалось получить IP ни для одного домена - DNS недоступен".into());
     }
 
     write_hosts(&entries).await?;
@@ -96,7 +96,7 @@ pub async fn refresh() -> Result<usize, String> {
     Ok(entries.len())
 }
 
-/// Убирает наш блок из hosts. `Ok(true)` — блок был и удалён.
+/// Убирает наш блок из hosts. `Ok(true)` - блок был и удалён.
 pub async fn clear() -> Result<bool, String> {
     let path = hosts_path();
     let text = match tokio::fs::read(&path).await {
@@ -154,7 +154,7 @@ async fn resolve(client: &reqwest::Client, domain: &str) -> Option<(String, Vec<
         }
     }
 
-    // Последний шанс — системный резолвер (может быть и подменён, но лучше,
+    // Последний шанс - системный резолвер (может быть и подменён, но лучше,
     // чем ничего: запись в hosts всё равно переживёт перезапуск).
     let addr = format!("{domain}:443");
     if let Ok(mut addrs) = tokio::net::lookup_host(addr).await {

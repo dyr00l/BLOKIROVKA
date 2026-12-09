@@ -1,17 +1,13 @@
-﻿//! TgWsProxy: локальный MTProto-прокси через WebSocket + Cloudflare.
-//!
-//! Три вкладки: готовые профили, домены и тонкая настройка с ссылкой для Telegram.
+//! TgWsProxy: встроенный MTProto-прокси Telegram в стиле Happ с адаптивным режимом.
 
 use eframe::egui;
 
 use super::widgets::*;
 use super::UiCtx;
-use crate::core::runtime::Command;
+use crate::core::runtime::{Command, SubState};
 use crate::theme;
 
-/// Готовые наборы параметров: меняют буфер, пул и HTTP/2 одной кнопкой.
 struct Preset {
-    id: &'static str,
     name: &'static str,
     hint: &'static str,
     icon: Icon,
@@ -22,73 +18,59 @@ struct Preset {
 
 const PRESETS: [Preset; 3] = [
     Preset {
-        id: "stable",
-        name: "Стабильный",
-        hint: "256 КБ · пул 4",
+        name: "Экономный",
+        hint: "64 КБ · 2 потока",
         icon: Icon::Shield,
+        buffer_kb: 64,
+        pool_size: 2,
+        h2: true,
+    },
+    Preset {
+        name: "Оптимальный",
+        hint: "128 КБ · 2 потока",
+        icon: Icon::Bolt,
+        buffer_kb: 128,
+        pool_size: 2,
+        h2: true,
+    },
+    Preset {
+        name: "Быстрый",
+        hint: "256 КБ · 4 потока",
+        icon: Icon::Rocket,
         buffer_kb: 256,
         pool_size: 4,
         h2: true,
-    },
-    Preset {
-        id: "fast",
-        name: "Быстрый",
-        hint: "512 КБ · пул 8",
-        icon: Icon::Bolt,
-        buffer_kb: 512,
-        pool_size: 8,
-        h2: true,
-    },
-    Preset {
-        id: "light",
-        name: "Экономный",
-        hint: "128 КБ · пул 2",
-        icon: Icon::DataUsage,
-        buffer_kb: 128,
-        pool_size: 2,
-        h2: false,
     },
 ];
 
 pub fn show(ui: &mut egui::Ui, ctx: &mut UiCtx) {
     let s = ctx.snap;
-    screen_header(
-        ui,
-        "TELEGRAM",
-        "TgWsProxy",
-        "Локальный MTProto-прокси через WebSocket",
-        |_ui| {},
+    let subtitle = format!(
+        "Восстановлено: {}    Трафик: {}",
+        s.stats.tg_media_fixes,
+        crate::util::format_bytes(s.stats.tg_traffic)
     );
-    ui.add_space(10.0);
-    let mut tab = ctx.inputs.tg_tab;
-    ui.horizontal(|ui| {
-        tabs(ui, &mut tab, &["Профили", "Домены", "Настройка"]);
-        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-            let busy = matches!(
-                s.tg.state,
-                crate::core::runtime::SubState::Starting
-                    | crate::core::runtime::SubState::Stopping
-            );
-            if power_button_state(ui, s.want_tg, busy) {
-                ctx.send(Command::SetTg(!s.want_tg));
-            }
-        });
-    });
+    screen_header(ui, "", "TgWsProxy", &subtitle, |_ui| {});
+    ui.add_space(14.0);
+
+    let mut tab = ctx.inputs.tg_tab.min(1);
+    tabs(ui, &mut tab, &["Подключение", "Настройка"]);
     ctx.inputs.tg_tab = tab;
 
     ui.add_space(10.0);
-    if s.tg.state == crate::core::runtime::SubState::Error {
-        banner(ui, &s.tg.detail);
-        ui.add_space(8.0);
+    if s.tg.state == SubState::Error {
+        card_tinted(ui, theme::danger(), 0.08, |ui| {
+            ui.label(egui::RichText::new(&s.tg.detail).size(12.5).color(theme::danger()));
+        });
+        ui.add_space(10.0);
     }
-    ui.add_space(2.0);
 
     let mut dirty = false;
-    match tab {
-        0 => profiles(ui, ctx, &mut dirty),
-        1 => domains(ui, ctx, &mut dirty),
-        _ => settings(ui, ctx, &mut dirty),
-    }
+    let tab_snap = tab;
+    tab_transition(ui, "tg_tabs", tab_snap, |ui| match tab_snap {
+        1 => settings_tab(ui, ctx, &mut dirty),
+        _ => connect_tab(ui, ctx, &mut dirty),
+    });
 
     if dirty {
         ctx.save();
@@ -96,233 +78,275 @@ pub fn show(ui: &mut egui::Ui, ctx: &mut UiCtx) {
     }
 }
 
-fn profiles(ui: &mut egui::Ui, ctx: &mut UiCtx, dirty: &mut bool) {
-    let cfg = &mut *ctx.cfg;
+fn connect_tab(ui: &mut egui::Ui, ctx: &mut UiCtx, dirty: &mut bool) {
+    let s = ctx.snap;
+    let link = ctx.cfg.tg.link();
+    let running = s.tg.state == SubState::Running;
+    let busy = matches!(s.tg.state, SubState::Starting | SubState::Stopping);
+    let orb_color = if running {
+        theme::ok()
+    } else if busy {
+        theme::warn()
+    } else if s.tg.state == SubState::Error {
+        theme::danger()
+    } else {
+        theme::text_faint()
+    };
 
-    card(ui, |ui| {
-        section(
-            ui,
-            "Профиль подключения",
-            Some("готовые наборы буфера и пула соединений"),
-        );
-        let spacing = ui.spacing().item_spacing.x;
-        let width = ((ui.available_width() - spacing * 2.0) / 3.0).max(150.0);
+    let mut add_tg_clicked = false;
+    let mut copy_clicked = false;
+    let mut add_btn_rect: Option<egui::Rect> = None;
+
+    // Главная карточка «Подключено» с фирменным градиентом как на «Обзоре».
+    card_hero(ui, orb_color, running || busy, |ui| {
         ui.horizontal(|ui| {
-            for preset in &PRESETS {
-                let active = cfg.tg.buffer_kb == preset.buffer_kb
-                    && cfg.tg.pool_size == preset.pool_size
-                    && cfg.tg.use_h2 == preset.h2
-                    && cfg.tg.use_cfproxy;
-                let data = CardData {
-                    active,
-                    accent: theme::accent(),
-                    icon: preset.icon,
-                    title: preset.name,
-                    state: if active { "выбран" } else { "не выбран" },
-                    detail: preset.hint,
-                    state_color: if active { theme::accent() } else { theme::text_faint() },
-                };
-                if action_card(ui, width, &data).clicked() && !active {
-                    cfg.tg.buffer_kb = preset.buffer_kb;
-                    cfg.tg.pool_size = preset.pool_size;
-                    cfg.tg.use_h2 = preset.h2;
-                    cfg.tg.use_cfproxy = true;
-                    *dirty = true;
-                }
+            if power_orb(
+                ui,
+                "tg_power_orb",
+                running,
+                busy,
+                orb_color,
+                if s.want_tg {
+                    "Отключить TgWsProxy"
+                } else {
+                    "Включить TgWsProxy"
+                },
+            ) {
+                ctx.send(Command::SetTg(!s.want_tg));
             }
+
+            ui.add_space(14.0);
+
+            let cfg = &mut *ctx.cfg;
+            ui.vertical(|ui| {
+                ui.spacing_mut().item_spacing.y = 3.0;
+                let title = if running {
+                    "Подключено"
+                } else if s.tg.state == SubState::Starting {
+                    "Запускаю…"
+                } else if s.tg.state == SubState::Stopping {
+                    "Останавливаю…"
+                } else if s.tg.state == SubState::Paused {
+                    "На паузе"
+                } else if s.tg.state == SubState::Error {
+                    "Ошибка запуска"
+                } else {
+                    "Отключено"
+                };
+
+                ui.horizontal(|ui| {
+                    ui.label(
+                        egui::RichText::new(title)
+                            .font(theme::semibold(20.0))
+                            .color(theme::text()),
+                    );
+                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                        if round_icon_button_dark(
+                            ui,
+                            Icon::Copy,
+                            theme::control_height(),
+                            "Скопировать ссылку",
+                        ) {
+                            copy_clicked = true;
+                        }
+                        let btn_resp = ui.scope(|ui| {
+                            add_tg_clicked = dark_action_button(ui, "Добавить в Telegram");
+                        });
+                        add_btn_rect = Some(btn_resp.response.rect);
+                    });
+                });
+
+                // Активный режим работы под статусом «Подключено»: только
+                // когда прокси живой, с плавным появлением.
+                ui.add_space(-2.0);
+                let meta_a = ui
+                    .ctx()
+                    .animate_bool_with_time(ui.id().with("tg_hero_mode"), running, 0.30);
+                if meta_a > 0.01 {
+                    let mode_label = cfg.tg.mode_name();
+                    ui.horizontal(|ui| {
+                        let (icon_rect, _) =
+                            ui.allocate_exact_size(egui::vec2(15.0, 15.0), egui::Sense::hover());
+                        draw_icon(ui.painter(), icon_rect, Icon::Bolt, orb_color);
+                        ui.label(
+                            egui::RichText::new(mode_label)
+                                .font(theme::medium(13.5))
+                                .color(theme::text_dim().linear_multiply(meta_a)),
+                        );
+                        if s.tg.detail.contains("VPN") {
+                            pill(ui, "Медиа через VPN", theme::text_faint());
+                        }
+                    });
+                }
+            });
         });
-        ui.add_space(8.0);
-        *dirty |= switch(
-            ui,
-            &mut cfg.tg.use_cfproxy,
-            "Через Cloudflare-прокси (рекомендуется)",
-        )
-        .changed();
-        small(
-            ui,
-            "Без Cloudflare прокси идёт напрямую: помогает только там, где режут сам MTProto.",
-        );
     });
-}
 
-fn domains(ui: &mut egui::Ui, ctx: &mut UiCtx, dirty: &mut bool) {
-    let cfg = &mut *ctx.cfg;
+    if copy_clicked {
+        ui.ctx().copy_text(link.clone());
+        ctx.toast("Ссылка прокси скопирована");
+    }
 
-    card(ui, |ui| {
-        section(
-            ui,
-            "Свой домен Cloudflare Worker",
-            Some("необязательно: повышает стабильность, если общий пул перегружен"),
-        );
-        let resp = ui.add(
-            egui::TextEdit::singleline(cfg.tg.worker_domain.get_or_insert_with(String::new))
-                .hint_text("worker.example.workers.dev")
-                .desired_width(f32::INFINITY),
-        );
-        if resp.lost_focus() {
-            *dirty = true;
-            if cfg.tg.worker_domain.as_deref() == Some("") {
-                cfg.tg.worker_domain = None;
+    if add_tg_clicked {
+        ctx.inputs.tg_clients = crate::platform::winapi::detect_telegram_clients();
+        ctx.inputs.tg_picker_open = !ctx.inputs.tg_picker_open;
+    }
+
+    // Компактное всплывающее меню установленных клиентов прямо НАД кнопкой «Добавить в Telegram».
+    let popup_t = ui.ctx().animate_bool_with_time(
+        ui.id().with("tg_picker_anim"),
+        ctx.inputs.tg_picker_open,
+        0.16,
+    );
+    if popup_t > 0.01 {
+        let ease = popup_t * popup_t * (3.0 - 2.0 * popup_t);
+        if let Some(anchor) = add_btn_rect {
+            let area_resp = egui::Area::new(ui.id().with("tg_clients_popup"))
+                .order(egui::Order::Foreground)
+                .pivot(egui::Align2::RIGHT_BOTTOM)
+                .fixed_pos(egui::pos2(anchor.right(), anchor.top() - 2.0 - 6.0 * ease))
+                .show(ui.ctx(), |ui| {
+                    ui.multiply_opacity(ease);
+                    let frame = egui::Frame::new()
+                        .fill(theme::bg_raised())
+                        .stroke(egui::Stroke::new(1.0_f32, theme::stroke_strong()))
+                        .corner_radius(egui::CornerRadius::same(14))
+                        .inner_margin(egui::Margin::symmetric(10, 8))
+                        .shadow(egui::epaint::Shadow {
+                            offset: [0, 6],
+                            blur: 18,
+                            spread: 0,
+                            color: egui::Color32::from_black_alpha(110),
+                        });
+                    frame.show(ui, |ui| {
+                        let mut chosen: Option<(String, String)> = None;
+                        let mut open_default = false;
+                        ui.horizontal(|ui| {
+                            ui.spacing_mut().item_spacing.x = 6.0;
+                            if ctx.inputs.tg_clients.is_empty() {
+                                if action_button(ui, "Telegram", theme::accent(), false) {
+                                    open_default = true;
+                                }
+                            } else {
+                                for (name, path) in &ctx.inputs.tg_clients {
+                                    if action_button(ui, name, theme::accent(), false) {
+                                        chosen = Some((name.clone(), path.clone()));
+                                    }
+                                }
+                            }
+                        });
+                        if let Some((name, path)) = chosen {
+                            crate::platform::winapi::open_telegram_link_with(Some(&path), &link);
+                            ctx.inputs.tg_picker_open = false;
+                            ctx.toast(format!("Открываю в {name}"));
+                        } else if open_default {
+                            crate::platform::winapi::open_telegram_link_with(None, &link);
+                            ctx.inputs.tg_picker_open = false;
+                            ctx.toast("Открываю Telegram");
+                        }
+                    });
+                });
+            // Закрываем поп-ап кликом мимо него (кроме самого клика по кнопке).
+            if ctx.inputs.tg_picker_open
+                && !add_tg_clicked
+                && ui.input(|i| i.pointer.any_pressed())
+                && !area_resp.response.rect.contains(
+                    ui.input(|i| i.pointer.interact_pos().unwrap_or_default()),
+                )
+            {
+                ctx.inputs.tg_picker_open = false;
             }
         }
+    }
+
+    ui.add_space(12.0);
+    // Снизу - три крупные карточки в точном стиле «Обзора» (без рамок,
+    // без лишних точек/надписей «выбрать», с галочкой справа сверху).
+    let width = ui.available_width();
+    let gap = 14.0;
+    let card_h = 104.0;
+    let card_w = ((width - gap * 2.0) / 3.0).max(160.0);
+    let (row_area, _) = ui.allocate_exact_size(egui::vec2(width, card_h), egui::Sense::hover());
+    let cfg = &mut *ctx.cfg;
+    let auto_active = cfg.tg.auto_mode;
+    for (idx, preset) in PRESETS.iter().enumerate() {
+        let selected = (!auto_active
+            && cfg.tg.buffer_kb == preset.buffer_kb
+            && cfg.tg.pool_size == preset.pool_size)
+            || (auto_active && cfg.tg.mode_name() == preset.name);
+        let rect = egui::Rect::from_min_size(
+            egui::pos2(row_area.left() + idx as f32 * (card_w + gap), row_area.top()),
+            egui::vec2(card_w, card_h),
+        );
+        let spec = OverviewCardSpec {
+            id_salt: "tg_preset",
+            active: selected,
+            busy: false,
+            error: false,
+            warn: false,
+            state_color: theme::ok(),
+            badge_icon: selected.then_some(Icon::Check),
+            icon: preset.icon,
+            title: preset.name,
+            detail: preset.hint,
+            detail_active: selected,
+        };
+        if draw_overview_card(ui, rect, &spec).clicked() {
+            cfg.tg.auto_mode = false;
+            cfg.tg.buffer_kb = preset.buffer_kb;
+            cfg.tg.pool_size = preset.pool_size;
+            cfg.tg.use_h2 = preset.h2;
+            *dirty = true;
+        }
+    }
+}
+
+fn settings_tab(ui: &mut egui::Ui, ctx: &mut UiCtx, dirty: &mut bool) {
+    let cfg = &mut *ctx.cfg;
+
+    card(ui, |ui| {
+        section(ui, "Свой домен Cloudflare Worker", None);
+        ui.add_space(4.0);
         let has_domain = cfg
             .tg
             .worker_domain
             .as_deref()
             .map(|d| !d.is_empty())
             .unwrap_or(false);
-        if has_domain {
-            ui.add_space(6.0);
-            if action_button(ui, "Убрать домен", theme::text_dim(), false) {
-                cfg.tg.worker_domain = None;
-                *dirty = true;
-            }
-        }
-    });
-    ui.add_space(10.0);
-
-    card(ui, |ui| {
-        section(ui, "Что используется", None);
-        if cfg.tg.worker_domain.is_some() {
-            kv(ui, "Канал", "свой Worker", theme::text());
-        } else {
-            kv(ui, "Канал", "общий пул Cloudflare", theme::text());
-        }
-        kv(
-            ui,
-            "Транспорт",
-            if cfg.tg.use_h2 {
-                "WebSocket поверх HTTP/2"
-            } else {
-                "WebSocket"
-            },
-            theme::text(),
-        );
-        small(
-            ui,
-            "Домены Telegram прокси не подменяет: он принимает MTProto на 127.0.0.1 и упаковывает его в WebSocket.",
-        );
-    });
-}
-
-fn settings(ui: &mut egui::Ui, ctx: &mut UiCtx, dirty: &mut bool) {
-    let link = ctx.cfg.tg.link();
-    let masked = link.replace(
-        &ctx.cfg.tg.secret,
-        &crate::util::mask_secret(&ctx.cfg.tg.secret),
-    );
-
-    {
-        let cfg = &mut *ctx.cfg;
-        card(ui, |ui| {
-            section(ui, "Подключение", Some("встроенный прокси, отдельного процесса нет"));
-            ui.horizontal(|ui| {
-                ui.label(
-                    egui::RichText::new("Хост")
-                        .size(12.5)
-                        .color(theme::text_dim()),
-                );
-                let resp = ui.add(
-                    egui::TextEdit::singleline(&mut cfg.tg.host)
-                        .hint_text("127.0.0.1")
-                        .desired_width(130.0),
-                );
-                *dirty |= resp.lost_focus();
-                ui.add_space(10.0);
-                ui.label(
-                    egui::RichText::new("Порт")
-                        .size(12.5)
-                        .color(theme::text_dim()),
-                );
-                *dirty |= ui
-                    .add(egui::DragValue::new(&mut cfg.tg.port).range(1..=65535))
-                    .changed();
-            });
-            ui.add_space(6.0);
-            *dirty |= check(ui, &mut cfg.tg.use_h2, "HTTP/2 для WebSocket").changed();
-            *dirty |= check(
-                ui,
-                &mut cfg.tg.force_test_dc,
-                "Тестовые DC Telegram (если обычные недоступны)",
-            )
-            .changed();
-            *dirty |= check(
-                ui,
-                &mut cfg.tg.no_secure,
-                "Без TLS — только для отладки, небезопасно",
-            )
-            .changed();
-        });
-        ui.add_space(10.0);
-
-        card(ui, |ui| {
-            section(
-                ui,
-                "Производительность",
-                Some("для слабых сетей и мобильного интернета"),
-            );
-            ui.horizontal(|ui| {
-                ui.label(
-                    egui::RichText::new("Буфер, КБ")
-                        .size(12.5)
-                        .color(theme::text_dim()),
-                );
-                *dirty |= ui
-                    .add(egui::DragValue::new(&mut cfg.tg.buffer_kb).range(32..=2048))
-                    .changed();
-                ui.add_space(14.0);
-                ui.label(
-                    egui::RichText::new("Пул соединений")
-                        .size(12.5)
-                        .color(theme::text_dim()),
-                );
-                *dirty |= ui
-                    .add(egui::DragValue::new(&mut cfg.tg.pool_size).range(1..=16))
-                    .changed();
-            });
-            small(
-                ui,
-                "Больше пул — быстрее переключение между чатами, но выше расход памяти.",
-            );
-        });
-    }
-    ui.add_space(10.0);
-
-    card(ui, |ui| {
-        section(ui, "Подключение в Telegram", Some("секрет показывается замаскированным"));
-        ui.label(
-            egui::RichText::new(crate::util::clamp_text(&masked, 64))
-                .size(11.0)
-                .color(theme::text_faint()),
-        );
-        ui.add_space(6.0);
-        ui.horizontal_wrapped(|ui| {
-            if action_button(ui, "Открыть в Telegram", theme::accent(), true) {
-                match open::that(&link) {
-                    Ok(()) => ctx.toast("Telegram предложит включить прокси"),
-                    Err(err) => ctx.toast(format!("Не удалось открыть Telegram: {err}")),
+        ui.allocate_ui_with_layout(
+            egui::vec2(ui.available_width(), theme::control_height()),
+            egui::Layout::right_to_left(egui::Align::Center),
+            |ui| {
+                if has_domain && action_button(ui, "Очистить", theme::text_dim(), false) {
+                    cfg.tg.worker_domain = None;
+                    *dirty = true;
                 }
-            }
-            if action_button(ui, "Скопировать ссылку", theme::text_dim(), false) {
-                ui.ctx().copy_text(link.clone());
-                ctx.toast("Ссылка скопирована");
-            }
-        });
-        small(
-            ui,
-            "Или вручную: Telegram → Настройки → Продвинутые → Прокси → Добавить прокси.",
+                let w = ui.available_width().max(120.0);
+                let resp = styled_text_edit(
+                    ui,
+                    cfg.tg.worker_domain.get_or_insert_with(String::new),
+                    "",
+                    w,
+                    theme::control_height(),
+                );
+                if resp.lost_focus() {
+                    *dirty = true;
+                    if cfg.tg.worker_domain.as_deref() == Some("") {
+                        cfg.tg.worker_domain = None;
+                    }
+                }
+            },
         );
     });
-}
-
-fn banner(ui: &mut egui::Ui, text: &str) {
-    egui::Frame::new()
-        .fill(theme::tint(theme::danger(), 24))
-        .stroke(egui::Stroke::new(1.0_f32, theme::tint(theme::danger(), 85)))
-        .corner_radius(egui::CornerRadius::same(theme::radius_card()))
-        .inner_margin(egui::Margin::symmetric(12, 8))
-        .show(ui, |ui| {
-            ui.label(egui::RichText::new(text).size(12.0).color(theme::danger()));
-        });
     ui.add_space(10.0);
+
+    card(ui, |ui| {
+        ui.horizontal(|ui| {
+            ui.label(egui::RichText::new("Локальный порт прокси").size(13.0).color(theme::text()));
+            ui.add_space(10.0);
+            *dirty |= ui
+                .add(egui::DragValue::new(&mut cfg.tg.port).range(1024..=65535))
+                .changed();
+        });
+    });
 }

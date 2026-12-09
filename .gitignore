@@ -1,12 +1,15 @@
 /target
 /target-check
 /dist
+/components
+
 # Локальные артефакты прогонов
 *.log
 check-report.txt
 gui-err.txt
 gui-out.txt
 recent-log.txt
+
 # Скриншоты для ручной проверки интерфейса
 shot*.png
 .tmp-*.png
@@ -14,10 +17,9 @@ zoom*.png
 titlebar*.png
 click-test.png
 
-# ????????? ?????? ????????? ???????
+# Промежуточные сборки вендорных крейтов
 /vendor/sonicdpi-engine/target
 /vendor/sonicdpi-platform/target
 /vendor/tg-ws-proxy-plus/target
-
-# ????????? eframe (????????? ??????)
 /vendor/eframe/target
+/vendor/windivert/target

@@ -20,12 +20,78 @@ use windows_sys::Win32::System::Memory::{GlobalLock, GlobalUnlock};
 use windows_sys::Win32::System::Ole::CF_UNICODETEXT;
 use windows_sys::Win32::System::Threading::{
     GetCurrentProcess, OpenProcess, OpenProcessToken, PROCESS_QUERY_LIMITED_INFORMATION,
-    PROCESS_TERMINATE, QueryFullProcessImageNameW, TerminateProcess,
+    PROCESS_SET_QUOTA, PROCESS_TERMINATE, QueryFullProcessImageNameW, TerminateProcess,
 };
+/// Адаптер, через который идёт маршрут по умолчанию.
+pub struct DefaultRoute {
+    /// Имя подключения (как в «Сетевых подключениях»), иначе описание.
+    pub name: String,
+    /// Туннель/VPN-адаптер: через него весь трафик гонит чужой (или наш) VPN.
+    pub tunnel: bool,
+}
+
+/// Маршрут до адреса (адрес - в сетевом порядке байтов).
+unsafe fn best_route_row(
+    dest_net_order: u32,
+) -> Option<windows_sys::Win32::NetworkManagement::IpHelper::MIB_IPFORWARDROW> {
+    use windows_sys::Win32::NetworkManagement::IpHelper::{GetBestRoute, MIB_IPFORWARDROW};
+    unsafe {
+        let mut route: MIB_IPFORWARDROW = std::mem::zeroed();
+        (GetBestRoute(dest_net_order, 0, &mut route) == 0).then_some(route)
+    }
+}
+
+/// Куда сейчас идёт интернет: адаптер маршрута по умолчанию (до 1.1.1.1).
+/// Нужно, чтобы заметить чужой VPN (Happ, WireGuard и т.п.): его туннель
+/// забирает весь трафик себе, и до провайдера мы просто не доходим.
+pub fn default_route() -> Option<DefaultRoute> {
+    use windows_sys::Win32::NetworkManagement::IpHelper::{
+        GetIfEntry2, IF_TYPE_PPP, IF_TYPE_TUNNEL, MIB_IF_ROW2,
+    };
+    unsafe {
+        let route = best_route_row(0x0101_0101)?;
+        let mut row: MIB_IF_ROW2 = std::mem::zeroed();
+        row.InterfaceIndex = route.dwForwardIfIndex;
+        if GetIfEntry2(&mut row) != 0 {
+            return None;
+        }
+        let text = |buf: &[u16]| {
+            let len = buf.iter().position(|&c| c == 0).unwrap_or(buf.len());
+            String::from_utf16_lossy(&buf[..len]).trim().to_string()
+        };
+        let alias = text(&row.Alias);
+        let descr = text(&row.Description);
+        let low = format!("{alias} {descr}").to_lowercase();
+        // Тип адаптера надёжнее имени, но Wintun бывает и «Ethernet»:
+        // подстраховываемся словами из имени и описания.
+        let tunnel = row.Type == IF_TYPE_TUNNEL
+            || row.Type == IF_TYPE_PPP
+            || ["tun", "tap", "wireguard", "wintun", "vpn"]
+                .iter()
+                .any(|k| low.contains(k));
+        Some(DefaultRoute {
+            name: if alias.is_empty() { descr } else { alias },
+            tunnel,
+        })
+    }
+}
+
+/// Маршрут до 198.18.0.1 обслуживается нашим TUN (маска /30 нашей подсети).
+pub fn default_route_is_our_tun() -> bool {
+    unsafe {
+        best_route_row(u32::from_be_bytes([198, 18, 0, 1]))
+            .map(|r| r.dwForwardMask == 0xFFFF_FFFC)
+            .unwrap_or(false)
+    }
+}
+
 use windows_sys::Win32::UI::WindowsAndMessaging::{
-    DispatchMessageW, EnumWindows, FindWindowExW, FindWindowW, GetForegroundWindow, GetWindowRect,
-    GetWindowTextW, GetWindowThreadProcessId, IsWindowVisible, IsZoomed, MSG, PM_REMOVE,
-    PeekMessageW, SW_HIDE, SW_RESTORE, SW_SHOW, SetForegroundWindow, ShowWindow, TranslateMessage,
+    DispatchMessageW, EnumWindows, FindWindowExW, FindWindowW, GetForegroundWindow,
+    GetSystemMetrics, GetWindowRect, GetWindowTextW, GetWindowThreadProcessId, ICON_BIG,
+    ICON_SMALL, IMAGE_ICON, IsWindowVisible, IsZoomed, LR_DEFAULTCOLOR, LR_SHARED, LoadImageW,
+    MSG, PM_REMOVE, PeekMessageW, SM_CXICON, SM_CXSMICON, SM_CYICON, SM_CYSMICON, SW_HIDE,
+    SW_RESTORE, SW_SHOW, SendMessageW, SetForegroundWindow, ShowWindow, TranslateMessage,
+    WM_SETICON,
 };
 
 /// Прокачивает очередь сообщений текущего потока (нужно для иконки в трее).
@@ -164,28 +230,25 @@ unsafe fn window_text(hwnd: HWND) -> String {
 
 unsafe fn is_fullscreen(hwnd: HWND) -> bool {
     unsafe {
-        if IsZoomed(hwnd) == 0 {
-            // Оконный режим: сравниваем с монитором.
-            let mut rect = std::mem::zeroed();
-            if GetWindowRect(hwnd, &mut rect) == 0 {
-                return false;
-            }
-            let monitor = MonitorFromWindow(hwnd, MONITOR_DEFAULTTONEAREST);
-            if monitor.is_null() {
-                return false;
-            }
-            let mut mi: MONITORINFO = std::mem::zeroed();
-            mi.cbSize = std::mem::size_of::<MONITORINFO>() as u32;
-            if GetMonitorInfoW(monitor, &mut mi) == 0 {
-                return false;
-            }
-            let mon_w = mi.rcMonitor.right - mi.rcMonitor.left;
-            let mon_h = mi.rcMonitor.bottom - mi.rcMonitor.top;
-            let win_w = rect.right - rect.left;
-            let win_h = rect.bottom - rect.top;
-            return win_w >= mon_w - 2 && win_h >= mon_h - 2;
+        // Игрой считаем только окно, закрывающее весь монитор целиком
+        // (включая область панели задач), а не просто развёрнутое кнопкой «□».
+        let mut rect = std::mem::zeroed();
+        if GetWindowRect(hwnd, &mut rect) == 0 {
+            return false;
         }
-        true
+        let monitor = MonitorFromWindow(hwnd, MONITOR_DEFAULTTONEAREST);
+        if monitor.is_null() {
+            return false;
+        }
+        let mut mi: MONITORINFO = std::mem::zeroed();
+        mi.cbSize = std::mem::size_of::<MONITORINFO>() as u32;
+        if GetMonitorInfoW(monitor, &mut mi) == 0 {
+            return false;
+        }
+        rect.left <= mi.rcMonitor.left + 2
+            && rect.top <= mi.rcMonitor.top + 2
+            && rect.right >= mi.rcMonitor.right - 2
+            && rect.bottom >= mi.rcMonitor.bottom - 2
     }
 }
 
@@ -200,6 +263,35 @@ pub fn show_window_by_title(title: &str) -> bool {
         ShowWindow(hwnd, SW_RESTORE);
         SetForegroundWindow(hwnd);
         true
+    }
+}
+
+/// Синхронно скрывает главное окно по заголовку (для надёжного ухода в трей).
+pub fn hide_window_by_title(title: &str) -> bool {
+    unsafe {
+        let wide_title = wide(title);
+        let mut hwnd = FindWindowExW(
+            std::ptr::null_mut(),
+            std::ptr::null_mut(),
+            std::ptr::null(),
+            wide_title.as_ptr(),
+        );
+        let mut hidden = false;
+        while !hwnd.is_null() {
+            let mut pid = 0u32;
+            GetWindowThreadProcessId(hwnd, &mut pid);
+            if pid == std::process::id() {
+                ShowWindow(hwnd, SW_HIDE);
+                hidden = true;
+            }
+            hwnd = FindWindowExW(
+                std::ptr::null_mut(),
+                hwnd,
+                std::ptr::null(),
+                wide_title.as_ptr(),
+            );
+        }
+        hidden
     }
 }
 
@@ -229,8 +321,8 @@ pub fn window_visible_by_title(title: &str) -> bool {
 
 /// Скругление и тонкая рамка окна средствами DWM (Windows 11).
 ///
-/// На Windows 10 атрибуты неизвестны и вызовы просто возвращают ошибку —
-/// окно остаётся прямоугольным, как и было. Цвет рамки — наш `stroke`,
+/// На Windows 10 атрибуты неизвестны и вызовы просто возвращают ошибку -
+/// окно остаётся прямоугольным, как и было. Цвет рамки - наш `stroke`,
 /// чтобы окно не спорило с палитрой приложения.
 pub fn apply_window_frame(light: bool) {
     use windows_sys::Win32::Graphics::Dwm::{
@@ -280,13 +372,45 @@ pub fn apply_window_frame(light: bool) {
             &color as *const u32 as *const core::ffi::c_void,
             std::mem::size_of::<u32>() as u32,
         );
+
+        // Принудительно ставим иконку окна из ресурса exe (IDI_ICON1 = 1), чтобы
+        // на панели задач Windows, Alt+Tab и в поиске она 100% совпадала с логотипом.
+        let module = windows_sys::Win32::System::LibraryLoader::GetModuleHandleW(std::ptr::null());
+        if !module.is_null() {
+            let big_w = GetSystemMetrics(SM_CXICON).max(32);
+            let big_h = GetSystemMetrics(SM_CYICON).max(32);
+            let small_w = GetSystemMetrics(SM_CXSMICON).max(16);
+            let small_h = GetSystemMetrics(SM_CYSMICON).max(16);
+            let hicon_big = LoadImageW(
+                module,
+                1usize as *const u16,
+                IMAGE_ICON,
+                big_w,
+                big_h,
+                LR_DEFAULTCOLOR | LR_SHARED,
+            );
+            if !hicon_big.is_null() {
+                SendMessageW(hwnd, WM_SETICON, ICON_BIG as usize, hicon_big as isize);
+            }
+            let hicon_small = LoadImageW(
+                module,
+                1usize as *const u16,
+                IMAGE_ICON,
+                small_w,
+                small_h,
+                LR_DEFAULTCOLOR | LR_SHARED,
+            );
+            if !hicon_small.is_null() {
+                SendMessageW(hwnd, WM_SETICON, ICON_SMALL as usize, hicon_small as isize);
+            }
+        }
     }
 }
 
 /// Прячет все окна процесса, не завершая его.
 ///
 /// Резервный вариант для GUI-бинарников без headless-режима; сейчас не
-/// используется — встроенные движки окон не создают.
+/// используется - встроенные движки окон не создают.
 pub fn hide_process_windows(pid: u32) {
     if pid == 0 {
         return;
@@ -390,7 +514,7 @@ pub fn attach_parent_console() {
 
 /// Отдаёт ОС рабочие страницы процесса, которые сейчас не нужны.
 ///
-/// Вызывается, когда окно скрыто в трей: у egui+OpenGL почти вся память —
+/// Вызывается, когда окно скрыто в трей: у egui+OpenGL почти вся память -
 /// это куча драйвера видеокарты, и держать её резидентной в фоне незачем.
 /// При следующем показе окна страницы вернутся с диска (первый кадр чуть
 /// медленнее, дальше всё как обычно).
@@ -399,5 +523,751 @@ pub fn trim_memory() {
     use windows_sys::Win32::System::Threading::GetCurrentProcess;
     unsafe {
         let _ = EmptyWorkingSet(GetCurrentProcess());
+    }
+}
+
+/// Отдаёт ОС неиспользуемые страницы рабочего набора стороннего (дочернего) процесса.
+pub fn trim_process_memory(pid: u32) {
+    use windows_sys::Win32::System::ProcessStatus::EmptyWorkingSet;
+    if pid == 0 {
+        return;
+    }
+    unsafe {
+        // EmptyWorkingSet требует PROCESS_QUERY_(LIMITED_)INFORMATION вместе с PROCESS_SET_QUOTA;
+        // без него OpenProcess давал хендл, но вызов молча отклонялся с ERROR_ACCESS_DENIED.
+        let handle = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION | PROCESS_SET_QUOTA, 0, pid);
+        if !handle.is_null() {
+            let _ = EmptyWorkingSet(handle);
+            CloseHandle(handle);
+        }
+    }
+}
+
+
+/// Какие целевые приложения открыты прямо сейчас (для мгновенного Auto и статуса).
+/// Один проход Toolhelp без аллокаций в куче.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct AppFlags {
+    pub telegram: bool,
+    pub discord: bool,
+    pub browser: bool,
+    pub kittytune: bool,
+}
+
+pub const ZAPRET_MUSIC_PROCESSES: &[&str] = &[
+    "kittytune.exe",
+    "yandexmusic.exe",
+    "applemusic.exe",
+    "itunes.exe",
+    "deezer.exe",
+    "tidal.exe",
+    "foobar2000.exe",
+    "aimp.exe",
+    "musicbee.exe",
+    "vlc.exe",
+    "mpv.exe",
+];
+
+pub fn is_zapret_music_process(name: &str) -> bool {
+    ZAPRET_MUSIC_PROCESSES
+        .iter()
+        .any(|p| p.eq_ignore_ascii_case(name))
+}
+
+pub fn is_music_process(name: &str) -> bool {
+    is_zapret_music_process(name) || name.eq_ignore_ascii_case("spotify.exe")
+}
+
+pub fn running_app_flags() -> AppFlags {
+    let mut flags = AppFlags::default();
+    let snapshot = unsafe { CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0) };
+    if snapshot == windows_sys::Win32::Foundation::INVALID_HANDLE_VALUE {
+        return flags;
+    }
+    unsafe {
+        let mut entry: PROCESSENTRY32W = std::mem::zeroed();
+        entry.dwSize = std::mem::size_of::<PROCESSENTRY32W>() as u32;
+        let mut ok = Process32FirstW(snapshot, &mut entry);
+        while ok != 0 {
+            let len = entry
+                .szExeFile
+                .iter()
+                .position(|&c| c == 0)
+                .unwrap_or(entry.szExeFile.len());
+            let exe = &entry.szExeFile[..len];
+            if eq_ascii_u16_any(
+                exe,
+                &[
+                    "telegram.exe",
+                    "ayugram.exe",
+                    "exteragram.exe",
+                    "kotatogram.exe",
+                    "unigram.exe",
+                ],
+            ) {
+                flags.telegram = true;
+            } else if eq_ascii_u16_any(exe, &["discord.exe", "discordptb.exe", "discordcanary.exe"])
+            {
+                flags.discord = true;
+            } else if eq_ascii_u16_any(exe, ZAPRET_MUSIC_PROCESSES) {
+                flags.kittytune = true;
+            } else if eq_ascii_u16_any(
+                exe,
+                &[
+                    "chrome.exe",
+                    "firefox.exe",
+                    "msedge.exe",
+                    "opera.exe",
+                    "opera_gx.exe",
+                    "brave.exe",
+                    "browser.exe",
+                    "vivaldi.exe",
+                    "zen.exe",
+                    "librewolf.exe",
+                    "floorp.exe",
+                    "waterfox.exe",
+                    "arc.exe",
+                ],
+            ) {
+                flags.browser = true;
+            }
+            if flags.telegram && flags.discord && flags.browser && flags.kittytune {
+                break;
+            }
+            ok = Process32NextW(snapshot, &mut entry);
+        }
+        CloseHandle(snapshot);
+    }
+    flags
+}
+
+/// Возвращает PID запущенных процессов, чьё имя совпадает с одним из `names` (без учёта регистра).
+pub fn running_pids_matching(names: &[&str]) -> Vec<u32> {
+    let mut pids = Vec::new();
+    let snapshot = unsafe { CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0) };
+    if snapshot == windows_sys::Win32::Foundation::INVALID_HANDLE_VALUE {
+        return pids;
+    }
+    unsafe {
+        let mut entry: PROCESSENTRY32W = std::mem::zeroed();
+        entry.dwSize = std::mem::size_of::<PROCESSENTRY32W>() as u32;
+        let mut ok = Process32FirstW(snapshot, &mut entry);
+        while ok != 0 {
+            let len = entry
+                .szExeFile
+                .iter()
+                .position(|&c| c == 0)
+                .unwrap_or(entry.szExeFile.len());
+            if eq_ascii_u16_any(&entry.szExeFile[..len], names) {
+                pids.push(entry.th32ProcessID);
+            }
+            ok = Process32NextW(snapshot, &mut entry);
+        }
+        CloseHandle(snapshot);
+    }
+    pids
+}
+
+fn process_exe_path(pid: u32) -> Option<String> {
+    if pid == 0 {
+        return None;
+    }
+    unsafe {
+        let handle = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, 0, pid);
+        if handle.is_null() {
+            return None;
+        }
+        let mut buf = [0u16; 1024];
+        let mut len = buf.len() as u32;
+        let ok = QueryFullProcessImageNameW(handle, 0, buf.as_mut_ptr(), &mut len);
+        CloseHandle(handle);
+        if ok == 0 || len == 0 {
+            return None;
+        }
+        Some(String::from_utf16_lossy(&buf[..len as usize]))
+    }
+}
+
+fn tg_client_label(path: &str) -> &'static str {
+    let low = path.to_ascii_lowercase();
+    if low.ends_with("ayugram.exe") {
+        "AyuGram"
+    } else if low.ends_with("exteragram.exe") {
+        "ExteraGram"
+    } else if low.ends_with("kotatogram.exe") {
+        "Kotatogram"
+    } else if low.ends_with("unigram.exe") {
+        "Unigram"
+    } else {
+        "Telegram"
+    }
+}
+
+/// Ищет установленные и запущенные клиенты Telegram (Telegram, ExteraGram,
+/// AyuGram, Kotatogram, Unigram), чтобы пользователь сам выбрал, куда добавить прокси.
+pub fn detect_telegram_clients() -> Vec<(String, String)> {
+    let mut seen_labels = std::collections::HashSet::<&'static str>::new();
+    let mut found = Vec::<(String, String)>::new();
+    let mut push_path = |path: String| {
+        if !std::path::Path::new(&path).is_file() {
+            return;
+        }
+        let label = tg_client_label(&path);
+        if seen_labels.insert(label) {
+            found.push((label.to_string(), path));
+        }
+    };
+
+    let snapshot = unsafe { CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0) };
+    if snapshot != windows_sys::Win32::Foundation::INVALID_HANDLE_VALUE {
+        unsafe {
+            let mut entry: PROCESSENTRY32W = std::mem::zeroed();
+            entry.dwSize = std::mem::size_of::<PROCESSENTRY32W>() as u32;
+            let mut ok = Process32FirstW(snapshot, &mut entry);
+            while ok != 0 {
+                let len = entry
+                    .szExeFile
+                    .iter()
+                    .position(|&c| c == 0)
+                    .unwrap_or(entry.szExeFile.len());
+                let exe = &entry.szExeFile[..len];
+                if eq_ascii_u16_any(
+                    exe,
+                    &[
+                        "telegram.exe",
+                        "ayugram.exe",
+                        "exteragram.exe",
+                        "kotatogram.exe",
+                        "unigram.exe",
+                    ],
+                ) {
+                    if let Some(full) = process_exe_path(entry.th32ProcessID) {
+                        push_path(full);
+                    }
+                }
+                ok = Process32NextW(snapshot, &mut entry);
+            }
+            CloseHandle(snapshot);
+        }
+    }
+
+    let appdata = std::env::var("APPDATA").unwrap_or_default();
+    let localappdata = std::env::var("LOCALAPPDATA").unwrap_or_default();
+    let userprofile = std::env::var("USERPROFILE").unwrap_or_default();
+    let programfiles = std::env::var("ProgramFiles").unwrap_or_default();
+    let candidates = [
+        format!(r"{appdata}\Telegram Desktop\Telegram.exe"),
+        format!(r"{localappdata}\Programs\Telegram Desktop\Telegram.exe"),
+        format!(r"{userprofile}\Downloads\Telegram\Telegram.exe"),
+        format!(r"{userprofile}\Downloads\Telegram Desktop\Telegram.exe"),
+        format!(r"{localappdata}\Programs\ExteraGram\ExteraGram.exe"),
+        format!(r"{localappdata}\ExteraGram\ExteraGram.exe"),
+        format!(r"{appdata}\ExteraGram\ExteraGram.exe"),
+        format!(r"{localappdata}\Programs\AyuGram\AyuGram.exe"),
+        format!(r"{localappdata}\AyuGram\AyuGram.exe"),
+        format!(r"{appdata}\AyuGram Desktop\AyuGram.exe"),
+        format!(r"{localappdata}\Programs\Kotatogram\Kotatogram.exe"),
+        format!(r"{programfiles}\Telegram Desktop\Telegram.exe"),
+        format!(r"{userprofile}\Downloads\ExteraGram\ExteraGram.exe"),
+        format!(r"{userprofile}\Downloads\AyuGram\AyuGram.exe"),
+        r"D:\Telegram\Telegram.exe".to_string(),
+        r"D:\Telegram Desktop\Telegram.exe".to_string(),
+        r"D:\ExteraGram\ExteraGram.exe".to_string(),
+        r"D:\AyuGram\AyuGram.exe".to_string(),
+        r"C:\Telegram Desktop\Telegram.exe".to_string(),
+    ];
+    for c in candidates {
+        push_path(c);
+    }
+
+    // Быстрый добор из первого уровня популярных папок, если клиент распакован в нестандартное имя папки.
+    let roots = [
+        format!(r"{userprofile}\Downloads"),
+        format!(r"{localappdata}\Programs"),
+        r"D:\".to_string(),
+    ];
+    let exe_names = [
+        "Telegram.exe",
+        "AyuGram.exe",
+        "ExteraGram.exe",
+        "Kotatogram.exe",
+        "Unigram.exe",
+    ];
+    for root in roots {
+        if let Ok(entries) = std::fs::read_dir(&root) {
+            for ent in entries.flatten() {
+                let p = ent.path();
+                if p.is_dir() {
+                    for name in exe_names {
+                        let cand = p.join(name);
+                        if cand.is_file() {
+                            push_path(cand.to_string_lossy().into_owned());
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    found
+}
+
+/// Открывает ссылку `tg://...` в выбранном клиенте (или через системный обработчик).
+pub fn open_telegram_link_with(exe_path: Option<&str>, link: &str) {
+    if let Some(exe) = exe_path {
+        if std::process::Command::new(exe).arg(link).spawn().is_ok() {
+            return;
+        }
+    }
+    let _ = open::that(link);
+}
+
+/// Возвращает пути к запущенным отслеживаемым программам (`(exe_lower, path)`),
+/// чтобы движок мог замечать их обновление и пересинхронизировать правила.
+pub fn watched_app_executables() -> Vec<(String, String)> {
+    const WATCHED: &[&str] = &[
+        "discord.exe",
+        "discordptb.exe",
+        "discordcanary.exe",
+        "telegram.exe",
+        "ayugram.exe",
+        "exteragram.exe",
+        "kotatogram.exe",
+        "spotify.exe",
+        "kittytune.exe",
+        "yandexmusic.exe",
+        "applemusic.exe",
+        "itunes.exe",
+        "deezer.exe",
+        "tidal.exe",
+        "chrome.exe",
+        "msedge.exe",
+        "firefox.exe",
+        "opera.exe",
+        "opera_gx.exe",
+        "brave.exe",
+        "browser.exe",
+        "vivaldi.exe",
+    ];
+    let mut found = Vec::new();
+    let mut seen = std::collections::HashSet::new();
+    let snapshot = unsafe { CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0) };
+    if snapshot == windows_sys::Win32::Foundation::INVALID_HANDLE_VALUE {
+        return found;
+    }
+    unsafe {
+        let mut entry: PROCESSENTRY32W = std::mem::zeroed();
+        entry.dwSize = std::mem::size_of::<PROCESSENTRY32W>() as u32;
+        let mut ok = Process32FirstW(snapshot, &mut entry);
+        while ok != 0 {
+            let len = entry
+                .szExeFile
+                .iter()
+                .position(|&c| c == 0)
+                .unwrap_or(entry.szExeFile.len());
+            let exe = &entry.szExeFile[..len];
+            if eq_ascii_u16_any(exe, WATCHED) {
+                let name = String::from_utf16_lossy(exe).to_ascii_lowercase();
+                if seen.insert(name.clone()) {
+                    if let Some(path) = process_exe_path(entry.th32ProcessID) {
+                        found.push((name, path));
+                    }
+                }
+            }
+            ok = Process32NextW(snapshot, &mut entry);
+        }
+        CloseHandle(snapshot);
+    }
+    found
+}
+
+/// Проверяет по Win32 `IsZoomed`, развёрнуто ли окно нашего процесса на весь экран.
+pub fn is_window_maximized_by_title(title: &str) -> Option<bool> {
+    let wtitle = wide(title);
+    let me = std::process::id();
+    unsafe {
+        let mut hwnd = FindWindowExW(
+            std::ptr::null_mut(),
+            std::ptr::null_mut(),
+            std::ptr::null(),
+            wtitle.as_ptr(),
+        );
+        while !hwnd.is_null() {
+            let mut pid = 0u32;
+            GetWindowThreadProcessId(hwnd, &mut pid);
+            if pid == me {
+                return Some(IsZoomed(hwnd) != 0);
+            }
+            hwnd = FindWindowExW(
+                std::ptr::null_mut(),
+                hwnd,
+                std::ptr::null(),
+                wtitle.as_ptr(),
+            );
+        }
+        None
+    }
+}
+
+fn eq_ascii_u16_any(wide: &[u16], names: &[&str]) -> bool {
+    names.iter().any(|name| {
+        if wide.len() != name.len() {
+            return false;
+        }
+        wide.iter()
+            .zip(name.as_bytes())
+            .all(|(&w, &b)| (w as u8).to_ascii_lowercase() == b.to_ascii_lowercase() && w < 128)
+    })
+}
+
+/// Переключает тему системных всплывающих меню Windows (контекстное меню трея),
+/// чтобы в тёмной теме фон меню ПКМ тоже был тёмным (uxtheme ordinals 135/136).
+pub fn apply_tray_menu_theme(light: bool) {
+    use windows_sys::Win32::Foundation::FreeLibrary;
+    use windows_sys::Win32::System::LibraryLoader::{GetProcAddress, LoadLibraryW};
+    unsafe {
+        let lib_name = wide("uxtheme.dll");
+        let module = LoadLibraryW(lib_name.as_ptr());
+        if module.is_null() {
+            return;
+        }
+        let set_mode = GetProcAddress(module, 135usize as *const u8);
+        if let Some(func) = set_mode {
+            let f: unsafe extern "system" fn(i32) -> i32 = std::mem::transmute(func);
+            // 2 = ForceDark, 3 = ForceLight (Windows 10 1903+ / Windows 11).
+            let _ = f(if light { 3 } else { 2 });
+        }
+        let flush = GetProcAddress(module, 136usize as *const u8);
+        if let Some(func) = flush {
+            let f: unsafe extern "system" fn() = std::mem::transmute(func);
+            f();
+        }
+        FreeLibrary(module);
+    }
+}
+
+const DPI_CONFLICT_PROCS: &[&str] = &[
+    "winws.exe",
+    "winws2.exe",
+    "goodbyedpi.exe",
+    "byedpi.exe",
+    "ciadpi.exe",
+    "tpws.exe",
+];
+
+/// Есть ли в системе живые процессы стороннего Zapret/GoodbyeDPI/ByeDPI.
+pub fn has_conflicting_dpi_processes() -> bool {
+    !running_pids_matching(DPI_CONFLICT_PROCS).is_empty()
+}
+
+/// Завершает сторонние или зависшие процессы обхода DPI (`winws.exe`,
+/// `goodbyedpi.exe`, `byedpi.exe`, `ciadpi.exe` и т.п.), которые держат
+/// драйвер WinDivert / фильтры WFP и вызывают ошибку `-2144206838`.
+pub fn kill_conflicting_dpi_processes() -> usize {
+    let mut killed = 0usize;
+    let me = std::process::id();
+    let snapshot = unsafe { CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0) };
+    if snapshot == windows_sys::Win32::Foundation::INVALID_HANDLE_VALUE {
+        return 0;
+    }
+    unsafe {
+        let mut entry: PROCESSENTRY32W = std::mem::zeroed();
+        entry.dwSize = std::mem::size_of::<PROCESSENTRY32W>() as u32;
+        let mut ok = Process32FirstW(snapshot, &mut entry);
+        while ok != 0 {
+            let pid = entry.th32ProcessID;
+            if pid != 0 && pid != me {
+                let len = entry
+                    .szExeFile
+                    .iter()
+                    .position(|&c| c == 0)
+                    .unwrap_or(entry.szExeFile.len());
+                let exe = &entry.szExeFile[..len];
+                if eq_ascii_u16_any(exe, DPI_CONFLICT_PROCS) {
+                    let h = OpenProcess(PROCESS_TERMINATE, 0, pid);
+                    if !h.is_null() {
+                        if TerminateProcess(h, 1) != 0 {
+                            killed += 1;
+                        }
+                        CloseHandle(h);
+                    }
+                }
+            }
+            ok = Process32NextW(snapshot, &mut entry);
+        }
+        CloseHandle(snapshot);
+    }
+    killed
+}
+
+/// Имена процессов античитов и защищённых игр, при которых нельзя
+/// циклично выгружать ядерный драйвер WinDivert на горячую.
+const ANTICHEAT_PROCS: &[&str] = &[
+    "EasyAntiCheat.exe",
+    "EasyAntiCheat_EOS.exe",
+    "BEService.exe",
+    "vgc.exe",
+    "vgtray.exe",
+    "faceitclient.exe",
+    "faceit.exe",
+    "FortniteClient-Win64-Shipping.exe",
+    "FortniteClient-Win64-Shipping_EAC_EOS.exe",
+    "FortniteClient-Win64-Shipping_BE.exe",
+];
+
+/// Возвращает понятное имя запущенного античита/игры, удерживающего WinDivert.
+pub fn anticheat_blocker_name() -> Option<&'static str> {
+    let pids = running_pids_matching(ANTICHEAT_PROCS);
+    if pids.is_empty() {
+        return None;
+    }
+    if !running_pids_matching(&[
+        "FortniteClient-Win64-Shipping.exe",
+        "FortniteClient-Win64-Shipping_EAC_EOS.exe",
+        "FortniteClient-Win64-Shipping_BE.exe",
+    ])
+    .is_empty()
+    {
+        return Some("Fortnite");
+    }
+    if !running_pids_matching(&["EasyAntiCheat.exe", "EasyAntiCheat_EOS.exe"]).is_empty() {
+        return Some("EasyAntiCheat");
+    }
+    if !running_pids_matching(&["BEService.exe"]).is_empty() {
+        return Some("BattlEye");
+    }
+    if !running_pids_matching(&["vgc.exe", "vgtray.exe"]).is_empty() {
+        return Some("Vanguard");
+    }
+    if !running_pids_matching(&["faceitclient.exe", "faceit.exe"]).is_empty() {
+        return Some("FACEIT");
+    }
+    Some("античит")
+}
+
+/// Проверяет, активен ли сейчас процесс античита или защищённой игры.
+pub fn is_anticheat_active() -> bool {
+    anticheat_blocker_name().is_some()
+}
+
+fn sc_output(args: &[&str]) -> Option<std::process::Output> {
+    use std::os::windows::process::CommandExt;
+    const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+    std::process::Command::new("sc")
+        .args(args)
+        .creation_flags(CREATE_NO_WINDOW)
+        .output()
+        .ok()
+}
+
+/// Проверяет, застряла ли служба WinDivert (`DISABLED`/помечена к удалению или
+/// висит `RUNNING`/`STOP_PENDING` при отсутствии живых DPI-процессов).
+pub fn is_windivert_service_stuck() -> bool {
+    if has_conflicting_dpi_processes() {
+        return false;
+    }
+    for svc in ["WinDivert", "WinDivert1.4", "WinDivert14"] {
+        if let Some(q) = sc_output(&["query", svc]) {
+            if q.status.success() {
+                let text = String::from_utf8_lossy(&q.stdout);
+                if text.contains("RUNNING") || text.contains("STOP_PENDING") {
+                    return true;
+                }
+            }
+        }
+        if let Some(qc) = sc_output(&["qc", svc]) {
+            if qc.status.success() && String::from_utf8_lossy(&qc.stdout).contains("DISABLED") {
+                return true;
+            }
+        }
+    }
+    false
+}
+
+/// Останавливает зависшие службы драйвера WinDivert (после стороннего Zapret
+/// или аварийного завершения), если их фильтры удерживают WFP (`FWP_E_IN_USE`),
+/// и ждёт фактической выгрузки драйвера. Возвращает `true`, если ни одна служба
+/// больше не висит в `RUNNING`/`STOP_PENDING`/`DISABLED`.
+pub fn stop_windivert_services() -> bool {
+    let mut all_clean = true;
+    for svc in ["WinDivert", "WinDivert1.4", "WinDivert14"] {
+        let exists_active = sc_output(&["query", svc])
+            .map(|out| {
+                out.status.success() && !String::from_utf8_lossy(&out.stdout).contains("STOPPED")
+            })
+            .unwrap_or(false);
+        if exists_active {
+            let _ = sc_output(&["stop", svc]);
+        }
+        // Ждём завершения выгрузки до ~2,5 с: иначе winws/WinDivertOpen сразу словит
+        // ERROR_SERVICE_MARKED_FOR_DELETE / FWP_E_IN_USE, пока старый фильтр ещё жив.
+        let mut stopped = !exists_active;
+        if !stopped {
+            for _ in 0..25 {
+                let Some(out) = sc_output(&["query", svc]) else {
+                    stopped = true;
+                    break;
+                };
+                let text = String::from_utf8_lossy(&out.stdout);
+                if !out.status.success() || text.contains("STOPPED") {
+                    stopped = true;
+                    break;
+                }
+                std::thread::sleep(std::time::Duration::from_millis(100));
+            }
+        }
+        if !stopped {
+            all_clean = false;
+        }
+        // Если служба осталась в состоянии DISABLED (после прерванного удаления),
+        // возвращаем DEMAND_START, иначе следующий запуск драйвера не пройдёт.
+        if let Some(qc) = sc_output(&["qc", svc]) {
+            if qc.status.success() && String::from_utf8_lossy(&qc.stdout).contains("DISABLED") {
+                let _ = sc_output(&["config", svc, "start=", "demand"]);
+                // При ERROR_SERVICE_MARKED_FOR_DELETE сервис может исчезнуть через мгновение
+                // после остановки последнего хэндла - проверяем повторно.
+                for _ in 0..5 {
+                    let Some(qc2) = sc_output(&["qc", svc]) else {
+                        break;
+                    };
+                    if !qc2.status.success()
+                        || !String::from_utf8_lossy(&qc2.stdout).contains("DISABLED")
+                    {
+                        break;
+                    }
+                    std::thread::sleep(std::time::Duration::from_millis(100));
+                    let _ = sc_output(&["config", svc, "start=", "demand"]);
+                }
+                if let Some(qc_final) = sc_output(&["qc", svc]) {
+                    if qc_final.status.success()
+                        && String::from_utf8_lossy(&qc_final.stdout).contains("DISABLED")
+                    {
+                        all_clean = false;
+                    }
+                }
+            }
+        }
+    }
+    all_clean
+}
+
+/// Завершает осиротевшие процессы `BLOKIROVKA-VPN.exe` / `sing-box.exe`
+/// от предыдущего аварийного завершения, чтобы зависший TUN-адаптер Wintun
+/// и маршруты не ломали сеть при новом запуске.
+/// Отключить чужой VPN-клиент (Happ, WireGuard, v2rayN и т.п.), который
+/// забрал маршрут по умолчанию. Наши процессы не трогаем: `exclude` - их pid.
+pub fn kill_foreign_vpn_processes(exclude_pid: Option<u32>) -> usize {
+    const FOREIGN: &[&str] = &[
+        "Happ.exe",
+        "happd.exe",
+        "xray.exe",
+        "sing-box.exe",
+        "v2rayN.exe",
+        "v2rayn.exe",
+        "nekobox.exe",
+        "nekoray.exe",
+        "clash-verge.exe",
+        "clash-verge-service.exe",
+        "verge-mihomo.exe",
+        "Clash for Windows.exe",
+        "clash-win64.exe",
+        "mihomo.exe",
+        "WireGuard.exe",
+        "tun2socks.exe",
+        "warp-svc.exe",
+    ];
+    let mut exclude: Vec<u32> = vec![std::process::id()];
+    if let Some(pid) = exclude_pid {
+        exclude.push(pid);
+    }
+    let mut killed = 0usize;
+    let snapshot = unsafe { CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0) };
+    if snapshot == windows_sys::Win32::Foundation::INVALID_HANDLE_VALUE {
+        return 0;
+    }
+    unsafe {
+        let mut entry: PROCESSENTRY32W = std::mem::zeroed();
+        entry.dwSize = std::mem::size_of::<PROCESSENTRY32W>() as u32;
+        let mut ok = Process32FirstW(snapshot, &mut entry);
+        while ok != 0 {
+            let pid = entry.th32ProcessID;
+            if pid != 0 && !exclude.contains(&pid) {
+                let len = entry
+                    .szExeFile
+                    .iter()
+                    .position(|&c| c == 0)
+                    .unwrap_or(entry.szExeFile.len());
+                let exe = &entry.szExeFile[..len];
+                if eq_ascii_u16_any(exe, FOREIGN) {
+                    let h = OpenProcess(PROCESS_TERMINATE, 0, pid);
+                    if !h.is_null() {
+                        if TerminateProcess(h, 1) != 0 {
+                            killed += 1;
+                        }
+                        CloseHandle(h);
+                    }
+                }
+            }
+            ok = Process32NextW(snapshot, &mut entry);
+        }
+        CloseHandle(snapshot);
+    }
+    killed
+}
+
+pub fn kill_stale_vpn_processes() -> usize {
+    let mut killed = 0usize;
+    let me = std::process::id();
+    let snapshot = unsafe { CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0) };
+    if snapshot == windows_sys::Win32::Foundation::INVALID_HANDLE_VALUE {
+        return 0;
+    }
+    unsafe {
+        let mut entry: PROCESSENTRY32W = std::mem::zeroed();
+        entry.dwSize = std::mem::size_of::<PROCESSENTRY32W>() as u32;
+        let mut ok = Process32FirstW(snapshot, &mut entry);
+        while ok != 0 {
+            let pid = entry.th32ProcessID;
+            if pid != 0 && pid != me {
+                let len = entry
+                    .szExeFile
+                    .iter()
+                    .position(|&c| c == 0)
+                    .unwrap_or(entry.szExeFile.len());
+                let exe = &entry.szExeFile[..len];
+                if eq_ascii_u16_any(exe, &["blokirovka-vpn.exe", "sing-box.exe"]) {
+                    let h = OpenProcess(PROCESS_TERMINATE, 0, pid);
+                    if !h.is_null() {
+                        if TerminateProcess(h, 1) != 0 {
+                            killed += 1;
+                        }
+                        CloseHandle(h);
+                    }
+                }
+            }
+            ok = Process32NextW(snapshot, &mut entry);
+        }
+        CloseHandle(snapshot);
+    }
+    killed
+}
+
+#[cfg(test)]
+mod tests {
+    use super::eq_ascii_u16_any;
+
+    #[test]
+    fn eq_ascii_u16_any_matches_mixed_case_process_names() {
+        let wide: Vec<u16> = "FortniteClient-Win64-Shipping.exe".encode_utf16().collect();
+        assert!(eq_ascii_u16_any(
+            &wide,
+            &["EasyAntiCheat_EOS.exe", "FortniteClient-Win64-Shipping.exe"]
+        ));
+        assert!(eq_ascii_u16_any(&wide, &["fortniteclient-win64-shipping.exe"]));
+        assert!(eq_ascii_u16_any(&wide, &["FORTNITECLIENT-WIN64-SHIPPING.EXE"]));
+        assert!(!eq_ascii_u16_any(&wide, &["FortniteClient.exe"]));
+
+        let non_ascii: Vec<u16> = "игровой.exe".encode_utf16().collect();
+        assert!(!eq_ascii_u16_any(&non_ascii, &["test.exe"]));
     }
 }

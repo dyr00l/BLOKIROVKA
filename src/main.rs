@@ -3,7 +3,7 @@
 // только тестами или будущими экранами), поэтому мёртвый код здесь ожидаем.
 #![allow(dead_code)]
 
-//! BLOKIROVKA — один трей-агент вместо VPN, Zapret и TgWsProxy.
+//! BLOKIROVKA - один трей-агент вместо VPN, Zapret и TgWsProxy.
 
 mod app;
 mod components;
@@ -76,22 +76,36 @@ fn main() -> eframe::Result {
     // нельзя закрыть из обычной сессии).
     let multi = args.iter().any(|a| a == "--multi");
     let elevated = args.iter().any(|a| a == "--elevated");
+    let silent_flag = paths.runtime.join("silent.once");
+    let silent = silent
+        || (elevated && std::fs::remove_file(&silent_flag).is_ok());
 
     // Постоянные права: после первого повышения создана задача Планировщика.
-    // Обычный запуск лишь просит её выполнить — Windows поднимает процесс
-    // с правами администратора без запроса UAC.
-    if !elevated && !silent && !multi && !platform::winapi::is_admin() {
+    // Обычный и тихий (`HKCU\...\Run --silent`) запуск лишь просит её выполнить -
+    // Windows поднимает процесс с правами администратора, не показывая UAC.
+    if !elevated && !multi {
+        let _ = platform::elevate::install_exe();
+    }
+    if !elevated && !multi && !platform::winapi::is_admin() {
         if platform::elevate::is_ready(&paths.runtime) {
+            if silent {
+                let _ = std::fs::write(&silent_flag, b"1");
+            } else {
+                let _ = std::fs::remove_file(&silent_flag);
+            }
             match platform::elevate::run_launch_task() {
                 Ok(()) => {
                     tracing::info!(
-                        "передаю запуск задаче Планировщика — приложение стартует с правами"
+                        "передаю запуск задаче Планировщика - приложение стартует с правами"
                     );
                     return Ok(());
                 }
-                Err(err) => tracing::warn!(
-                    "не удалось запустить с правами ({err:#}) — продолжаю без прав"
-                ),
+                Err(err) => {
+                    let _ = std::fs::remove_file(&silent_flag);
+                    tracing::warn!(
+                        "не удалось запустить с правами ({err:#}) - продолжаю без прав"
+                    );
+                }
             }
         }
     }
@@ -114,7 +128,7 @@ fn main() -> eframe::Result {
     let _instance = match instance {
         Some(instance) => instance,
         None => {
-            tracing::info!("приложение уже запущено — показываю окно первого экземпляра");
+            tracing::info!("приложение уже запущено - показываю окно первого экземпляра");
             if !platform::winapi::show_window_by_title("BLOKIROVKA") {
                 tracing::warn!("не удалось найти окно первого экземпляра");
             }
@@ -122,13 +136,17 @@ fn main() -> eframe::Result {
         }
     };
 
-    let cfg = match AppConfig::load_or_create(&paths) {
+    let mut cfg = match AppConfig::load_or_create(&paths) {
         Ok(cfg) => cfg,
         Err(err) => {
             tracing::error!("конфиг не загружен, беру значения по умолчанию: {err:#}");
             AppConfig::default()
         }
     };
+    if silent && !cfg.auto.enabled {
+        cfg.auto.enabled = true;
+        let _ = cfg.save(&paths);
+    }
 
     if !platform::winapi::is_admin() {
         tracing::warn!("нет прав администратора: TUN и обход DPI недоступны");
@@ -139,7 +157,7 @@ fn main() -> eframe::Result {
     // Тему Windows читаем до окна: от неё зависят палитра и акцент.
     theme::refresh_theme();
 
-    let start_hidden = silent || cfg.ui.start_minimized;
+    let start_hidden = silent;
     // Отладочный флаг: сразу открыть нужный экран (--page zapret, --page tgws:2).
     let start_page = args
         .iter()
@@ -184,8 +202,10 @@ fn main() -> eframe::Result {
         }),
     );
 
-    // Даём движку мгновение дописать состояние и остановить процессы.
-    std::thread::sleep(Duration::from_millis(350));
+    // Даём движку время дописать состояние и остановить процессы.
+    std::thread::sleep(Duration::from_millis(1000));
+    platform::sysproxy::clear();
+    platform::sysproxy::clear_split_dns();
     tracing::info!("приложение завершено");
     result
 }
@@ -193,6 +213,8 @@ fn main() -> eframe::Result {
 fn install_panic_hook() {
     let default = std::panic::take_hook();
     std::panic::set_hook(Box::new(move |info| {
+        platform::sysproxy::clear();
+        platform::sysproxy::clear_split_dns();
         tracing::error!("паника: {info}");
         default(info);
     }));
@@ -265,11 +287,25 @@ fn self_check(paths: &core::config::Paths) -> i32 {
             .strategy
             .as_deref()
             .unwrap_or(components::dpi_native::default_profile_id());
-        match components::dpi_native::profile(id) {
-            Some(profile) => say!("  профиль: {} ({})", profile.name, profile.id),
-            None => {
-                ok = false;
-                say!("  ошибка: профиль «{id}» неизвестен");
+        // С Flowseal профили - это батники пакета, а не встроенный набор:
+        // проверяем по пакету, если он есть.
+        let flowseal = components::flowseal::find_pack(None);
+        let flowseal_ok = flowseal
+            .as_ref()
+            .map(|pack| components::flowseal::profiles(pack).iter().any(|p| p == id))
+            .unwrap_or(false);
+        if flowseal_ok {
+            say!(
+                "  профиль: {} (Flowseal)",
+                components::flowseal::display_name(id)
+            );
+        } else {
+            match components::dpi_native::profile(id) {
+                Some(profile) => say!("  профиль: {} ({})", profile.name, profile.id),
+                None => {
+                    ok = false;
+                    say!("  ошибка: профиль «{id}» неизвестен");
+                }
             }
         }
     }
@@ -299,7 +335,7 @@ fn self_check(paths: &core::config::Paths) -> i32 {
             say!("sing-box: {}", install.exe.display());
             let mut params = components::singbox::ConfigParams::from_config(&cfg, outbound);
             if params.tunnel && install.wintun.is_none() {
-                say!("  внимание: wintun.dll не найден — TUN отключён, останется локальный прокси");
+                say!("  внимание: wintun.dll не найден - TUN отключён, останется локальный прокси");
                 params.tunnel = false;
             }
             let dir = paths.runtime.join("singbox");

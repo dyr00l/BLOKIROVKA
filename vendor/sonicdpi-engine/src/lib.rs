@@ -33,16 +33,17 @@ pub use profile::Profile;
 pub use strategy::{Fooling, Strategy, StrategyPipeline};
 pub use target::{Target, TargetSet};
 
-use parking_lot::Mutex;
+use parking_lot::{Mutex, RwLock};
 use std::sync::Arc;
 
 /// The high-level engine an OS backend talks to.
 pub struct Engine {
     flows: Arc<Mutex<FlowTable>>,
     pipeline: StrategyPipeline,
-    targets: TargetSet,
+    targets: RwLock<TargetSet>,
     dns: Arc<DnsCache>,
     profile: Profile,
+    drop_youtube_quic: bool,
 }
 
 impl Engine {
@@ -50,22 +51,52 @@ impl Engine {
         Self {
             flows: Arc::new(Mutex::new(FlowTable::new())),
             pipeline: profile.build_pipeline(),
-            targets: profile.targets.clone(),
+            targets: RwLock::new(profile.targets.clone()),
             dns: Arc::new(DnsCache::new()),
             profile,
+            drop_youtube_quic: false,
         }
+    }
+
+    pub fn set_drop_youtube_quic(&mut self, drop: bool) {
+        self.drop_youtube_quic = drop;
     }
 
     pub fn profile(&self) -> &Profile {
         &self.profile
     }
 
+    /// Горячее обновление SNI-целей без остановки WinDivert и обрыва соединений.
+    pub fn update_sni_patterns(&self, patterns: Vec<(String, Target)>) {
+        let mut t = self.targets.write();
+        t.sni_patterns = patterns;
+    }
+
+    /// Добавляет новые домены в активный обход за микросекунды, не перезапуская драйвер.
+    pub fn add_sni_domains(&self, domains: &[String]) {
+        let mut t = self.targets.write();
+        for domain in domains {
+            let host = domain
+                .trim()
+                .trim_start_matches("*.")
+                .trim_end_matches('.')
+                .to_ascii_lowercase();
+            if host.is_empty() || host.parse::<std::net::IpAddr>().is_ok() {
+                continue;
+            }
+            if !t.sni_patterns.iter().any(|(known, _)| known == &host) {
+                t.sni_patterns.push((host, Target::YouTube));
+            }
+        }
+    }
+
     /// Process a single packet from the OS interceptor.
     /// Returns the action the platform layer must execute.
     pub fn handle(&self, pkt: &mut Packet) -> Action {
+        let targets = self.targets.read();
         // 1. Always observe DNS responses regardless of flow target,
         //    so the cache stays warm for future flows.
-        dns::observe_dns(pkt, &self.targets, &self.dns);
+        dns::observe_dns(pkt, &targets, &self.dns);
 
         let key = match pkt.flow_key() {
             Some(k) => k,
@@ -77,7 +108,7 @@ impl Engine {
         flow.observe(pkt);
 
         if !flow.target_resolved {
-            if let Some(t) = self.targets.identify(pkt, flow) {
+            if let Some(t) = targets.identify(pkt, flow) {
                 tracing::debug!(target = ?t, dst = %pkt.dst, dst_port = pkt.dst_port, "flow classified by SNI/QUIC/RTP");
                 flow.target = Some(t);
             } else if let Some(t) = self.dns.lookup(&pkt.dst) {
@@ -88,7 +119,26 @@ impl Engine {
                 tracing::debug!(target = ?upgraded, dst = %pkt.dst, "flow classified by DNS cache");
                 flow.target = Some(upgraded);
             }
-            flow.target_resolved = flow.hello_seen || flow.packet_count > 4;
+            flow.target_resolved = flow.hello_seen || flow.packet_count > 12;
+        }
+
+        // Дропаем QUIC (UDP 443) только для целевых веб-сервисов (YouTube и
+        // веб-фронты Discord), не трогая игровые UDP-сессии (Fortnite/Epic/STUN).
+        if self.drop_youtube_quic
+            && matches!(pkt.direction, Direction::Outbound)
+            && pkt.proto == L4Proto::Udp
+            && pkt.dst_port == 443
+            && matches!(
+                flow.target,
+                Some(
+                    Target::YouTube
+                        | Target::YouTubeQuic
+                        | Target::DiscordGateway
+                        | Target::DiscordCloudflare
+                )
+            )
+        {
+            return Action::Drop;
         }
 
         // 2. INBOUND TCP path: kill-rst before anything else.
