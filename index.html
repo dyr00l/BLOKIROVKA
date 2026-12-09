@@ -323,15 +323,23 @@ svg { display: block; }
   align-items: center;
   gap: 14px;
 }
-/* Anchor where the 3D lock docks during the entire App Tutorial! */
-#tutLockDock {
-  width: 42px;
-  height: 42px;
-  border-radius: 12px;
+.bwin-icon-slot {
+  width: 20px;
+  height: 20px;
+  border-radius: 5px;
   background: var(--tile);
-  border: 1px solid var(--line2);
   flex-shrink: 0;
-  box-shadow: 0 10px 26px rgba(0, 0, 0, 0.5);
+  display: grid;
+  place-items: center;
+}
+.bwin-icon-slot img {
+  width: 20px;
+  height: 20px;
+  border-radius: 5px;
+  transition: opacity 0.2s;
+}
+.bwin.has-3d-lock .bwin-icon-slot img {
+  opacity: 0;
 }
 .tut-caption h2 {
   font-size: clamp(20px, 2.5vw, 30px);
@@ -717,23 +725,23 @@ svg { display: block; }
   display: flex;
   flex-direction: column;
   justify-content: center;
-  padding: 64px clamp(20px, 4vw, 48px) 24px;
+  padding: 68px clamp(20px, 4vw, 48px) 20px;
   max-width: 1180px;
   margin: 0 auto;
 }
-.sec-head { margin-bottom: 26px; }
+.sec-head { margin-bottom: 18px; }
 .sec-head h2 {
-  font-size: clamp(28px, 4.2vw, 54px);
+  font-size: clamp(26px, 3.6vw, 46px);
   font-weight: 800;
   letter-spacing: -0.04em;
-  line-height: 1.04;
+  line-height: 1.05;
   max-width: 780px;
 }
-.sec-head p { font-size: 15.5px; color: var(--dim); margin-top: 10px; max-width: 580px; }
+.sec-head p { font-size: 14.5px; color: var(--dim); margin-top: 8px; max-width: 580px; }
 
 .cmp-arena {
   display: grid;
-  grid-template-columns: 1fr 84px 1fr;
+  grid-template-columns: 1fr 110px 1fr;
   gap: 18px;
   align-items: stretch;
 }
@@ -744,11 +752,11 @@ svg { display: block; }
   min-height: 120px;
 }
 .cmp-col {
-  border-radius: 22px;
-  padding: 22px;
+  border-radius: 20px;
+  padding: 18px;
   display: flex;
   flex-direction: column;
-  gap: 12px;
+  gap: 10px;
   will-change: transform, opacity;
 }
 .cmp-col.bad {
@@ -1200,7 +1208,6 @@ svg { display: block; }
   <div class="tut-sticky">
     <div class="tut-top">
       <div class="tut-title-row">
-        <div id="tutLockDock" title="BLOKIROVKA"></div>
         <div class="tut-caption">
           <h2 id="tutH">1. Подписка и запуск VPN</h2>
           <p id="tutP">Крути колёсико: анимация идёт ровно со скоростью твоей прокрутки</p>
@@ -1557,16 +1564,26 @@ svg { display: block; }
 
   function roundedRectShape(w, h, r) {
     var s = new THREE.Shape();
-    var x = -w / 2, y = -h / 2;
-    s.moveTo(x + r, y);
-    s.lineTo(x + w - r, y);
-    s.absarc(x + w - r, y + r, r, -Math.PI / 2, 0, false);
-    s.lineTo(x + w, y + h - r);
-    s.absarc(x + w - r, y + h - r, r, 0, Math.PI / 2, false);
-    s.lineTo(x + r, y + h);
-    s.absarc(x + r, y + h - r, r, Math.PI / 2, Math.PI, false);
-    s.lineTo(x, y + r);
-    s.absarc(x + r, y + r, r, Math.PI, Math.PI * 1.5, false);
+    var hw = w / 2 - r, hh = h / 2 - r;
+    var corners = [
+      [ hw, -hh, -Math.PI / 2, 0],
+      [ hw,  hh, 0, Math.PI / 2],
+      [-hw,  hh, Math.PI / 2, Math.PI],
+      [-hw, -hh, Math.PI, Math.PI * 1.5]
+    ];
+    var first = true;
+    for (var c = 0; c < 4; c++) {
+      var cx = corners[c][0], cy = corners[c][1], a0 = corners[c][2], a1 = corners[c][3];
+      for (var k = 0; k <= 16; k++) {
+        if (c > 0 && k === 0) continue;
+        var a = a0 + (a1 - a0) * (k / 16);
+        var px = cx + r * Math.cos(a);
+        var py = cy + r * Math.sin(a);
+        if (first) { s.moveTo(px, py); first = false; }
+        else { s.lineTo(px, py); }
+      }
+    }
+    s.closePath();
     return s;
   }
 
@@ -1641,6 +1658,7 @@ svg { display: block; }
     return clamp01(-r.top / span);
   }
 
+  var activeTutSlide = 0;
   var clock = new THREE.Clock();
   function renderLockFrame() {
     requestAnimationFrame(renderLockFrame);
@@ -1657,21 +1675,19 @@ svg { display: block; }
 
     var av = rectCenter($('#avSquircle'));
     var spotHero = rectCenter($('#heroLockSpot'));
-    var dockTut = rectCenter($('#tutLockDock'));
+    var activeIconEl = $('#bwinIcon' + activeTutSlide) || $('#bwinIcon0');
+    var dockTut = activeIconEl ? rectCenter(activeIconEl) : spotHero;
     var hubCmp = rectCenter($('#cmpLockHub'));
     var hubAuto = rectCenter($('#autoLockHub'));
     var spotPick = rectCenter($('#pickLockSpot'));
     var spotGame = rectCenter($('#gameLockSpot'));
     var tileDl = rectCenter($('#dlLockTile'));
 
-    // tilePx == pixel size of the 4.0-unit 128x128 tile!
-    // When tilePx == av.w, the 3D white lock is 100.0% IDENTICAL in size & position to logo.png!
+    var inTutDock = false;
     var sx = av.x, sy = av.y, tilePx = av.w, rotY = 0, rotX = 0, rotZ = 0, aura = 0, floatAmp = 0;
 
-    if (rApp.top > H * 0.92) {
-      // Inside Hero Track (0 .. 1)
+    if (rApp.top > H * 0.88) {
       if (pHero < 0.24) {
-        // Detach from #avSquircle, enlarge to big centerpiece & spin 360 deg
         var k = smooth(pHero / 0.24);
         var targetSize = Math.min(H * 0.62, W * 0.42, 460);
         sx = lerp(av.x, spotHero.x, k);
@@ -1683,7 +1699,6 @@ svg { display: block; }
         aura = k;
         floatAmp = k;
       } else if (pHero < 0.76) {
-        // Hold beside emitted routing cards, gentle live 3D rotation with scroll
         var k2 = (pHero - 0.24) / 0.52;
         var targetSize2 = Math.min(H * 0.62, W * 0.42, 460);
         sx = spotHero.x;
@@ -1695,75 +1710,78 @@ svg { display: block; }
         aura = 1;
         floatAmp = 1;
       } else {
-        // Cards folded back into lock -> lock flies smoothly toward #tutLockDock!
+        // Cards packed back into lock -> lock flies directly into Window 0's top-left BLOKIROVKA icon!
         var k3 = smooth((pHero - 0.76) / 0.24);
+        var dock0 = $('#bwinIcon0') ? rectCenter($('#bwinIcon0')) : dockTut;
         var targetSize3 = Math.min(H * 0.62, W * 0.42, 460);
-        sx = lerp(spotHero.x, dockTut.x, k3);
-        sy = lerp(spotHero.y, dockTut.y, k3);
-        tilePx = lerp(targetSize3, dockTut.w, k3);
+        sx = lerp(spotHero.x, dock0.x, k3);
+        sy = lerp(spotHero.y, dock0.y, k3);
+        tilePx = lerp(targetSize3, dock0.w, k3);
         rotY = lerp(Math.PI * 2.73, Math.PI * 4.0, k3);
         rotX = lerp(-0.04, 0, k3);
         rotZ = lerp(0.03, 0, k3);
-        aura = 1 - k3 * 0.85;
+        aura = 1 - k3;
         floatAmp = 1 - k3;
+        inTutDock = k3 > 0.92;
       }
-    } else if (rCmp.top > H * 0.85) {
-      // Docked inside #tutLockDock during the 5-window App Tutorial!
-      var kTut = smooth((H * 0.92 - rApp.top) / (H * 0.35));
+    } else if (rCmp.top > H * 0.86) {
+      // Docked right inside the active App Window's top-left BLOKIROVKA titlebar icon!
+      inTutDock = true;
       sx = dockTut.x;
       sy = dockTut.y;
       tilePx = dockTut.w;
-      var pTut = sectionProgress($('#appTrack'));
-      rotY = Math.PI * 4.0 + Math.sin(pTut * Math.PI * 5) * 0.22 * kTut;
-      aura = 0.12;
-      floatAmp = 0.1;
+      rotY = Math.PI * 4.0;
+      aura = 0;
+      floatAmp = 0;
     } else if (rAuto.top > H * 0.85) {
-      // Flies out of tutorial dock down into #cmpLockHub (Comparison center!)
-      var kCmp = smooth((H * 0.85 - rCmp.top) / (H * 0.55));
-      sx = lerp(dockTut.x, hubCmp.x, kCmp);
-      sy = lerp(dockTut.y, hubCmp.y, kCmp);
-      tilePx = lerp(dockTut.w, 132, kCmp);
+      // Undocks from Slide 5's top-left titlebar icon and flies down to #cmpLockHub!
+      var dock4 = $('#bwinIcon4') ? rectCenter($('#bwinIcon4')) : dockTut;
+      var kCmp = smooth((H * 0.86 - rCmp.top) / (H * 0.55));
+      sx = lerp(dock4.x, hubCmp.x, kCmp);
+      sy = lerp(dock4.y, hubCmp.y, kCmp);
+      tilePx = lerp(dock4.w, 126, kCmp);
       rotY = lerp(Math.PI * 4.0, Math.PI * 6.0, kCmp);
-      rotX = Math.sin(kCmp * Math.PI) * 0.18;
-      aura = lerp(0.12, 0.75, kCmp);
-      floatAmp = kCmp * 0.5;
+      rotX = Math.sin(kCmp * Math.PI) * 0.16;
+      aura = lerp(0, 0.75, kCmp);
+      floatAmp = kCmp * 0.45;
     } else if (rPick.top > H * 0.85) {
-      // Flies from Comparison hub into #autoLockHub (Central Auto Router!)
       var kAuto = smooth((H * 0.85 - rAuto.top) / (H * 0.55));
       var pAuto = sectionProgress($('#autoTrack'));
       sx = lerp(hubCmp.x, hubAuto.x, kAuto);
       sy = lerp(hubCmp.y, hubAuto.y, kAuto);
-      tilePx = lerp(132, 148, kAuto);
+      tilePx = lerp(126, 146, kAuto);
       rotY = Math.PI * 6.0 + kAuto * Math.PI * 2 + pAuto * 0.9;
       aura = 0.9;
-      floatAmp = 0.6;
+      floatAmp = 0.55;
     } else if (rGame.top > H * 0.82) {
-      // Glides to #pickLockSpot
       var kPick = smooth((H * 0.85 - rPick.top) / (H * 0.45));
       sx = lerp(hubAuto.x, spotPick.x, kPick);
       sy = lerp(hubAuto.y, spotPick.y, kPick);
-      tilePx = lerp(148, spotPick.w, kPick);
+      tilePx = lerp(146, spotPick.w, kPick);
       rotY = lerp(Math.PI * 8.9, Math.PI * 10.0, kPick);
-      aura = lerp(0.9, 0.2, kPick);
-      floatAmp = 0.2;
+      aura = lerp(0.9, 0.18, kPick);
+      floatAmp = 0.15;
     } else if (rDl.top > H * 0.82) {
-      // Glides to #gameLockSpot
       var kGame = smooth((H * 0.82 - rGame.top) / (H * 0.45));
       sx = lerp(spotPick.x, spotGame.x, kGame);
       sy = lerp(spotPick.y, spotGame.y, kGame);
       tilePx = lerp(spotPick.w, spotGame.w, kGame);
       rotY = lerp(Math.PI * 10.0, Math.PI * 12.0, kGame);
-      aura = 0.2;
-      floatAmp = 0.2;
+      aura = 0.18;
+      floatAmp = 0.15;
     } else {
-      // Grand finale: flies down and docks squarely inside #dlLockTile (136x136 squircle)!
       var kDl = smooth((H * 0.82 - rDl.top) / (H * 0.52));
       sx = lerp(spotGame.x, tileDl.x, kDl);
       sy = lerp(spotGame.y, tileDl.y, kDl);
       tilePx = lerp(spotGame.w, tileDl.w, kDl);
       rotY = lerp(Math.PI * 12.0, Math.PI * 14.0, kDl);
-      aura = lerp(0.2, 0.65, kDl);
-      floatAmp = (1 - kDl) * 0.3;
+      aura = lerp(0.18, 0.65, kDl);
+      floatAmp = (1 - kDl) * 0.25;
+    }
+
+    for (var wi = 0; wi < 5; wi++) {
+      var wEl = $('#bwin' + wi);
+      if (wEl) wEl.classList.toggle('has-3d-lock', inTutDock && wi === activeTutSlide);
     }
 
     var worldPerPx = 2 * Math.tan((camera.fov * Math.PI) / 360) * camera.position.z / H;
@@ -1892,7 +1910,7 @@ svg { display: block; }
     }).join('') + '<div class="sp"></div><div class="brb">' + ic('settings') + '</div><div class="brb">' + ic('chev') + '</div>';
 
     return '<div class="w-slot"><div class="w-scale"><div class="bwin" id="bwin' + idx + '">' +
-      '<div class="bwin-tb"><div class="bwin-tbl"><img src="logo.png" alt=""/><span>BLOKIROVKA</span></div>' +
+      '<div class="bwin-tb"><div class="bwin-tbl"><div class="bwin-icon-slot" id="bwinIcon' + idx + '"><img src="logo.png" alt=""/></div><span>BLOKIROVKA</span></div>' +
       '<div class="bwin-cb"><span><svg viewBox="0 0 10 10"><path d="M0 5h10" stroke="currentColor"/></svg></span><span><svg viewBox="0 0 10 10"><rect x="0.5" y="0.5" width="9" height="9" fill="none" stroke="currentColor"/></svg></span><span><svg viewBox="0 0 10 10"><path d="M0 0l10 10M10 0L0 10" stroke="currentColor"/></svg></span></div></div>' +
       '<div class="bwin-body"><div class="brail">' + rail + '</div><div class="bmain">' + innerHtml +
       '<div class="scur" id="scur' + idx + '"><div class="scur-ring" id="sring' + idx + '"></div><svg viewBox="0 0 24 24" width="26" height="26"><path d="M5 3l14 8-6 2 4 7-3 1.5-4-7-5 4z" fill="#fff" stroke="#08090C" stroke-width="1.3" stroke-linejoin="round"/></svg></div>' +
@@ -2300,6 +2318,7 @@ svg { display: block; }
         var tiltY = Math.sin(frac * Math.PI) * -7;
         belt.style.transform = 'translate3d(' + tx.toFixed(1) + 'px,0,0) rotateY(' + tiltY.toFixed(2) + 'deg)';
 
+        activeTutSlide = activeIdx;
         $('#tutH').textContent = TUT_META[activeIdx][0];
         $('#tutP').textContent = TUT_META[activeIdx][1];
         pills.forEach(function (b, k) { b.classList.toggle('on', k === activeIdx); });
@@ -2317,11 +2336,11 @@ svg { display: block; }
 
     ScrollTrigger.create({
       trigger: '#cmpTrack',
-      start: 'top 65%',
+      start: 'top 82%',
       end: 'bottom bottom',
-      scrub: 0.5,
+      scrub: 0.45,
       onUpdate: function (self) {
-        var k = smooth(clamp01(self.progress / 0.52));
+        var k = smooth(clamp01(self.progress / 0.34));
         // Both columns emerge outward from the central 3D lock (#cmpLockHub)!
         bad.style.opacity = k.toFixed(3);
         bad.style.transform = 'translate3d(' + ((1 - k) * 160).toFixed(1) + 'px,0,0) scale(' + lerp(0.84, 1, k).toFixed(3) + ')';
