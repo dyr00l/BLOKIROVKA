@@ -4,25 +4,55 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>BLOKIROVKA · VPN, Zapret и TgWsProxy для Windows</title>
-  <meta name="description" content="Нативное приложение на Rust для Windows: Auto-маршрутизатор, встроенный Zapret, VPN с подбором серверов и TgWsProxy." />
+  <meta name="description" content="BLOKIROVKA: нативное приложение на Rust для Windows. Объединяет VPN (VLESS, REALITY, WireGuard), встроенный обход DPI (Zapret) и TgWsProxy в одном окне." />
+  <meta name="keywords" content="BLOKIROVKA, VPN, Zapret, TgWsProxy, sing-box, WinDivert, Windows, DPI bypass, VLESS, REALITY, Rust" />
+  <meta name="robots" content="index, follow" />
+  <link rel="canonical" href="https://dyr00l.github.io/BLOKIROVKA/" />
+  <link rel="icon" type="image/png" href="logo.png" />
+
+  <!-- OpenGraph / Twitter -->
+  <meta property="og:type" content="website" />
+  <meta property="og:url" content="https://dyr00l.github.io/BLOKIROVKA/" />
+  <meta property="og:title" content="BLOKIROVKA · VPN, Zapret и TgWsProxy для Windows" />
+  <meta property="og:description" content="Умный Auto-маршрутизатор, встроенный обход DPI без winws.exe, быстрый подбор VPN-серверов и прокси для Telegram в одном нативном приложении." />
+  <meta property="og:image" content="https://dyr00l.github.io/BLOKIROVKA/screenshots/overview.png" />
+  <meta name="twitter:card" content="summary_large_image" />
+  <meta name="twitter:title" content="BLOKIROVKA · VPN, Zapret, TgWsProxy" />
+  <meta name="twitter:description" content="One native Windows tray agent for split VPN, built-in Zapret DPI bypass, and TgWsProxy." />
+  <meta name="twitter:image" content="https://dyr00l.github.io/BLOKIROVKA/screenshots/overview.png" />
+
+  <!-- Structured Data for Google Search -->
+  <script type="application/ld+json">
+  {
+    "@context": "https://schema.org",
+    "@type": "SoftwareApplication",
+    "name": "BLOKIROVKA",
+    "operatingSystem": "Windows 10, Windows 11",
+    "applicationCategory": "NetworkingApplication",
+    "license": "https://opensource.org/licenses/MIT",
+    "softwareVersion": "0.1.1",
+    "url": "https://dyr00l.github.io/BLOKIROVKA/",
+    "downloadUrl": "https://github.com/dyr00l/BLOKIROVKA/releases/latest",
+    "codeRepository": "https://github.com/dyr00l/BLOKIROVKA",
+    "description": "Native Windows tray application uniting split VPN, built-in Zapret DPI bypass, and TgWsProxy."
+  }
+  </script>
+
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet" />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Plus+Jakarta+Sans:wght@500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet" />
   <style>
     :root {
       --bg: #0B0D11;
-      --bg-raised: #0E1015;
-      --card: #101217;
-      --card-hover: #161920;
-      --field: #0B0D11;
+      --surface: #101217;
+      --surface-2: #151820;
       --stroke: #1D2128;
-      --stroke-strong: #2E343F;
+      --stroke-2: #2D3340;
       --text: #F2F4F8;
-      --text-dim: #C6CCD8;
-      --text-faint: #8C93A2;
-      --accent: #74D696;
-      --warn: #ECC566;
-      --danger: #FF929F;
+      --dim: #B8C0CE;
+      --faint: #7E8798;
+      --mint: #74D696;
+      --amber: #ECC566;
       --ease: cubic-bezier(0.16, 1, 0.3, 1);
     }
 
@@ -36,11 +66,13 @@
       -webkit-font-smoothing: antialiased;
       overflow-x: hidden;
     }
+    h1, h2, h3, .display {
+      font-family: 'Plus Jakarta Sans', 'Inter', sans-serif;
+    }
     a { color: inherit; text-decoration: none; }
     button { font: inherit; color: inherit; cursor: pointer; background: none; border: none; }
 
-    /* Interactive cursor-reactive canvas + cursor glow (auros / igloo feel) */
-    #bg-canvas {
+    #space {
       position: fixed;
       inset: 0;
       width: 100%;
@@ -48,81 +80,19 @@
       pointer-events: none;
       z-index: 0;
     }
-    .cursor-glow {
+    .spotlight {
       position: fixed;
-      width: 540px;
-      height: 540px;
+      width: 640px;
+      height: 640px;
       border-radius: 999px;
-      background: radial-gradient(circle, rgba(116, 214, 150, 0.11) 0%, rgba(116, 214, 150, 0.03) 40%, transparent 70%);
-      pointer-events: none;
+      background: radial-gradient(circle, rgba(116, 214, 150, 0.09) 0%, rgba(116, 214, 150, 0.02) 45%, transparent 70%);
       transform: translate3d(-50%, -50%, 0);
+      pointer-events: none;
       z-index: 0;
       will-change: left, top;
     }
 
-    /* Reflect-style glowing orbital rings + planets */
-    .orbit-stage {
-      position: absolute;
-      top: -120px;
-      left: 50%;
-      width: 980px;
-      height: 980px;
-      transform: translateX(-50%);
-      pointer-events: none;
-      z-index: 0;
-      opacity: 0.92;
-      transition: transform 0.35s var(--ease);
-    }
-    .orbit-core {
-      position: absolute;
-      top: 50%;
-      left: 50%;
-      width: 340px;
-      height: 340px;
-      transform: translate(-50%, -50%);
-      border-radius: 999px;
-      background: radial-gradient(circle, rgba(116, 214, 150, 0.14) 0%, rgba(116, 214, 150, 0.03) 48%, transparent 72%);
-      filter: blur(8px);
-    }
-    .orbit-ring {
-      position: absolute;
-      top: 50%;
-      left: 50%;
-      border-radius: 999px;
-      border: 1px solid rgba(116, 214, 150, 0.12);
-      transform: translate(-50%, -50%);
-    }
-    .orbit-ring.r1 { width: 420px; height: 420px; animation: spin 28s linear infinite; }
-    .orbit-ring.r2 { width: 640px; height: 640px; border-color: rgba(255, 255, 255, 0.06); animation: spin-rev 42s linear infinite; }
-    .orbit-ring.r3 { width: 860px; height: 860px; border-color: rgba(116, 214, 150, 0.07); animation: spin 62s linear infinite; }
-
-    .planet {
-      position: absolute;
-      border-radius: 999px;
-    }
-    .planet-mint {
-      top: -6px; left: 50%;
-      width: 12px; height: 12px;
-      margin-left: -6px;
-      background: radial-gradient(circle at 30% 30%, #BDF4CF, #74D696);
-      box-shadow: 0 0 22px 6px rgba(116, 214, 150, 0.55);
-    }
-    .planet-amber {
-      bottom: 22%; right: 5%;
-      width: 10px; height: 10px;
-      background: radial-gradient(circle at 30% 30%, #FCE6A8, #ECC566);
-      box-shadow: 0 0 18px 5px rgba(236, 197, 102, 0.48);
-    }
-    .planet-ghost {
-      top: 18%; left: 7%;
-      width: 8px; height: 8px;
-      background: #F2F4F8;
-      box-shadow: 0 0 16px 4px rgba(242, 244, 248, 0.35);
-    }
-    @keyframes spin { from { transform: translate(-50%, -50%) rotate(0deg); } to { transform: translate(-50%, -50%) rotate(360deg); } }
-    @keyframes spin-rev { from { transform: translate(-50%, -50%) rotate(360deg); } to { transform: translate(-50%, -50%) rotate(0deg); } }
-
-    .wrap {
+    .container {
       position: relative;
       z-index: 2;
       max-width: 1080px;
@@ -130,719 +100,741 @@
       padding: 0 24px;
     }
 
-    /* Floating Header */
-    .hdr-outer {
+    /* Top Bar */
+    .topbar {
       position: sticky;
-      top: 14px;
-      z-index: 50;
+      top: 16px;
+      z-index: 40;
       padding: 0 24px;
-      margin-top: 14px;
+      margin-top: 16px;
     }
-    .hdr {
+    .topbar-inner {
       max-width: 1032px;
       margin: 0 auto;
-      height: 58px;
-      padding: 0 10px 0 18px;
+      height: 56px;
+      padding: 0 10px 0 16px;
       background: rgba(16, 18, 23, 0.72);
-      backdrop-filter: blur(20px);
-      -webkit-backdrop-filter: blur(20px);
+      backdrop-filter: blur(22px);
+      -webkit-backdrop-filter: blur(22px);
       border: 1px solid rgba(255, 255, 255, 0.08);
       border-radius: 999px;
       display: flex;
       align-items: center;
       justify-content: space-between;
-      gap: 14px;
-      transition: border-color 0.25s ease, background 0.25s ease;
+      gap: 12px;
     }
-    .hdr:hover { border-color: rgba(116, 214, 150, 0.28); }
     .brand {
       display: flex;
       align-items: center;
       gap: 10px;
-      font-weight: 600;
+      font-family: 'Plus Jakarta Sans', sans-serif;
+      font-weight: 700;
       font-size: 14.5px;
       letter-spacing: 0.04em;
     }
-    .brand-mark {
-      width: 24px; height: 24px;
-      border-radius: 999px;
-      background: rgba(116, 214, 150, 0.14);
-      border: 1px solid rgba(116, 214, 150, 0.45);
-      display: grid; place-items: center;
-      box-shadow: 0 0 16px rgba(116, 214, 150, 0.28);
-    }
-    .brand-mark i {
-      width: 8px; height: 8px; border-radius: 999px;
-      background: var(--accent); display: block;
+    .brand img {
+      width: 24px;
+      height: 24px;
+      border-radius: 6px;
     }
     .nav { display: flex; align-items: center; gap: 4px; }
     .nav a {
-      padding: 6px 13px; border-radius: 999px;
-      font-size: 13px; font-weight: 500; color: var(--text-faint);
+      padding: 6px 13px;
+      border-radius: 999px;
+      font-size: 13px;
+      font-weight: 500;
+      color: var(--faint);
       transition: color 0.15s ease, background 0.15s ease;
     }
-    .nav a:hover { color: var(--text); background: rgba(255, 255, 255, 0.05); }
-    .hdr-right { display: flex; align-items: center; gap: 8px; }
+    .nav a:hover { color: var(--text); background: rgba(255, 255, 255, 0.04); }
+    .topbar-right { display: flex; align-items: center; gap: 8px; }
 
-    /* Magnetic / Kinetic Buttons */
+    .lang-switch {
+      display: inline-flex;
+      padding: 3px;
+      border-radius: 999px;
+      background: rgba(11, 13, 17, 0.9);
+      border: 1px solid var(--stroke);
+    }
+    .lang-btn {
+      padding: 4px 10px;
+      border-radius: 999px;
+      font-size: 11.5px;
+      font-weight: 600;
+      color: var(--faint);
+      transition: all 0.15s ease;
+    }
+    .lang-btn.active {
+      background: var(--surface-2);
+      color: var(--text);
+    }
+
+    /* Buttons */
     .btn {
       display: inline-flex;
       align-items: center;
       justify-content: center;
       gap: 8px;
       height: 38px;
-      padding: 0 17px;
+      padding: 0 18px;
       border-radius: 999px;
       font-size: 13.5px;
       font-weight: 600;
-      transition: transform 0.22s var(--ease), background 0.18s ease, border-color 0.18s ease, box-shadow 0.22s ease;
+      transition: transform 0.24s var(--ease), background 0.18s ease, border-color 0.18s ease, box-shadow 0.22s ease;
       white-space: nowrap;
       will-change: transform;
     }
     .btn:active { transform: scale(0.97) !important; }
-    .btn-lg { height: 46px; padding: 0 24px; font-size: 14.5px; }
-    .btn-accent {
-      background: var(--accent);
-      color: #08120B;
-      box-shadow: 0 0 28px rgba(116, 214, 150, 0.25);
+    .btn-lg { height: 48px; padding: 0 26px; font-size: 14.5px; }
+    .btn-mint {
+      background: var(--mint);
+      color: #07120B;
+      box-shadow: 0 0 32px rgba(116, 214, 150, 0.24);
     }
-    .btn-accent:hover {
+    .btn-mint:hover {
       background: #89E4A9;
-      box-shadow: 0 0 36px rgba(116, 214, 150, 0.42);
+      box-shadow: 0 0 42px rgba(116, 214, 150, 0.40);
     }
-    .btn-surface {
-      background: rgba(16, 18, 23, 0.9);
-      border: 1px solid var(--stroke-strong);
+    .btn-glass {
+      background: rgba(21, 24, 32, 0.78);
+      border: 1px solid var(--stroke-2);
       color: var(--text);
     }
-    .btn-surface:hover { background: var(--card-hover); border-color: #465063; }
-    .btn-subtle {
-      color: var(--text-dim);
+    .btn-glass:hover { background: var(--surface-2); border-color: #465066; }
+    .btn-outline {
       border: 1px solid var(--stroke);
-      background: rgba(16, 18, 23, 0.45);
+      color: var(--dim);
     }
-    .btn-subtle:hover { background: var(--card); color: var(--text); border-color: var(--stroke-strong); }
+    .btn-outline:hover { background: var(--surface); color: var(--text); border-color: var(--stroke-2); }
 
-    /* Staggered WorkOS-style reveal */
-    .reveal {
-      opacity: 0;
-      transform: translateY(22px) scale(0.985);
-      filter: blur(6px);
-      transition: opacity 0.75s var(--ease), transform 0.75s var(--ease), filter 0.75s var(--ease);
-    }
-    .reveal.in {
-      opacity: 1;
-      transform: translateY(0) scale(1);
-      filter: blur(0);
-    }
-    .d1 { transition-delay: 0.06s; }
-    .d2 { transition-delay: 0.14s; }
-    .d3 { transition-delay: 0.22s; }
-    .d4 { transition-delay: 0.30s; }
-
-    /* Hero */
+    /* Hero with Reflect-style Orbits + Floating Brand Emblem */
     .hero {
       position: relative;
-      padding: 78px 0 46px;
+      padding: 88px 0 72px;
       text-align: center;
     }
-    .version-chip {
+    .cosmos {
+      position: absolute;
+      top: -110px;
+      left: 50%;
+      width: 960px;
+      height: 960px;
+      transform: translateX(-50%);
+      pointer-events: none;
+      z-index: 0;
+    }
+    .nebula {
+      position: absolute;
+      top: 50%;
+      left: 50%;
+      width: 420px;
+      height: 420px;
+      transform: translate(-50%, -50%);
+      border-radius: 999px;
+      background: radial-gradient(circle, rgba(116, 214, 150, 0.13) 0%, rgba(116, 214, 150, 0.03) 48%, transparent 72%);
+      filter: blur(10px);
+    }
+    .ring {
+      position: absolute;
+      top: 50%;
+      left: 50%;
+      border-radius: 999px;
+      border: 1px solid rgba(255, 255, 255, 0.055);
+      transform: translate(-50%, -50%);
+    }
+    .ring-1 { width: 380px; height: 380px; border-color: rgba(116, 214, 150, 0.14); animation: spin 32s linear infinite; }
+    .ring-2 { width: 610px; height: 610px; animation: spin-rev 48s linear infinite; }
+    .ring-3 { width: 840px; height: 840px; border-color: rgba(116, 214, 150, 0.06); animation: spin 68s linear infinite; }
+    .orb-node {
+      position: absolute;
+      border-radius: 999px;
+    }
+    .orb-a { top: -5px; left: 50%; margin-left: -5px; width: 10px; height: 10px; background: #BDF4CF; box-shadow: 0 0 22px 6px rgba(116, 214, 150, 0.55); }
+    .orb-b { bottom: 18%; right: 6%; width: 9px; height: 9px; background: #FCE6A8; box-shadow: 0 0 18px 5px rgba(236, 197, 102, 0.45); }
+    .orb-c { top: 20%; left: 7%; width: 7px; height: 7px; background: #F2F4F8; box-shadow: 0 0 14px 4px rgba(242, 244, 248, 0.3); }
+    @keyframes spin { from { transform: translate(-50%, -50%) rotate(0deg); } to { transform: translate(-50%, -50%) rotate(360deg); } }
+    @keyframes spin-rev { from { transform: translate(-50%, -50%) rotate(360deg); } to { transform: translate(-50%, -50%) rotate(0deg); } }
+
+    .emblem-wrap {
+      position: relative;
+      display: inline-flex;
+      margin-bottom: 26px;
+      will-change: transform;
+    }
+    .emblem-card {
+      width: 84px;
+      height: 84px;
+      border-radius: 22px;
+      background: linear-gradient(145deg, #181B23, #0F1116);
+      border: 1px solid rgba(255, 255, 255, 0.12);
+      box-shadow: 0 24px 60px rgba(0, 0, 0, 0.65), 0 0 40px rgba(116, 214, 150, 0.16);
+      display: grid;
+      place-items: center;
+    }
+    .emblem-card img { width: 56px; height: 56px; border-radius: 12px; }
+
+    .hero-tag {
       display: inline-flex;
       align-items: center;
       gap: 8px;
-      padding: 6px 14px;
+      padding: 5px 14px;
       border-radius: 999px;
       background: rgba(16, 18, 23, 0.85);
-      border: 1px solid var(--stroke-strong);
+      border: 1px solid var(--stroke-2);
       font-size: 12.5px;
-      color: var(--text-dim);
-      margin-bottom: 24px;
-      backdrop-filter: blur(10px);
+      color: var(--dim);
+      margin-bottom: 22px;
     }
-    .version-chip .dot {
+    .hero-tag i {
       width: 7px; height: 7px; border-radius: 999px;
-      background: var(--accent);
-      box-shadow: 0 0 12px var(--accent);
+      background: var(--mint); box-shadow: 0 0 10px var(--mint);
     }
+
     .hero h1 {
-      font-size: clamp(38px, 5.6vw, 64px);
-      line-height: 1.03;
-      letter-spacing: -0.035em;
+      font-size: clamp(40px, 6vw, 68px);
+      line-height: 1.02;
+      letter-spacing: -0.04em;
       font-weight: 700;
-      max-width: 820px;
-      margin: 0 auto 20px;
+      max-width: 860px;
+      margin: 0 auto 22px;
     }
-    .hero h1 span {
-      background: linear-gradient(120deg, #74D696 0%, #B8F2CB 55%, #74D696 100%);
+    .hero h1 .hl {
+      background: linear-gradient(115deg, #74D696 0%, #C7F7D7 55%, #74D696 100%);
       -webkit-background-clip: text;
       -webkit-text-fill-color: transparent;
     }
-    .hero-p {
-      font-size: 17px;
-      color: var(--text-dim);
-      max-width: 590px;
-      margin: 0 auto 30px;
+    .hero-lead {
+      font-size: 17.5px;
+      color: var(--dim);
+      max-width: 580px;
+      margin: 0 auto 34px;
     }
-    .hero-cta {
+    .hero-actions {
       display: flex;
       flex-wrap: wrap;
       justify-content: center;
       gap: 12px;
-      margin-bottom: 16px;
+      margin-bottom: 18px;
     }
-    .os-note {
+    .hero-meta {
       font-size: 13px;
-      color: var(--text-faint);
+      color: var(--faint);
     }
 
-    /* Scroll-driven flying / morphing 3D showcase (eathungrytiger + bevel.health) */
-    .showcase-wrap {
-      margin: 42px auto 0;
-      max-width: 940px;
-      perspective: 1400px;
-    }
-    .app-frame {
-      background: rgba(16, 18, 23, 0.92);
-      backdrop-filter: blur(22px);
-      border: 1px solid var(--stroke-strong);
-      border-radius: 24px;
+    /* Metrics Strip */
+    .metrics {
+      margin-top: 64px;
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      border: 1px solid var(--stroke);
+      border-radius: 20px;
+      background: rgba(16, 18, 23, 0.72);
+      backdrop-filter: blur(16px);
       overflow: hidden;
-      text-align: left;
-      box-shadow: 0 40px 100px rgba(0, 0, 0, 0.72), 0 0 0 1px rgba(116, 214, 150, 0.06);
-      transform-style: preserve-3d;
-      transition: transform 0.25s var(--ease), box-shadow 0.3s ease;
-      will-change: transform;
     }
-    .app-top {
-      height: 44px;
-      padding: 0 18px;
-      background: rgba(14, 16, 21, 0.92);
-      border-bottom: 1px solid var(--stroke);
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      font-size: 12px;
-      color: var(--text-faint);
-    }
-    .app-top-badge {
-      padding: 3px 10px;
-      border-radius: 999px;
-      font-size: 11px;
-      background: rgba(116, 214, 150, 0.13);
-      color: var(--accent);
-      font-weight: 500;
-    }
-    .app-shell {
-      display: grid;
-      grid-template-columns: 204px 1fr;
-      min-height: 368px;
-    }
-    .app-nav {
-      background: var(--bg-raised);
+    .metric {
+      padding: 24px 20px;
       border-right: 1px solid var(--stroke);
-      padding: 16px 12px;
-      display: flex;
-      flex-direction: column;
-      gap: 4px;
-    }
-    .app-nav-btn {
-      display: flex;
-      align-items: center;
-      gap: 10px;
-      padding: 10px 14px;
-      border-radius: 12px;
-      font-size: 13.5px;
-      font-weight: 500;
-      color: var(--text-faint);
       text-align: left;
-      transition: background 0.16s ease, color 0.16s ease, transform 0.16s ease;
     }
-    .app-nav-btn svg { width: 16px; height: 16px; flex-shrink: 0; }
-    .app-nav-btn:hover { background: rgba(255, 255, 255, 0.04); color: var(--text-dim); transform: translateX(2px); }
-    .app-nav-btn.active {
-      background: rgba(116, 214, 150, 0.13);
-      color: var(--accent);
+    .metric:last-child { border-right: none; }
+    .metric-val {
+      font-family: 'Plus Jakarta Sans', sans-serif;
+      font-size: 26px;
+      font-weight: 700;
+      letter-spacing: -0.02em;
+      color: var(--text);
     }
-    .app-main { padding: 24px; position: relative; }
-    .app-pane { display: none; }
-    .app-pane.active { display: block; animation: paneMorph 0.36s var(--ease); }
-    @keyframes paneMorph {
-      from { opacity: 0; transform: translateY(10px) scale(0.985); filter: blur(4px); }
-      to { opacity: 1; transform: none; filter: blur(0); }
+    .metric-val span { color: var(--mint); }
+    .metric-lbl {
+      font-size: 13px;
+      color: var(--faint);
+      margin-top: 4px;
     }
 
-    .stage-card {
-      background: var(--field);
-      border: 1px solid var(--stroke);
-      border-radius: 18px;
-      padding: 18px 20px;
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      gap: 16px;
-      margin-bottom: 14px;
+    /* Staggered WorkOS reveal */
+    .reveal {
+      opacity: 0;
+      transform: translateY(24px) scale(0.985);
+      filter: blur(6px);
+      transition: opacity 0.75s var(--ease), transform 0.75s var(--ease), filter 0.75s var(--ease);
     }
-    .stage-left { display: flex; align-items: center; gap: 14px; }
-    .stage-orb {
-      width: 44px; height: 44px; border-radius: 999px;
-      border: 2px solid var(--accent);
-      background: rgba(116, 214, 150, 0.14);
-      display: grid; place-items: center;
-      color: var(--accent); flex-shrink: 0;
-      box-shadow: 0 0 22px rgba(116, 214, 150, 0.25);
-    }
-    .stage-orb svg { width: 20px; height: 20px; }
-    .stage-title { font-size: 16px; font-weight: 600; }
-    .stage-sub { font-size: 13px; color: var(--text-faint); margin-top: 2px; }
-    .stage-actions { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+    .reveal.in { opacity: 1; transform: none; filter: none; }
+    .d1 { transition-delay: 0.06s; }
+    .d2 { transition-delay: 0.14s; }
+    .d3 { transition-delay: 0.22s; }
 
-    .node-grid {
-      display: grid;
-      grid-template-columns: repeat(2, 1fr);
-      gap: 10px;
-    }
-    .node-card {
-      background: var(--field);
-      border: 1px solid var(--stroke);
-      border-radius: 14px;
-      padding: 12px 14px;
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      gap: 10px;
-      transition: border-color 0.2s ease, transform 0.2s var(--ease);
-    }
-    .node-card:hover { transform: translateY(-1px); border-color: var(--stroke-strong); }
-    .node-card.selected {
-      border-color: rgba(116, 214, 150, 0.55);
-      background: rgba(116, 214, 150, 0.06);
-    }
-    .node-card.hidden-row { display: none; }
-    .node-name { font-size: 13.5px; font-weight: 500; }
-    .node-sub { font-size: 11.5px; color: var(--text-faint); margin-top: 2px; }
-    .node-ping { font-size: 12px; font-weight: 500; color: var(--accent); text-align: right; }
-    .node-proto { font-size: 11px; color: var(--text-faint); text-align: right; }
-
-    /* Sections */
-    .sec { padding: 84px 0 0; }
+    /* Bevel-style Engine Architecture Morphing Section */
+    .sec { padding: 96px 0 0; }
     .sec-head {
       display: flex;
       align-items: flex-end;
       justify-content: space-between;
-      gap: 20px;
-      margin-bottom: 28px;
+      gap: 24px;
+      margin-bottom: 34px;
       flex-wrap: wrap;
     }
     .sec-title {
-      font-size: clamp(26px, 3.2vw, 34px);
+      font-size: clamp(28px, 3.6vw, 38px);
       font-weight: 700;
-      letter-spacing: -0.025em;
+      letter-spacing: -0.03em;
+      line-height: 1.1;
     }
-    .sec-sub { font-size: 15px; color: var(--text-faint); max-width: 460px; }
+    .sec-sub { font-size: 15.5px; color: var(--faint); max-width: 440px; }
 
-    /* WorkOS-style Spotlight Cards */
-    .bento {
+    .arch-grid {
       display: grid;
-      grid-template-columns: repeat(12, 1fr);
-      gap: 14px;
+      grid-template-columns: 0.92fr 1.08fr;
+      gap: 20px;
+      align-items: stretch;
     }
-    .bento-card {
+    .arch-steps {
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+    .arch-step {
+      text-align: left;
+      padding: 20px 22px;
+      border-radius: 18px;
+      background: rgba(16, 18, 23, 0.65);
+      border: 1px solid var(--stroke);
+      transition: border-color 0.22s ease, background 0.22s ease, transform 0.25s var(--ease);
+    }
+    .arch-step:hover { background: rgba(21, 24, 32, 0.85); border-color: var(--stroke-2); }
+    .arch-step.active {
+      background: rgba(21, 24, 32, 0.95);
+      border-color: rgba(116, 214, 150, 0.45);
+      transform: translateX(4px);
+    }
+    .arch-step-num {
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 11.5px;
+      color: var(--mint);
+      margin-bottom: 6px;
+    }
+    .arch-step h3 { font-size: 16.5px; font-weight: 600; margin-bottom: 5px; }
+    .arch-step p { font-size: 13.5px; color: var(--dim); }
+
+    .arch-stage {
+      position: relative;
+      background: rgba(16, 18, 23, 0.9);
+      border: 1px solid var(--stroke-2);
+      border-radius: 22px;
+      padding: 32px;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      overflow: hidden;
+      min-height: 390px;
+    }
+    .arch-stage::after {
+      content: "";
+      position: absolute;
+      inset: 0;
+      background: radial-gradient(460px circle at 85% 15%, rgba(116, 214, 150, 0.08), transparent 60%);
+      pointer-events: none;
+    }
+    .stage-pane { display: none; position: relative; z-index: 1; }
+    .stage-pane.active { display: block; animation: morphIn 0.4s var(--ease); }
+    @keyframes morphIn {
+      from { opacity: 0; transform: translateY(10px) scale(0.985); filter: blur(4px); }
+      to { opacity: 1; transform: none; filter: blur(0); }
+    }
+    .stage-kicker {
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 12px;
+      color: var(--mint);
+      margin-bottom: 10px;
+    }
+    .stage-pane h4 { font-size: 24px; font-weight: 700; letter-spacing: -0.02em; margin-bottom: 12px; }
+    .stage-pane p { font-size: 14.5px; color: var(--dim); margin-bottom: 24px; max-width: 480px; }
+
+    .flow-diagram {
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+    .flow-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 13px 16px;
+      border-radius: 13px;
+      background: var(--bg);
+      border: 1px solid var(--stroke);
+      font-size: 13.5px;
+    }
+    .flow-badge {
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 11.5px;
+      padding: 3px 10px;
+      border-radius: 999px;
+      background: rgba(116, 214, 150, 0.12);
+      color: var(--mint);
+    }
+    .flow-badge.amber {
+      background: rgba(236, 197, 102, 0.13);
+      color: var(--amber);
+    }
+
+    /* Spotlight Cards */
+    .cards-3 {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 16px;
+    }
+    .spot-card {
       position: relative;
       background: rgba(16, 18, 23, 0.85);
       border: 1px solid var(--stroke);
       border-radius: 20px;
       padding: 26px;
       overflow: hidden;
-      transition: border-color 0.22s ease, transform 0.28s var(--ease), background 0.22s ease;
+      transition: border-color 0.22s ease, transform 0.28s var(--ease);
     }
-    .bento-card::before {
+    .spot-card::before {
       content: "";
       position: absolute;
       inset: 0;
-      background: radial-gradient(380px circle at var(--mx, 50%) var(--my, 50%), rgba(116, 214, 150, 0.11), transparent 60%);
+      background: radial-gradient(360px circle at var(--mx, 50%) var(--my, 50%), rgba(116, 214, 150, 0.11), transparent 60%);
       opacity: 0;
       transition: opacity 0.25s ease;
       pointer-events: none;
     }
-    .bento-card:hover::before { opacity: 1; }
-    .bento-card:hover {
-      border-color: rgba(116, 214, 150, 0.35);
-      transform: translateY(-3px);
-      background: rgba(22, 25, 32, 0.92);
-    }
-    .span-7 { grid-column: span 7; }
-    .span-5 { grid-column: span 5; }
-    .span-4 { grid-column: span 4; }
-    .bento-icon {
-      width: 38px; height: 38px; border-radius: 11px;
-      background: var(--field); border: 1px solid var(--stroke);
-      display: grid; place-items: center; color: var(--accent);
+    .spot-card:hover::before { opacity: 1; }
+    .spot-card:hover { border-color: rgba(116, 214, 150, 0.35); transform: translateY(-3px); }
+    .spot-icon {
+      width: 38px; height: 38px; border-radius: 10px;
+      background: var(--bg); border: 1px solid var(--stroke);
+      display: grid; place-items: center; color: var(--mint);
       margin-bottom: 16px;
     }
-    .bento-icon svg { width: 18px; height: 18px; }
-    .bento-card h3 { font-size: 17.5px; font-weight: 600; margin-bottom: 8px; }
-    .bento-card p { font-size: 14px; color: var(--text-dim); }
+    .spot-icon svg { width: 18px; height: 18px; }
+    .spot-card h3 { font-size: 17px; font-weight: 600; margin-bottom: 8px; }
+    .spot-card p { font-size: 14px; color: var(--dim); }
 
     /* Releases */
-    .release-box {
+    .release-panel {
       background: rgba(16, 18, 23, 0.88);
-      border: 1px solid var(--stroke);
+      border: 1px solid var(--stroke-2);
       border-radius: 22px;
-      padding: 28px;
+      padding: 30px;
     }
-    .release-head {
+    .rel-top {
       display: flex; align-items: center; justify-content: space-between;
       gap: 16px; flex-wrap: wrap;
-      padding-bottom: 18px; border-bottom: 1px solid var(--stroke);
-      margin-bottom: 18px;
+      padding-bottom: 20px; border-bottom: 1px solid var(--stroke);
+      margin-bottom: 20px;
     }
-    .release-tag { font-size: 20px; font-weight: 700; display: flex; align-items: center; gap: 10px; }
-    .badge-latest {
+    .rel-title { font-size: 22px; font-weight: 700; display: flex; align-items: center; gap: 10px; }
+    .rel-pill {
       font-size: 11.5px; font-weight: 600; padding: 3px 10px; border-radius: 999px;
-      background: rgba(116, 214, 150, 0.14); color: var(--accent);
+      background: rgba(116, 214, 150, 0.14); color: var(--mint);
     }
-    .asset-list { display: grid; grid-template-columns: repeat(2, 1fr); gap: 12px; }
-    .asset-row {
-      background: var(--field);
+    .rel-assets { display: grid; grid-template-columns: repeat(2, 1fr); gap: 12px; }
+    .rel-asset {
+      background: var(--bg);
       border: 1px solid var(--stroke);
-      border-radius: 14px;
-      padding: 15px 17px;
+      border-radius: 15px;
+      padding: 16px 18px;
       display: flex; align-items: center; justify-content: space-between; gap: 12px;
       transition: border-color 0.18s ease, transform 0.2s var(--ease);
     }
-    .asset-row:hover { border-color: rgba(116, 214, 150, 0.45); transform: translateY(-2px); }
-    .asset-name { font-size: 14px; font-weight: 600; }
-    .asset-meta { font-size: 12px; color: var(--text-faint); margin-top: 2px; }
+    .rel-asset:hover { border-color: rgba(116, 214, 150, 0.45); transform: translateY(-2px); }
+    .rel-asset-name { font-size: 14.5px; font-weight: 600; }
+    .rel-asset-sub { font-size: 12.5px; color: var(--faint); margin-top: 2px; }
 
-    /* Build */
-    .build-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 14px; }
-    .cmd-box {
-      background: var(--field); border: 1px solid var(--stroke);
-      border-radius: 12px; padding: 12px 14px; margin-top: 12px;
-      font-family: 'JetBrains Mono', monospace; font-size: 12.5px; color: var(--text-dim);
-      display: flex; align-items: center; justify-content: space-between; gap: 10px;
+    .build-row {
+      margin-top: 16px;
+      display: grid;
+      grid-template-columns: repeat(2, 1fr);
+      gap: 14px;
+    }
+    .cmd {
+      background: var(--bg);
+      border: 1px solid var(--stroke);
+      border-radius: 12px;
+      padding: 12px 14px;
+      margin-top: 12px;
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 12.5px;
+      color: var(--dim);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
       overflow-x: auto;
     }
-    .copy-pill {
-      flex-shrink: 0; padding: 4px 12px; border-radius: 999px;
-      background: var(--card); border: 1px solid var(--stroke-strong);
-      font-family: 'Inter', sans-serif; font-size: 12px; font-weight: 500; color: var(--text-dim);
+    .copy-btn {
+      flex-shrink: 0;
+      padding: 4px 12px;
+      border-radius: 999px;
+      background: var(--surface);
+      border: 1px solid var(--stroke-2);
+      font-family: 'Inter', sans-serif;
+      font-size: 12px;
+      font-weight: 500;
+      color: var(--dim);
     }
-    .copy-pill:hover { color: var(--text); background: var(--card-hover); }
-
-    /* Community CTA */
-    .community-bar {
-      margin-top: 20px;
-      display: flex;
-      flex-wrap: wrap;
-      gap: 12px;
-      justify-content: center;
-    }
+    .copy-btn:hover { color: var(--text); background: var(--surface-2); }
 
     footer {
-      margin-top: 90px;
+      margin-top: 96px;
       border-top: 1px solid var(--stroke);
-      padding: 28px 0 44px;
-      display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between;
-      gap: 14px; font-size: 13px; color: var(--text-faint);
+      padding: 30px 0 46px;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 14px;
+      font-size: 13px;
+      color: var(--faint);
     }
     footer a:hover { color: var(--text); }
 
     .toast {
       position: fixed; bottom: 24px; right: 24px;
-      background: var(--card-hover); border: 1px solid var(--accent);
+      background: var(--surface-2); border: 1px solid var(--mint);
       color: var(--text); padding: 10px 18px; border-radius: 999px;
       font-size: 13px; opacity: 0; pointer-events: none;
       transform: translateY(10px); transition: all 0.2s var(--ease); z-index: 100;
     }
     .toast.show { opacity: 1; transform: none; }
 
-    @media (max-width: 860px) {
+    /* Real Screenshot Showcase (Bevel + EatHungryTiger scroll 3D feel) */
+    .shot-section {
+      margin-top: 56px;
+      perspective: 1400px;
+    }
+    .shot-tabs {
+      display: inline-flex;
+      flex-wrap: wrap;
+      gap: 6px;
+      padding: 5px;
+      border-radius: 999px;
+      background: rgba(16, 18, 23, 0.85);
+      border: 1px solid var(--stroke);
+      margin-bottom: 20px;
+    }
+    .shot-tab {
+      padding: 7px 16px;
+      border-radius: 999px;
+      font-size: 13px;
+      font-weight: 500;
+      color: var(--faint);
+      transition: all 0.16s ease;
+    }
+    .shot-tab:hover { color: var(--text); }
+    .shot-tab.active {
+      background: var(--surface-2);
+      color: var(--mint);
+      border: 1px solid rgba(116, 214, 150, 0.32);
+    }
+    .shot-frame {
+      position: relative;
+      border-radius: 22px;
+      overflow: hidden;
+      border: 1px solid var(--stroke-2);
+      background: #0B0D11;
+      box-shadow: 0 40px 100px rgba(0, 0, 0, 0.72), 0 0 60px rgba(116, 214, 150, 0.08);
+      transform-style: preserve-3d;
+      transition: transform 0.25s var(--ease);
+      will-change: transform;
+    }
+    .shot-img {
+      display: none;
+      width: 100%;
+      height: auto;
+      vertical-align: middle;
+    }
+    .shot-img.active {
+      display: block;
+      animation: morphIn 0.36s var(--ease);
+    }
+
+    @media (max-width: 900px) {
       .nav { display: none; }
-      .app-shell { grid-template-columns: 1fr; }
-      .app-nav { flex-direction: row; overflow-x: auto; border-right: none; border-bottom: 1px solid var(--stroke); }
-      .span-7, .span-5, .span-4 { grid-column: span 12; }
-      .node-grid, .asset-list, .build-grid { grid-template-columns: 1fr; }
+      .metrics { grid-template-columns: repeat(2, 1fr); }
+      .metric:nth-child(2) { border-right: none; }
+      .metric:nth-child(1), .metric:nth-child(2) { border-bottom: 1px solid var(--stroke); }
+      .arch-grid, .cards-3, .rel-assets, .build-row { grid-template-columns: 1fr; }
     }
   </style>
 </head>
 <body>
-<canvas id="bg-canvas"></canvas>
-<div class="cursor-glow" id="cursor-glow"></div>
+<canvas id="space"></canvas>
+<div class="spotlight" id="spotlight"></div>
 
-<div class="hdr-outer">
-  <header class="hdr">
+<div class="topbar">
+  <header class="topbar-inner">
     <a href="#" class="brand">
-      <span class="brand-mark"><i></i></span>
+      <img src="logo.png" alt="BLOKIROVKA" />
       <span>BLOKIROVKA</span>
     </a>
     <nav class="nav">
-      <a href="#features">Возможности</a>
-      <a href="#releases">Релизы</a>
-      <a href="#build">Сборка</a>
+      <a href="#architecture" data-i18n="nav_arch">Как работает</a>
+      <a href="#features" data-i18n="nav_feat">Возможности</a>
+      <a href="#releases" data-i18n="nav_rel">Релизы</a>
       <a href="https://github.com/dyr00l/BLOKIROVKA" target="_blank" rel="noopener">GitHub</a>
     </nav>
-    <div class="hdr-right">
-      <a class="btn btn-subtle" href="https://t.me/BLOKIROVKA_APP" target="_blank" rel="noopener" title="Telegram">
-        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="22" y1="2" x2="11" y2="13"/><polygon points="22 2 15 22 11 13 2 9 22 2"/></svg>
-        Telegram
-      </a>
-      <a class="btn btn-subtle" href="https://discord.gg/B86BVyqn6D" target="_blank" rel="noopener" title="Discord">
-        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 12h.01M15 12h.01M8.5 17.5c2 .8 5 .8 7 0"/><path d="M18.5 6.5c-1.5-.8-3-.9-3-.9l-.3.6a12 12 0 0 0-6.4 0l-.3-.6s-1.5.1-3 .9C4 9.1 3.5 12.2 3.8 15.2c1.4 1.1 3 1.7 4.4 2l.7-1a9 9 0 0 1-1.3-.7l.3-.2c2.6 1.2 5.6 1.2 8.2 0l.3.2c-.4.3-.8.5-1.3.7l.7 1c1.4-.3 3-.9 4.4-2 .4-3.4-.3-6.4-1.7-8.7z"/></svg>
-        Discord
-      </a>
-      <a class="btn btn-accent magnetic" id="hdr-dl" href="https://github.com/dyr00l/BLOKIROVKA/releases/download/v0.1.0/BLOKIROVKA-Setup.exe">Скачать</a>
+    <div class="topbar-right">
+      <div class="lang-switch">
+        <button class="lang-btn active" data-lang="ru">RU</button>
+        <button class="lang-btn" data-lang="en">EN</button>
+      </div>
+      <a class="btn btn-outline" href="https://t.me/BLOKIROVKA_APP" target="_blank" rel="noopener">Telegram</a>
+      <a class="btn btn-outline" href="https://discord.gg/B86BVyqn6D" target="_blank" rel="noopener">Discord</a>
+      <a class="btn btn-mint magnetic" id="hdr-dl" href="https://github.com/dyr00l/BLOKIROVKA/releases/download/v0.1.1/BLOKIROVKA-Setup.exe" data-i18n="btn_dl">Скачать</a>
     </div>
   </header>
 </div>
 
-<main class="wrap">
+<main class="container">
   <section class="hero">
-    <div class="orbit-stage" id="orbit-stage">
-      <div class="orbit-core"></div>
-      <div class="orbit-ring r1"><span class="planet planet-mint"></span></div>
-      <div class="orbit-ring r2"><span class="planet planet-amber"></span></div>
-      <div class="orbit-ring r3"><span class="planet planet-ghost"></span></div>
+    <div class="cosmos" id="cosmos">
+      <div class="nebula"></div>
+      <div class="ring ring-1"><span class="orb-node orb-a"></span></div>
+      <div class="ring ring-2"><span class="orb-node orb-b"></span></div>
+      <div class="ring ring-3"><span class="orb-node orb-c"></span></div>
     </div>
 
-    <div class="version-chip reveal">
-      <span class="dot"></span>
-      <span id="ver-text">v0.1.0 · Windows 10/11 (x64) · MIT</span>
+    <div class="emblem-wrap reveal" id="emblem">
+      <div class="emblem-card">
+        <img src="logo.png" alt="BLOKIROVKA" />
+      </div>
     </div>
 
-    <h1 class="reveal d1"><span>VPN, Zapret и TgWsProxy</span> в одном окне</h1>
-    <p class="hero-p reveal d2">
-      Нативное приложение на Rust для Windows. Само проверяет сайты, включает встроенный обход DPI без winws.exe, подбирает быстрый VPN и держит Telegram на связи.
+    <div class="hero-tag reveal">
+      <i></i>
+      <span id="ver-chip">v0.1.1 · Windows 10/11 (x64) · MIT</span>
+    </div>
+
+    <h1 class="reveal d1" data-i18n="hero_h1">Один агент вместо <span class="hl">VPN, Zapret и TgWsProxy</span></h1>
+    <p class="hero-lead reveal d2" data-i18n="hero_lead">
+      Нативное приложение на Rust в трее Windows. Само проверяет сайты, включает встроенный обход DPI без winws.exe и подбирает рабочий VPN-сервер.
     </p>
 
-    <div class="hero-cta reveal d3">
-      <a class="btn btn-lg btn-accent magnetic" id="btn-setup" href="https://github.com/dyr00l/BLOKIROVKA/releases/download/v0.1.0/BLOKIROVKA-Setup.exe">
-        Скачать установщик (.exe)
-      </a>
-      <a class="btn btn-lg btn-surface magnetic" id="btn-portable" href="https://github.com/dyr00l/BLOKIROVKA/releases/download/v0.1.0/BLOKIROVKA-Portable.zip">
-        Portable версия (.zip)
-      </a>
-      <a class="btn btn-lg btn-subtle" href="https://github.com/dyr00l/BLOKIROVKA/releases" target="_blank" rel="noopener">
-        Все релизы
-      </a>
+    <div class="hero-actions reveal d3">
+      <a class="btn btn-lg btn-mint magnetic" id="btn-setup" href="https://github.com/dyr00l/BLOKIROVKA/releases/download/v0.1.1/BLOKIROVKA-Setup.exe" data-i18n="cta_setup">Скачать установщик (.exe)</a>
+      <a class="btn btn-lg btn-glass magnetic" id="btn-portable" href="https://github.com/dyr00l/BLOKIROVKA/releases/download/v0.1.1/BLOKIROVKA-Portable.zip" data-i18n="cta_portable">Portable версия (.zip)</a>
+      <a class="btn btn-lg btn-outline" href="https://github.com/dyr00l/BLOKIROVKA" target="_blank" rel="noopener">GitHub</a>
     </div>
 
-    <div class="os-note reveal d4">
+    <div class="hero-meta reveal d3" data-i18n="hero_meta">
       Стандартный установщик Windows 11 и архив Portable · Без рекламы и телеметрии
     </div>
 
-    <div class="showcase-wrap reveal d4">
-      <div class="app-frame" id="app-frame">
-        <div class="app-top">
-          <div style="display:flex;align-items:center;gap:8px;">
-            <span style="font-weight:600;color:var(--text-dim);">BLOKIROVKA</span>
-            <span>·</span>
-            <span>Интерактивное превью</span>
+    <div class="metrics reveal d3">
+      <div class="metric">
+        <div class="metric-val"><span>1</span> exe</div>
+        <div class="metric-lbl" data-i18n="m_1">Zapret и TgWsProxy вшиты в процесс</div>
+      </div>
+      <div class="metric">
+        <div class="metric-val"><span>~12</span> MB</div>
+        <div class="metric-lbl" data-i18n="m_2">Компактный Rust-бинарник с LTO</div>
+      </div>
+      <div class="metric">
+        <div class="metric-val"><span>0</span> .bat</div>
+        <div class="metric-lbl" data-i18n="m_3">Никаких консолей и батников</div>
+      </div>
+      <div class="metric">
+        <div class="metric-val"><span>24/7</span> Auto</div>
+        <div class="metric-lbl" data-i18n="m_4">Память профилей и серверов по сетям</div>
+      </div>
+    </div>
+
+    <div class="shot-section reveal d3">
+      <div class="shot-tabs" role="tablist">
+        <button class="shot-tab active" data-shot="overview" data-i18n="sh_overview">Обзор</button>
+        <button class="shot-tab" data-shot="vpn">VPN</button>
+        <button class="shot-tab" data-shot="zapret">Zapret</button>
+        <button class="shot-tab" data-shot="tgws">TgWsProxy</button>
+        <button class="shot-tab" data-shot="settings" data-i18n="sh_settings">Настройки</button>
+      </div>
+      <div class="shot-frame" id="shot-frame">
+        <img class="shot-img active" id="shot-overview" src="screenshots/overview.png" alt="BLOKIROVKA Overview" />
+        <img class="shot-img" id="shot-vpn" src="screenshots/vpn.png" alt="BLOKIROVKA VPN" />
+        <img class="shot-img" id="shot-zapret" src="screenshots/zapret.png" alt="BLOKIROVKA Zapret" />
+        <img class="shot-img" id="shot-tgws" src="screenshots/tgws.png" alt="BLOKIROVKA TgWsProxy" />
+        <img class="shot-img" id="shot-settings" src="screenshots/settings.png" alt="BLOKIROVKA Settings" />
+      </div>
+    </div>
+  </section>
+
+  <section class="sec" id="architecture">
+    <div class="sec-head reveal">
+      <h2 class="sec-title" data-i18n="arch_title">Умная маршрутизация без лишних туннелей</h2>
+      <p class="sec-sub" data-i18n="arch_sub">Нажмите на этап, чтобы увидеть, как движок распределяет трафик.</p>
+    </div>
+
+    <div class="arch-grid reveal d1">
+      <div class="arch-steps">
+        <button class="arch-step active" data-stage="auto">
+          <div class="arch-step-num">01 / AUTO</div>
+          <h3 data-i18n="s1_t">Эскалация по факту блокировки</h3>
+          <p data-i18n="s1_p">Сначала прямое соединение, затем встроенный Zapret, и только при необходимости точечный VPN.</p>
+        </button>
+        <button class="arch-step" data-stage="vpn">
+          <div class="arch-step-num">02 / VPN</div>
+          <h3 data-i18n="s2_t">Параллельный подбор серверов</h3>
+          <p data-i18n="s2_p">Быстрый TCP-отсев и проверка реальных сайтов через изолированный SOCKS5 без разрыва сети.</p>
+        </button>
+        <button class="arch-step" data-stage="dpi">
+          <div class="arch-step-num">03 / ZAPRET + TGWS</div>
+          <h3 data-i18n="s3_t">Обход DPI и Telegram внутри</h3>
+          <p data-i18n="s3_p">Встроенный sonicdpi поверх WinDivert и контроль медиа-потоков Telegram без внешних окон.</p>
+        </button>
+        <button class="arch-step" data-stage="game">
+          <div class="arch-step-num">04 / GAME MODE</div>
+          <h3 data-i18n="s4_t">Игры без скачков пинга</h3>
+          <p data-i18n="s4_p">Пауза фоновых проверок при полноэкранной игре и исключение процесса из VPN в 1 клик.</p>
+        </button>
+      </div>
+
+      <div class="arch-stage">
+        <div class="stage-pane active" id="stage-auto">
+          <div class="stage-kicker">ENGINE :: AUTO ROUTER</div>
+          <h4 data-i18n="p1_h">Каждый сервис идёт своим путём</h4>
+          <p data-i18n="p1_p">Движок не заворачивает весь компьютер в VPN. Локальные сайты и игры идут напрямую, а заблокированные сервисы получают именно тот обход, который работает в текущей сети.</p>
+          <div class="flow-diagram">
+            <div class="flow-row"><span>YouTube / Discord / Twitch</span><span class="flow-badge">Zapret (ALT11)</span></div>
+            <div class="flow-row"><span>ChatGPT / Gemini / Spotify</span><span class="flow-badge amber">Split VPN</span></div>
+            <div class="flow-row"><span>Telegram</span><span class="flow-badge">TgWsProxy</span></div>
+            <div class="flow-row"><span>Steam / Games / Local</span><span class="flow-badge">Direct</span></div>
           </div>
-          <span class="app-top-badge">Auto включён</span>
         </div>
 
-        <div class="app-shell">
-          <div class="app-nav">
-            <button class="app-nav-btn active" data-pane="home">
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><polygon points="16.24 7.76 14.12 14.12 7.76 16.24 9.88 9.88 16.24 7.76"/></svg>
-              Обзор
-            </button>
-            <button class="app-nav-btn" data-pane="vpn">
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><line x1="2" y1="12" x2="22" y2="12"/><path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"/></svg>
-              VPN
-            </button>
-            <button class="app-nav-btn" data-pane="zapret">
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>
-              Zapret
-            </button>
-            <button class="app-nav-btn" data-pane="tgws">
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/></svg>
-              TgWsProxy
-            </button>
+        <div class="stage-pane" id="stage-vpn">
+          <div class="stage-kicker">ENGINE :: PARALLEL BENCHMARK</div>
+          <h4 data-i18n="p2_h">Точный порядок подписки и отбор рабочих узлов</h4>
+          <p data-i18n="p2_p">Переносит все серверы подписки в исходном порядке. При запуске «Подобрать лучший» отсеивает мёртвые узлы и проверяет живые на реальных сайтах.</p>
+          <div class="flow-diagram">
+            <div class="flow-row"><span>1. TCP Prefilter (24 concurrent)</span><span class="flow-badge">~1.5s</span></div>
+            <div class="flow-row"><span>2. Isolated SOCKS5 Probe</span><span class="flow-badge">No TUN drop</span></div>
+            <div class="flow-row"><span>3. Filter Working / Show All</span><span class="flow-badge amber">Cached per network</span></div>
           </div>
+        </div>
 
-          <div class="app-main">
-            <div class="app-pane active" id="pane-home">
-              <div class="stage-card">
-                <div class="stage-left">
-                  <div class="stage-orb">
-                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><polyline points="20 6 9 17 4 12"/></svg>
-                  </div>
-                  <div>
-                    <div class="stage-title">Интернет без ограничений</div>
-                    <div class="stage-sub">Auto выбрал прямой путь, Zapret (ALT11) и раздельный VPN</div>
-                  </div>
-                </div>
-                <span class="app-top-badge">Активно</span>
-              </div>
-              <div class="node-grid">
-                <div class="node-card selected">
-                  <div>
-                    <div class="node-name">YouTube, Discord, Twitch</div>
-                    <div class="node-sub">Идут через встроенный Zapret</div>
-                  </div>
-                  <div class="node-ping">ALT11</div>
-                </div>
-                <div class="node-card selected">
-                  <div>
-                    <div class="node-name">ChatGPT, Gemini, Spotify</div>
-                    <div class="node-sub">Точечный туннель VPN</div>
-                  </div>
-                  <div class="node-ping">41 мс</div>
-                </div>
-                <div class="node-card">
-                  <div>
-                    <div class="node-name">Telegram</div>
-                    <div class="node-sub">Локальный TgWsProxy 127.0.0.1:1080</div>
-                  </div>
-                  <div class="node-ping">Готов</div>
-                </div>
-                <div class="node-card">
-                  <div>
-                    <div class="node-name">Игры и локальные сайты</div>
-                    <div class="node-sub">Всегда напрямую, без TUN</div>
-                  </div>
-                  <div class="node-ping" style="color:var(--warn);">Прямо</div>
-                </div>
-              </div>
-            </div>
+        <div class="stage-pane" id="stage-dpi">
+          <div class="stage-kicker">ENGINE :: NATIVE DPI + MTPROTO</div>
+          <h4 data-i18n="p3_h">Никаких winws.exe и консольных окон</h4>
+          <p data-i18n="p3_p">Библиотека sonicdpi и tokio-задача TgWsProxy работают внутри одного процесса. Поддерживаются как встроенные профили, так и пакеты Flowseal.</p>
+          <div class="flow-diagram">
+            <div class="flow-row"><span>sonicdpi + WinDivert64</span><span class="flow-badge">In-process</span></div>
+            <div class="flow-row"><span>TgWsProxy + Media Recovery</span><span class="flow-badge">127.0.0.1:1080</span></div>
+            <div class="flow-row"><span>One-click tg:// link copy</span><span class="flow-badge amber">Ready</span></div>
+          </div>
+        </div>
 
-            <div class="app-pane" id="pane-vpn">
-              <div class="stage-card">
-                <div class="stage-left">
-                  <div class="stage-orb">
-                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M18.36 6.64a9 9 0 1 1-12.73 0"/><line x1="12" y1="2" x2="12" y2="12"/></svg>
-                  </div>
-                  <div>
-                    <div class="stage-title">Подключено</div>
-                    <div class="stage-sub">Нидерланды · Раздельный режим · 41 мс</div>
-                  </div>
-                </div>
-                <div class="stage-actions">
-                  <button class="btn btn-surface" style="height:34px;padding:0 14px;font-size:12.5px;" id="demo-filter">Показать все</button>
-                  <button class="btn btn-surface" style="height:34px;padding:0 14px;font-size:12.5px;" id="demo-bench">Подобрать лучший</button>
-                </div>
-              </div>
-              <div class="node-grid" id="demo-nodes">
-                <div class="node-card selected">
-                  <div>
-                    <div class="node-name">Нидерланды</div>
-                    <div class="node-sub">amsterdam.example · 3/3 · 41 мс</div>
-                  </div>
-                  <div>
-                    <div class="node-ping">41 мс</div>
-                    <div class="node-proto">VLESS</div>
-                  </div>
-                </div>
-                <div class="node-card">
-                  <div>
-                    <div class="node-name">Франция</div>
-                    <div class="node-sub">paris.example · 3/3 · 54 мс</div>
-                  </div>
-                  <div>
-                    <div class="node-ping">54 мс</div>
-                    <div class="node-proto">VLESS</div>
-                  </div>
-                </div>
-                <div class="node-card">
-                  <div>
-                    <div class="node-name">Германия</div>
-                    <div class="node-sub">frankfurt.example · 3/3 · 48 мс</div>
-                  </div>
-                  <div>
-                    <div class="node-ping">48 мс</div>
-                    <div class="node-proto">REALITY</div>
-                  </div>
-                </div>
-                <div class="node-card hidden-row" data-extra="1">
-                  <div>
-                    <div class="node-name">США (резерв)</div>
-                    <div class="node-sub">nyc.example · таймаут TCP</div>
-                  </div>
-                  <div>
-                    <div class="node-ping" style="color:var(--danger);">Таймаут</div>
-                    <div class="node-proto">VLESS</div>
-                  </div>
-                </div>
-              </div>
-            </div>
-
-            <div class="app-pane" id="pane-zapret">
-              <div class="stage-card">
-                <div class="stage-left">
-                  <div class="stage-orb">
-                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>
-                  </div>
-                  <div>
-                    <div class="stage-title">Подключено</div>
-                    <div class="stage-sub">Встроенный движок sonicdpi · профиль ALT11</div>
-                  </div>
-                </div>
-                <span class="app-top-badge">рабочих: 4</span>
-              </div>
-              <div class="node-grid">
-                <div class="node-card selected">
-                  <div>
-                    <div class="node-name">ALT11</div>
-                    <div class="node-sub">Активный профиль для этой сети</div>
-                  </div>
-                  <div class="node-ping">Выбран</div>
-                </div>
-                <div class="node-card">
-                  <div>
-                    <div class="node-name">ALT8</div>
-                    <div class="node-sub">Проверен в фоне</div>
-                  </div>
-                  <div class="node-ping">Рабочий</div>
-                </div>
-                <div class="node-card">
-                  <div>
-                    <div class="node-name">Flowseal</div>
-                    <div class="node-sub">Поддержка готовых пакетов</div>
-                  </div>
-                  <div class="node-ping" style="color:var(--text-dim);">Доступно</div>
-                </div>
-                <div class="node-card">
-                  <div>
-                    <div class="node-name">Игровой режим</div>
-                    <div class="node-sub">Пауза проб при игре</div>
-                  </div>
-                  <div class="node-ping" style="color:var(--warn);">Авто</div>
-                </div>
-              </div>
-            </div>
-
-            <div class="app-pane" id="pane-tgws">
-              <div class="stage-card">
-                <div class="stage-left">
-                  <div class="stage-orb">
-                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="22" y1="2" x2="11" y2="13"/><polygon points="22 2 15 22 11 13 2 9 22 2"/></svg>
-                  </div>
-                  <div>
-                    <div class="stage-title">TgWsProxy работает</div>
-                    <div class="stage-sub">127.0.0.1:1080 · восстановлено потоков: 0</div>
-                  </div>
-                </div>
-                <button class="btn btn-surface" style="height:34px;padding:0 14px;font-size:12.5px;" data-copy="tg://proxy?server=127.0.0.1&port=1080&secret=dd00000000000000000000000000000000">Скопировать tg://</button>
-              </div>
-              <div class="node-grid">
-                <div class="node-card selected">
-                  <div>
-                    <div class="node-name">Встроен в процесс</div>
-                    <div class="node-sub">Отдельный TgWsProxy.exe не нужен</div>
-                  </div>
-                  <div class="node-ping">Tokio</div>
-                </div>
-                <div class="node-card">
-                  <div>
-                    <div class="node-name">Контроль медиа</div>
-                    <div class="node-sub">Автоматический сброс зависших сокетов</div>
-                  </div>
-                  <div class="node-ping">Включён</div>
-                </div>
-              </div>
-            </div>
+        <div class="stage-pane" id="stage-game">
+          <div class="stage-kicker">ENGINE :: GAME GUARD</div>
+          <h4 data-i18n="p4_h">Нулевые микрофризы во время катки</h4>
+          <p data-i18n="p4_p">При обнаружении полноэкранной игры фоновые сетевые пробы автоматически останавливаются, а саму игру можно добавить в исключения VPN одной кнопкой.</p>
+          <div class="flow-diagram">
+            <div class="flow-row"><span>Fullscreen game detected</span><span class="flow-badge amber">Probes paused</span></div>
+            <div class="flow-row"><span>Game process bypass</span><span class="flow-badge">1-click rule</span></div>
+            <div class="flow-row"><span>Discord voice UDP</span><span class="flow-badge">Direct</span></div>
           </div>
         </div>
       </div>
@@ -851,124 +843,80 @@
 
   <section class="sec" id="features">
     <div class="sec-head reveal">
-      <div>
-        <h2 class="sec-title">Всё нужное внутри одного бинарника</h2>
-      </div>
-      <p class="sec-sub">Без лишних консольных окон, батников и конфликтов между программами.</p>
+      <h2 class="sec-title" data-i18n="feat_title">Продумано до мелочей</h2>
+      <p class="sec-sub" data-i18n="feat_sub">Открытый код, чистые логи и переносимая конфигурация.</p>
     </div>
 
-    <div class="bento">
-      <div class="bento-card span-7 reveal d1">
-        <div class="bento-icon">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><polygon points="16.24 7.76 14.12 14.12 7.76 16.24 9.88 9.88 16.24 7.76"/></svg>
+    <div class="cards-3">
+      <div class="spot-card reveal d1">
+        <div class="spot-icon">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
         </div>
-        <h3>Умный Auto-режим с памятью по сетям</h3>
-        <p>Проверяет доступность сайтов и выбирает минимально достаточный способ: напрямую, через Zapret или точечный VPN. Рабочие стратегии и серверы сохраняются отдельно для домашнего Wi-Fi, кабеля и мобильного хотспота.</p>
+        <h3 data-i18n="f1_t">Нативный установщик Windows 11</h3>
+        <p data-i18n="f1_p">Стандартный системный мастер установки с ярлыками, быстрым автозапуском и отдельной Portable-сборкой в ZIP.</p>
       </div>
-
-      <div class="bento-card span-5 reveal d2">
-        <div class="bento-icon">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg>
-        </div>
-        <h3>Быстрый подбор VPN</h3>
-        <p>Параллельный TCP-отсев и проверка реальных сайтов через изолированный SOCKS5 без разрыва вашего текущего подключения. Переносит все серверы подписки в точном порядке.</p>
-      </div>
-
-      <div class="bento-card span-4 reveal d1">
-        <div class="bento-icon">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>
-        </div>
-        <h3>Встроенный Zapret</h3>
-        <p>Движок sonicdpi поверх WinDivert работает прямо внутри процесса. Поддерживаются и внешние пакеты Flowseal.</p>
-      </div>
-
-      <div class="bento-card span-4 reveal d2">
-        <div class="bento-icon">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="2" y="6" width="20" height="12" rx="2"/><line x1="6" y1="12" x2="10" y2="12"/><line x1="8" y1="10" x2="8" y2="14"/><line x1="15" y1="13" x2="15.01" y2="13"/><line x1="18" y1="11" x2="18.01" y2="11"/></svg>
-        </div>
-        <h3>Игровой режим</h3>
-        <p>При полноэкранной игре фоновые пробы ставятся на паузу, чтобы пинг не скакал. Игру можно исключить из VPN в 1 клик.</p>
-      </div>
-
-      <div class="bento-card span-4 reveal d3">
-        <div class="bento-icon">
+      <div class="spot-card reveal d2">
+        <div class="spot-icon">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/></svg>
         </div>
-        <h3>Правила и диагностика</h3>
-        <p>Раздельная маршрутизация по доменам, IP и процессам, перенос длинных логов и экспорт списков правил через буфер обмена.</p>
+        <h3 data-i18n="f2_t">Экспорт и импорт правил</h3>
+        <p data-i18n="f2_p">Переносите списки доменов, IP-адресов и исключений процессов через буфер обмена в один клик.</p>
+      </div>
+      <div class="spot-card reveal d3">
+        <div class="spot-icon">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="11" width="18" height="11" rx="2" ry="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>
+        </div>
+        <h3 data-i18n="f3_t">Приватность и Open Source</h3>
+        <p data-i18n="f3_p">Никакой телеметрии: конфиги и кэш хранятся локально в %LOCALAPPDATA%\Blokirovka. Исходный код открыт под MIT.</p>
       </div>
     </div>
   </section>
 
   <section class="sec" id="releases">
     <div class="sec-head reveal">
-      <div>
-        <h2 class="sec-title">Релизы</h2>
-      </div>
-      <a class="btn btn-subtle" href="https://github.com/dyr00l/BLOKIROVKA/releases" target="_blank" rel="noopener">Открыть на GitHub</a>
+      <h2 class="sec-title" data-i18n="rel_title">Скачать и собрать</h2>
+      <a class="btn btn-outline" href="https://github.com/dyr00l/BLOKIROVKA/releases" target="_blank" rel="noopener" data-i18n="rel_all">Все релизы на GitHub</a>
     </div>
 
-    <div class="release-box reveal d1">
-      <div class="release-head">
-        <div class="release-tag">
-          <span id="rel-name">BLOKIROVKA v0.1.0</span>
-          <span class="badge-latest">Latest</span>
+    <div class="release-panel reveal d1">
+      <div class="rel-top">
+        <div class="rel-title">
+          <span id="rel-name">BLOKIROVKA v0.1.1</span>
+          <span class="rel-pill">Latest</span>
         </div>
-        <span style="font-size:13px;color:var(--text-faint);">Windows 10/11 (x64)</span>
+        <span style="font-size:13px;color:var(--faint);">Windows 10 / 11 (x64)</span>
       </div>
-      <div class="asset-list">
-        <a class="asset-row" id="rel-setup" href="https://github.com/dyr00l/BLOKIROVKA/releases/download/v0.1.0/BLOKIROVKA-Setup.exe">
+      <div class="rel-assets">
+        <a class="rel-asset" id="rel-setup" href="https://github.com/dyr00l/BLOKIROVKA/releases/download/v0.1.1/BLOKIROVKA-Setup.exe">
           <div>
-            <div class="asset-name">BLOKIROVKA-Setup.exe</div>
-            <div class="asset-meta">Стандартный установщик Windows 11</div>
+            <div class="rel-asset-name">BLOKIROVKA-Setup.exe</div>
+            <div class="rel-asset-sub" data-i18n="rel_setup_sub">Установщик Windows 11</div>
           </div>
-          <span class="btn btn-accent" style="height:34px;padding:0 14px;font-size:12.5px;">Скачать</span>
+          <span class="btn btn-mint" style="height:34px;padding:0 15px;font-size:12.5px;" data-i18n="btn_dl">Скачать</span>
         </a>
-        <a class="asset-row" id="rel-portable" href="https://github.com/dyr00l/BLOKIROVKA/releases/download/v0.1.0/BLOKIROVKA-Portable.zip">
+        <a class="rel-asset" id="rel-portable" href="https://github.com/dyr00l/BLOKIROVKA/releases/download/v0.1.1/BLOKIROVKA-Portable.zip">
           <div>
-            <div class="asset-name">BLOKIROVKA-Portable.zip</div>
-            <div class="asset-meta">Архив с BLOKIROVKA.exe и WinDivert</div>
+            <div class="rel-asset-name">BLOKIROVKA-Portable.zip</div>
+            <div class="rel-asset-sub" data-i18n="rel_port_sub">Portable архив (EXE + WinDivert)</div>
           </div>
-          <span class="btn btn-surface" style="height:34px;padding:0 14px;font-size:12.5px;">Скачать</span>
+          <span class="btn btn-glass" style="height:34px;padding:0 15px;font-size:12.5px;" data-i18n="btn_dl">Скачать</span>
         </a>
       </div>
     </div>
 
-    <div class="community-bar reveal d2">
-      <a class="btn btn-surface magnetic" href="https://t.me/BLOKIROVKA_APP" target="_blank" rel="noopener">
-        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="22" y1="2" x2="11" y2="13"/><polygon points="22 2 15 22 11 13 2 9 22 2"/></svg>
-        Канал в Telegram
-      </a>
-      <a class="btn btn-surface magnetic" href="https://discord.gg/B86BVyqn6D" target="_blank" rel="noopener">
-        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 12h.01M15 12h.01M8.5 17.5c2 .8 5 .8 7 0"/><path d="M18.5 6.5c-1.5-.8-3-.9-3-.9l-.3.6a12 12 0 0 0-6.4 0l-.3-.6s-1.5.1-3 .9C4 9.1 3.5 12.2 3.8 15.2c1.4 1.1 3 1.7 4.4 2l.7-1a9 9 0 0 1-1.3-.7l.3-.2c2.6 1.2 5.6 1.2 8.2 0l.3.2c-.4.3-.8.5-1.3.7l.7 1c1.4-.3 3-.9 4.4-2 .4-3.4-.3-6.4-1.7-8.7z"/></svg>
-        Сервер в Discord
-      </a>
-    </div>
-  </section>
-
-  <section class="sec" id="build">
-    <div class="sec-head reveal">
-      <div>
-        <h2 class="sec-title">Сборка из исходников</h2>
-      </div>
-      <p class="sec-sub">Открытый код на Rust. Тулчейн и пути к WinDivert уже настроены в репозитории.</p>
-    </div>
-
-    <div class="build-grid">
-      <div class="bento-card reveal d1">
-        <h3>1. Скачать исходный код</h3>
-        <p>Клонируйте репозиторий и перейдите в папку проекта.</p>
-        <div class="cmd-box">
+    <div class="build-row">
+      <div class="spot-card reveal d1">
+        <h3 data-i18n="b1_t">1. Клонировать репозиторий</h3>
+        <div class="cmd">
           <code>git clone https://github.com/dyr00l/BLOKIROVKA.git &amp;&amp; cd BLOKIROVKA</code>
-          <button class="copy-pill" data-copy="git clone https://github.com/dyr00l/BLOKIROVKA.git && cd BLOKIROVKA">Копировать</button>
+          <button class="copy-btn" data-copy="git clone https://github.com/dyr00l/BLOKIROVKA.git && cd BLOKIROVKA" data-i18n="copy">Копировать</button>
         </div>
       </div>
-      <div class="bento-card reveal d2">
-        <h3>2. Прогнать тесты и собрать</h3>
-        <p>Создаст `BLOKIROVKA-Setup.exe` и `BLOKIROVKA-Portable.zip`.</p>
-        <div class="cmd-box">
+      <div class="spot-card reveal d2">
+        <h3 data-i18n="b2_t">2. Запустить тесты и сборку</h3>
+        <div class="cmd">
           <code>cargo test; .\build.ps1 -Dist -Check</code>
-          <button class="copy-pill" data-copy="cargo test; .\build.ps1 -Dist -Check">Копировать</button>
+          <button class="copy-btn" data-copy="cargo test; .\build.ps1 -Dist -Check" data-i18n="copy">Копировать</button>
         </div>
       </div>
     </div>
@@ -980,7 +928,7 @@
       <a href="https://t.me/BLOKIROVKA_APP" target="_blank" rel="noopener">Telegram</a> ·
       <a href="https://discord.gg/B86BVyqn6D" target="_blank" rel="noopener">Discord</a> ·
       <a href="https://github.com/dyr00l/BLOKIROVKA" target="_blank" rel="noopener">GitHub</a> ·
-      <a href="https://github.com/dyr00l/BLOKIROVKA/releases" target="_blank" rel="noopener">Релизы</a>
+      <a href="https://github.com/dyr00l/BLOKIROVKA/releases" target="_blank" rel="noopener">Releases</a>
     </span>
   </footer>
 </main>
@@ -988,6 +936,127 @@
 <div class="toast" id="toast">Скопировано</div>
 
 <script>
+  // RU / EN translations
+  const I18N = {
+    ru: {
+      nav_arch: 'Как работает',
+      nav_feat: 'Возможности',
+      nav_rel: 'Релизы',
+      btn_dl: 'Скачать',
+      hero_h1: 'Один агент вместо <span class="hl">VPN, Zapret и TgWsProxy</span>',
+      hero_lead: 'Нативное приложение на Rust в трее Windows. Само проверяет сайты, включает встроенный обход DPI без winws.exe и подбирает рабочий VPN-сервер.',
+      cta_setup: 'Скачать установщик (.exe)',
+      cta_portable: 'Portable версия (.zip)',
+      hero_meta: 'Стандартный установщик Windows 11 и архив Portable · Без рекламы и телеметрии',
+      m_1: 'Zapret и TgWsProxy вшиты в процесс',
+      m_2: 'Компактный Rust-бинарник с LTO',
+      m_3: 'Никаких консолей и батников',
+      m_4: 'Память профилей и серверов по сетям',
+      sh_overview: 'Обзор',
+      sh_settings: 'Настройки',
+      arch_title: 'Умная маршрутизация без лишних туннелей',
+      arch_sub: 'Нажмите на этап, чтобы увидеть, как движок распределяет трафик.',
+      s1_t: 'Эскалация по факту блокировки',
+      s1_p: 'Сначала прямое соединение, затем встроенный Zapret, и только при необходимости точечный VPN.',
+      s2_t: 'Параллельный подбор серверов',
+      s2_p: 'Быстрый TCP-отсев и проверка реальных сайтов через изолированный SOCKS5 без разрыва сети.',
+      s3_t: 'Обход DPI и Telegram внутри',
+      s3_p: 'Встроенный sonicdpi поверх WinDivert и контроль медиа-потоков Telegram без внешних окон.',
+      s4_t: 'Игры без скачков пинга',
+      s4_p: 'Пауза фоновых проверок при полноэкранной игре и исключение процесса из VPN в 1 клик.',
+      p1_h: 'Каждый сервис идёт своим путём',
+      p1_p: 'Движок не заворачивает весь компьютер в VPN. Локальные сайты и игры идут напрямую, а заблокированные сервисы получают именно тот обход, который работает в текущей сети.',
+      p2_h: 'Точный порядок подписки и отбор рабочих узлов',
+      p2_p: 'Переносит все серверы подписки в исходном порядке. При запуске «Подобрать лучший» отсеивает мёртвые узлы и проверяет живые на реальных сайтах.',
+      p3_h: 'Никаких winws.exe и консольных окон',
+      p3_p: 'Библиотека sonicdpi и tokio-задача TgWsProxy работают внутри одного процесса. Поддерживаются как встроенные профили, так и пакеты Flowseal.',
+      p4_h: 'Нулевые микрофризы во время катки',
+      p4_p: 'При обнаружении полноэкранной игры фоновые сетевые пробы автоматически останавливаются, а саму игру можно добавить в исключения VPN одной кнопкой.',
+      feat_title: 'Продумано до мелочей',
+      feat_sub: 'Открытый код, чистые логи и переносимая конфигурация.',
+      f1_t: 'Нативный установщик Windows 11',
+      f1_p: 'Стандартный системный мастер установки с ярлыками, быстрым автозапуском и отдельной Portable-сборкой в ZIP.',
+      f2_t: 'Экспорт и импорт правил',
+      f2_p: 'Переносите списки доменов, IP-адресов и исключений процессов через буфер обмена в один клик.',
+      f3_t: 'Приватность и Open Source',
+      f3_p: 'Никакой телеметрии: конфиги и кэш хранятся локально в %LOCALAPPDATA%\\Blokirovka. Исходный код открыт под MIT.',
+      rel_title: 'Скачать и собрать',
+      rel_all: 'Все релизы на GitHub',
+      rel_setup_sub: 'Установщик Windows 11',
+      rel_port_sub: 'Portable архив (EXE + WinDivert)',
+      b1_t: '1. Клонировать репозиторий',
+      b2_t: '2. Запустить тесты и сборку',
+      copy: 'Копировать',
+      copied: 'Скопировано в буфер обмена',
+    },
+    en: {
+      nav_arch: 'How it works',
+      nav_feat: 'Features',
+      nav_rel: 'Releases',
+      btn_dl: 'Download',
+      hero_h1: 'One agent for <span class="hl">VPN, Zapret, and TgWsProxy</span>',
+      hero_lead: 'Native Rust tray app for Windows. Probes service reachability automatically, runs built-in DPI bypass without winws.exe, and picks the fastest VPN node.',
+      cta_setup: 'Download Installer (.exe)',
+      cta_portable: 'Portable ZIP',
+      hero_meta: 'Native Windows 11 installer & Portable ZIP · Zero ads or telemetry',
+      m_1: 'Zapret and TgWsProxy built in-process',
+      m_2: 'Compact LTO-optimized Rust binary',
+      m_3: 'No console windows or batch scripts',
+      m_4: 'Learns working paths per network',
+      sh_overview: 'Overview',
+      sh_settings: 'Settings',
+      arch_title: 'Smart routing without full-tunnel overhead',
+      arch_sub: 'Select a stage to inspect how traffic flows through the engine.',
+      s1_t: 'Escalation only when blocked',
+      s1_p: 'Direct connection first, built-in Zapret next, and split VPN only where direct and DPI bypass fail.',
+      s2_t: 'Parallel VPN benchmark',
+      s2_p: 'Concurrent TCP prefilter and real site probes over isolated SOCKS5 without dropping your active tunnel.',
+      s3_t: 'Built-in Zapret & Telegram proxy',
+      s3_p: 'In-process sonicdpi over WinDivert plus automatic Telegram media stream recovery.',
+      s4_t: 'Zero-stutter Game Mode',
+      s4_p: 'Pauses background probes during fullscreen games and lets you bypass an active game in one click.',
+      p1_h: 'Every service takes its optimal route',
+      p1_p: 'Local sites and games stay direct with zero extra ping. Only blocked destinations are escalated to Zapret or split VPN.',
+      p2_h: 'Exact subscription order & node filtering',
+      p2_p: 'Imports every subscription server in exact order, filters dead nodes, and ranks working servers by real reachability.',
+      p3_h: 'No external winws.exe or consoles',
+      p3_p: 'Both sonicdpi and the tokio TgWsProxy runtime live inside one process, with optional Flowseal profile pack support.',
+      p4_h: 'Smooth gameplay without micro-stutters',
+      p4_p: 'Detects fullscreen games automatically, halts background checks, and offers a one-click VPN bypass for the running game.',
+      feat_title: 'Built with craft',
+      feat_sub: 'Open source, clean logs, and portable configuration.',
+      f1_t: 'Native Windows 11 Setup',
+      f1_p: 'Standard Windows TaskDialog installer with Start Menu shortcuts, optional elevated autostart, plus a Portable ZIP.',
+      f2_t: 'Rules Export & Import',
+      f2_p: 'Back up and share domain, IP, and process routing rules through the clipboard in one click.',
+      f3_t: 'Privacy & Open Source',
+      f3_p: 'Zero telemetry: settings and learned caches stay local in %LOCALAPPDATA%\\Blokirovka. MIT licensed.',
+      rel_title: 'Download & Build',
+      rel_all: 'All Releases on GitHub',
+      rel_setup_sub: 'Native Windows 11 installer',
+      rel_port_sub: 'Portable archive (EXE + WinDivert)',
+      b1_t: '1. Clone the repository',
+      b2_t: '2. Run tests and build dist',
+      copy: 'Copy',
+      copied: 'Copied to clipboard',
+    }
+  };
+
+  let curLang = (navigator.language || 'ru').toLowerCase().startsWith('ru') ? 'ru' : 'en';
+  function applyLang(lang) {
+    curLang = lang;
+    document.documentElement.lang = lang;
+    document.querySelectorAll('.lang-btn').forEach(b => b.classList.toggle('active', b.dataset.lang === lang));
+    document.querySelectorAll('[data-i18n]').forEach(el => {
+      const k = el.dataset.i18n;
+      if (I18N[lang][k]) el.innerHTML = I18N[lang][k];
+    });
+  }
+  document.querySelectorAll('.lang-btn').forEach(btn => {
+    btn.addEventListener('click', () => applyLang(btn.dataset.lang));
+  });
+  applyLang(curLang);
+
   const toastEl = document.getElementById('toast');
   function notify(msg) {
     toastEl.textContent = msg;
@@ -996,32 +1065,55 @@
     window.__t = setTimeout(() => toastEl.classList.remove('show'), 2200);
   }
 
-  // Smooth cursor spotlight + orbital parallax (auros + reflect + landonorris)
-  const glow = document.getElementById('cursor-glow');
-  const orbit = document.getElementById('orbit-stage');
-  let targetX = window.innerWidth * 0.5, targetY = window.innerHeight * 0.35;
-  let curX = targetX, curY = targetY;
+  // Smooth cursor spotlight + orbital parallax + scroll float on emblem
+  const spot = document.getElementById('spotlight');
+  const cosmos = document.getElementById('cosmos');
+  const emblem = document.getElementById('emblem');
+  const shotFrame = document.getElementById('shot-frame');
+  let tx = window.innerWidth * 0.5, ty = window.innerHeight * 0.35;
+  let cx = tx, cy = ty;
 
   window.addEventListener('pointermove', (e) => {
-    targetX = e.clientX;
-    targetY = e.clientY;
-    if (orbit) {
-      const dx = (e.clientX / window.innerWidth - 0.5) * 26;
-      const dy = (e.clientY / window.innerHeight - 0.5) * 18;
-      orbit.style.transform = `translate3d(calc(-50% + ${dx}px), ${dy}px, 0)`;
+    tx = e.clientX;
+    ty = e.clientY;
+    if (cosmos) {
+      const dx = (e.clientX / window.innerWidth - 0.5) * 28;
+      const dy = (e.clientY / window.innerHeight - 0.5) * 20;
+      cosmos.style.transform = `translate3d(calc(-50% + ${dx}px), ${dy}px, 0)`;
     }
   }, { passive: true });
 
-  // Card local radial spotlight (WorkOS style)
-  document.querySelectorAll('.bento-card').forEach(card => {
-    card.addEventListener('pointermove', (e) => {
-      const r = card.getBoundingClientRect();
-      card.style.setProperty('--mx', (e.clientX - r.left) + 'px');
-      card.style.setProperty('--my', (e.clientY - r.top) + 'px');
+  window.addEventListener('scroll', () => {
+    if (emblem) {
+      const s = Math.min(240, window.scrollY);
+      emblem.style.transform = `translate3d(0, ${-s * 0.14}px, 0) rotate(${s * 0.03}deg)`;
+    }
+    if (shotFrame) {
+      const r = shotFrame.getBoundingClientRect();
+      const norm = Math.max(-1, Math.min(1, (r.top + r.height * 0.5 - window.innerHeight * 0.55) / window.innerHeight));
+      shotFrame.style.transform = `translateY(${(norm * -12).toFixed(1)}px) rotateX(${(norm * 4.5).toFixed(2)}deg)`;
+    }
+  }, { passive: true });
+
+  document.querySelectorAll('.shot-tab').forEach(btn => {
+    btn.addEventListener('click', () => {
+      document.querySelectorAll('.shot-tab').forEach(b => b.classList.remove('active'));
+      btn.classList.add('active');
+      const id = 'shot-' + btn.dataset.shot;
+      document.querySelectorAll('.shot-img').forEach(img => img.classList.toggle('active', img.id === id));
     });
   });
 
-  // Subtle magnetic pull on CTA buttons
+  // Spotlight border sweep on cards
+  document.querySelectorAll('.spot-card').forEach(c => {
+    c.addEventListener('pointermove', (e) => {
+      const r = c.getBoundingClientRect();
+      c.style.setProperty('--mx', (e.clientX - r.left) + 'px');
+      c.style.setProperty('--my', (e.clientY - r.top) + 'px');
+    });
+  });
+
+  // Magnetic buttons
   document.querySelectorAll('.magnetic').forEach(btn => {
     btn.addEventListener('pointermove', (e) => {
       const r = btn.getBoundingClientRect();
@@ -1029,159 +1121,87 @@
       const y = (e.clientY - (r.top + r.height / 2)) * 0.22;
       btn.style.transform = `translate3d(${x}px, ${y}px, 0)`;
     });
-    btn.addEventListener('pointerleave', () => {
-      btn.style.transform = 'translate3d(0,0,0)';
-    });
+    btn.addEventListener('pointerleave', () => { btn.style.transform = 'translate3d(0,0,0)'; });
   });
 
-  // Interactive background particle constellation reacting to mouse (igloo / auros)
-  const canvas = document.getElementById('bg-canvas');
+  // Interactive starfield / constellation canvas
+  const canvas = document.getElementById('space');
   const ctx = canvas.getContext('2d');
   let W = 0, H = 0, pts = [];
-  function resizeCanvas() {
+  function resize() {
     W = canvas.width = window.innerWidth;
     H = canvas.height = window.innerHeight;
-    const count = Math.min(48, Math.max(20, Math.floor(W / 34)));
-    pts = Array.from({ length: count }, () => ({
-      x: Math.random() * W,
-      y: Math.random() * H,
-      vx: (Math.random() - 0.5) * 0.35,
-      vy: (Math.random() - 0.5) * 0.35,
-      r: Math.random() * 1.4 + 0.6,
+    const n = Math.min(48, Math.max(20, Math.floor(W / 32)));
+    pts = Array.from({ length: n }, () => ({
+      x: Math.random() * W, y: Math.random() * H,
+      vx: (Math.random() - 0.5) * 0.32, vy: (Math.random() - 0.5) * 0.32,
+      r: Math.random() * 1.3 + 0.5
     }));
   }
-  resizeCanvas();
-  window.addEventListener('resize', resizeCanvas);
+  resize();
+  window.addEventListener('resize', resize);
 
-  function tick() {
-    curX += (targetX - curX) * 0.12;
-    curY += (targetY - curY) * 0.12;
-    glow.style.left = curX + 'px';
-    glow.style.top = curY + 'px';
+  function frame() {
+    cx += (tx - cx) * 0.12;
+    cy += (ty - cy) * 0.12;
+    spot.style.left = cx + 'px';
+    spot.style.top = cy + 'px';
 
     ctx.clearRect(0, 0, W, H);
     for (let i = 0; i < pts.length; i++) {
       const p = pts[i];
-      p.x += p.vx;
-      p.y += p.vy;
+      p.x += p.vx; p.y += p.vy;
       if (p.x < 0 || p.x > W) p.vx *= -1;
       if (p.y < 0 || p.y > H) p.vy *= -1;
-
-      const mdx = curX - p.x;
-      const mdy = curY - p.y;
-      const md = Math.hypot(mdx, mdy);
-      if (md < 180) {
-        p.x -= mdx * 0.004;
-        p.y -= mdy * 0.004;
-        ctx.strokeStyle = `rgba(116, 214, 150, ${(1 - md / 180) * 0.22})`;
+      const d = Math.hypot(cx - p.x, cy - p.y);
+      if (d < 190) {
+        ctx.strokeStyle = `rgba(116, 214, 150, ${(1 - d / 190) * 0.22})`;
         ctx.lineWidth = 1;
-        ctx.beginPath();
-        ctx.moveTo(p.x, p.y);
-        ctx.lineTo(curX, curY);
-        ctx.stroke();
+        ctx.beginPath(); ctx.moveTo(p.x, p.y); ctx.lineTo(cx, cy); ctx.stroke();
       }
-      ctx.fillStyle = md < 220 ? 'rgba(116, 214, 150, 0.55)' : 'rgba(198, 204, 216, 0.20)';
-      ctx.beginPath();
-      ctx.arc(p.x, p.y, p.r, 0, Math.PI * 2);
-      ctx.fill();
+      ctx.fillStyle = d < 220 ? 'rgba(116, 214, 150, 0.52)' : 'rgba(184, 192, 206, 0.18)';
+      ctx.beginPath(); ctx.arc(p.x, p.y, p.r, 0, Math.PI * 2); ctx.fill();
     }
-    requestAnimationFrame(tick);
+    requestAnimationFrame(frame);
   }
-  requestAnimationFrame(tick);
+  requestAnimationFrame(frame);
 
-  // Scroll-driven 3D tilt & float on app frame (eathungrytiger / bevel)
-  const appFrame = document.getElementById('app-frame');
-  function onScroll() {
-    if (!appFrame) return;
-    const rect = appFrame.getBoundingClientRect();
-    const center = rect.top + rect.height / 2;
-    const norm = Math.max(-1, Math.min(1, (center - window.innerHeight * 0.55) / window.innerHeight));
-    const rx = (norm * 5.5).toFixed(2);
-    const ty = (norm * -14).toFixed(1);
-    appFrame.style.transform = `translateY(${ty}px) rotateX(${rx}deg)`;
-  }
-  window.addEventListener('scroll', onScroll, { passive: true });
-  onScroll();
-
-  // Staggered reveal observer (WorkOS AuthKit style)
+  // Reveal observer
   const io = new IntersectionObserver((entries) => {
     entries.forEach(en => {
-      if (en.isIntersecting) {
-        en.target.classList.add('in');
-        io.unobserve(en.target);
-      }
+      if (en.isIntersecting) { en.target.classList.add('in'); io.unobserve(en.target); }
     });
-  }, { threshold: 0.12 });
+  }, { threshold: 0.1 });
   document.querySelectorAll('.reveal').forEach(el => io.observe(el));
 
-  // App preview tabs (Bevel Health morphing screens)
-  document.querySelectorAll('.app-nav-btn').forEach(btn => {
+  // Architecture morphing switcher
+  document.querySelectorAll('.arch-step').forEach(btn => {
     btn.addEventListener('click', () => {
-      document.querySelectorAll('.app-nav-btn').forEach(b => b.classList.remove('active'));
+      document.querySelectorAll('.arch-step').forEach(b => b.classList.remove('active'));
       btn.classList.add('active');
-      const id = 'pane-' + btn.dataset.pane;
-      document.querySelectorAll('.app-pane').forEach(p => p.classList.toggle('active', p.id === id));
+      const id = 'stage-' + btn.dataset.stage;
+      document.querySelectorAll('.stage-pane').forEach(p => p.classList.toggle('active', p.id === id));
     });
   });
-
-  // VPN demo filter & benchmark
-  const demoFilter = document.getElementById('demo-filter');
-  let showAll = false;
-  if (demoFilter) {
-    demoFilter.addEventListener('click', () => {
-      showAll = !showAll;
-      demoFilter.textContent = showAll ? 'Показать рабочие' : 'Показать все';
-      document.querySelectorAll('#demo-nodes [data-extra]').forEach(el => {
-        el.classList.toggle('hidden-row', !showAll);
-      });
-    });
-  }
-  const demoBench = document.getElementById('demo-bench');
-  if (demoBench) {
-    let running = false;
-    demoBench.addEventListener('click', () => {
-      if (running) {
-        running = false;
-        demoBench.textContent = 'Подобрать лучший';
-        notify('Подбор отменён');
-        return;
-      }
-      running = true;
-      let i = 1;
-      demoBench.textContent = 'Подбор 1/12';
-      const timer = setInterval(() => {
-        if (!running) { clearInterval(timer); return; }
-        i += 3;
-        if (i >= 12) {
-          running = false;
-          clearInterval(timer);
-          demoBench.textContent = 'Подобрать лучший';
-          notify('Выбран лучший сервер: Нидерланды (41 мс)');
-        } else {
-          demoBench.textContent = 'Подбор ' + i + '/12';
-        }
-      }, 360);
-    });
-  }
 
   // Copy buttons
   document.querySelectorAll('[data-copy]').forEach(btn => {
     btn.addEventListener('click', async () => {
       try {
         await navigator.clipboard.writeText(btn.dataset.copy);
-        notify('Скопировано в буфер обмена');
+        notify(I18N[curLang].copied);
       } catch {
-        notify('Не удалось скопировать');
+        notify('Error');
       }
     });
   });
 
-  // Sync latest release from GitHub API
+  // Sync latest GitHub Release
   fetch('https://api.github.com/repos/dyr00l/BLOKIROVKA/releases/latest')
     .then(r => r.ok ? r.json() : null)
     .then(rel => {
       if (!rel || !rel.tag_name) return;
-      document.getElementById('ver-text').textContent = rel.tag_name + ' · Windows 10/11 (x64) · MIT';
+      document.getElementById('ver-chip').textContent = rel.tag_name + ' · Windows 10/11 (x64) · MIT';
       document.getElementById('rel-name').textContent = rel.name || ('BLOKIROVKA ' + rel.tag_name);
       const assets = rel.assets || [];
       const setup = assets.find(a => a.name.toLowerCase().includes('setup'));
