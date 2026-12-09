@@ -381,3 +381,153 @@ fn find_file(root: &Path, name: &str, depth: usize) -> Option<PathBuf> {
     }
     dirs.into_iter().find_map(|d| find_file(&d, name, depth - 1))
 }
+
+#[derive(Debug, Clone)]
+pub struct AppUpdateRelease {
+    pub version: String,
+    pub download_url: String,
+    pub sha256: Option<String>,
+}
+
+fn parse_semver(s: &str) -> Option<(u64, u64, u64)> {
+    let clean = s.trim().trim_start_matches(['v', 'V']);
+    let core = clean.split(['-', '+']).next().unwrap_or(clean);
+    let mut parts = core.split('.');
+    let maj = parts.next()?.parse().ok()?;
+    let min = parts.next().unwrap_or("0").parse().ok()?;
+    let pat = parts.next().unwrap_or("0").parse().ok()?;
+    Some((maj, min, pat))
+}
+
+pub fn is_newer_semver(latest: &str, current: &str) -> bool {
+    match (parse_semver(latest), parse_semver(current)) {
+        (Some(l), Some(c)) => l > c,
+        _ => false,
+    }
+}
+
+/// Проверяет последний релиз `dyr00l/BLOKIROVKA` на GitHub.
+pub async fn check_app_update(current_version: &str) -> Option<AppUpdateRelease> {
+    let client = reqwest::Client::builder()
+        .user_agent("BLOKIROVKA/0.1")
+        .timeout(std::time::Duration::from_secs(15))
+        .build()
+        .ok()?;
+    let release: GhRelease = client
+        .get("https://api.github.com/repos/dyr00l/BLOKIROVKA/releases/latest")
+        .header("Accept", "application/vnd.github+json")
+        .send()
+        .await
+        .ok()?
+        .error_for_status()
+        .ok()?
+        .json()
+        .await
+        .ok()?;
+
+    if !is_newer_semver(&release.tag_name, current_version) {
+        return None;
+    }
+
+    let asset = release.assets.iter().find(|a| {
+        let lower = a.name.to_ascii_lowercase();
+        lower.contains("portable") && lower.ends_with(".zip")
+    })?;
+
+    Some(AppUpdateRelease {
+        version: release.tag_name.trim_start_matches(['v', 'V']).to_string(),
+        download_url: asset.browser_download_url.clone(),
+        sha256: asset
+            .digest
+            .as_deref()
+            .and_then(|d| d.strip_prefix("sha256:"))
+            .map(str::to_string),
+    })
+}
+
+/// Скачивает `BLOKIROVKA-Portable.zip`, проверяет SHA-256 и извлекает `blokirovka.exe`.
+pub async fn download_app_update(
+    url: &str,
+    expected_sha256: Option<&str>,
+    paths: &Paths,
+    mut on_progress: impl FnMut(u8),
+) -> anyhow::Result<PathBuf> {
+    let client = reqwest::Client::builder()
+        .user_agent("BLOKIROVKA/0.1")
+        .timeout(std::time::Duration::from_secs(120))
+        .build()?;
+
+    std::fs::create_dir_all(&paths.runtime)?;
+    let zip_path = paths.runtime.join("app-update.zip");
+    let out_exe = paths.runtime.join("blokirovka-new.exe");
+    let _ = std::fs::remove_file(&zip_path);
+    let _ = std::fs::remove_file(&out_exe);
+
+    let mut resp = client.get(url).send().await?.error_for_status()?;
+    let total = resp.content_length().unwrap_or(0);
+    let mut file = tokio::fs::File::create(&zip_path).await?;
+    let mut downloaded = 0u64;
+    let mut last_pct = 255u8;
+
+    while let Some(chunk) = resp.chunk().await? {
+        file.write_all(&chunk).await?;
+        downloaded += chunk.len() as u64;
+        if total > 0 {
+            let pct = ((downloaded.saturating_mul(100)) / total).min(99) as u8;
+            if pct != last_pct {
+                last_pct = pct;
+                on_progress(pct);
+            }
+        }
+    }
+    file.flush().await?;
+    drop(file);
+
+    if let Some(expected) = expected_sha256 {
+        let p = zip_path.clone();
+        let actual = tokio::task::spawn_blocking(move || -> anyhow::Result<String> {
+            let bytes = std::fs::read(&p)?;
+            Ok(sha256_hex(&bytes))
+        })
+        .await??;
+        if !actual.eq_ignore_ascii_case(expected) {
+            let _ = std::fs::remove_file(&zip_path);
+            anyhow::bail!("SHA-256 обновления не совпал");
+        }
+    }
+
+    let z = zip_path.clone();
+    let dst = out_exe.clone();
+    tokio::task::spawn_blocking(move || -> anyhow::Result<()> {
+        let f = std::fs::File::open(&z)?;
+        let mut archive = zip::ZipArchive::new(f)?;
+        for i in 0..archive.len() {
+            let mut entry = archive.by_index(i)?;
+            let name = entry.name()?.replace('\\', "/").to_ascii_lowercase();
+            if name == "blokirovka.exe" || name.ends_with("/blokirovka.exe") {
+                let mut out = std::fs::File::create(&dst)?;
+                std::io::copy(&mut entry, &mut out)?;
+                return Ok(());
+            }
+        }
+        anyhow::bail!("в архиве обновления нет blokirovka.exe")
+    })
+    .await??;
+
+    let _ = std::fs::remove_file(&zip_path);
+    on_progress(100);
+    Ok(out_exe)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn semver_comparison_works() {
+        assert!(is_newer_semver("v0.1.2", "0.1.1"));
+        assert!(is_newer_semver("0.2.0", "0.1.9"));
+        assert!(!is_newer_semver("v0.1.1", "0.1.1"));
+        assert!(!is_newer_semver("v0.1.0", "0.1.1"));
+    }
+}

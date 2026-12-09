@@ -19,9 +19,10 @@ use windows_sys::Win32::UI::Controls::{
     TDF_CALLBACK_TIMER, TDF_SHOW_MARQUEE_PROGRESS_BAR, TDF_USE_COMMAND_LINKS,
     TDF_VERIFICATION_FLAG_CHECKED, TDM_CLICK_BUTTON, TDM_SET_BUTTON_ELEVATION_REQUIRED_STATE,
     TDM_SET_ELEMENT_TEXT, TDM_SET_MARQUEE_PROGRESS_BAR, TDN_CREATED, TDN_TIMER,
-    TDCBF_CANCEL_BUTTON, TDCBF_OK_BUTTON, TD_ERROR_ICON, TD_INFORMATION_ICON, TaskDialogIndirect,
+    TDCBF_CANCEL_BUTTON, TDCBF_OK_BUTTON, TD_ERROR_ICON, TD_INFORMATION_ICON,
 };
-use windows_sys::Win32::UI::WindowsAndMessaging::{IDCANCEL, IDOK, SendMessageW};
+use windows_sys::Win32::System::LibraryLoader::{GetProcAddress, LoadLibraryW};
+use windows_sys::Win32::UI::WindowsAndMessaging::{IDCANCEL, IDOK, MB_OK, MessageBoxW, SendMessageW};
 use winreg::RegKey;
 use winreg::enums::{HKEY_CURRENT_USER, KEY_SET_VALUE};
 
@@ -112,6 +113,39 @@ fn enable_visual_styles() {
         }
         let _ = std::fs::remove_file(&manifest_path);
     }
+}
+
+/// Вызывает `TaskDialogIndirect` через `LoadLibraryW` + `GetProcAddress` ПОСЛЕ
+/// активации Common Controls v6 (`enable_visual_styles`). Если разрешать символ
+/// через статический импорт, загрузчик Windows падает до `main()` с ошибкой
+/// `Entry Point Not Found` на системах без встроенного манифеста v6.
+unsafe fn call_task_dialog(
+    cfg: *const TASKDIALOGCONFIG,
+    button: *mut i32,
+    radio_button: *mut i32,
+    verification: *mut BOOL,
+) -> i32 {
+    type FnTaskDialogIndirect = unsafe extern "system" fn(
+        *const TASKDIALOGCONFIG,
+        *mut i32,
+        *mut i32,
+        *mut BOOL,
+    ) -> i32;
+
+    let dll = wide("comctl32.dll");
+    let module = unsafe { LoadLibraryW(dll.as_ptr()) };
+    if !module.is_null() {
+        let sym = b"TaskDialogIndirect\0";
+        if let Some(proc_addr) = unsafe { GetProcAddress(module, sym.as_ptr()) } {
+            let func: FnTaskDialogIndirect = unsafe { std::mem::transmute(proc_addr) };
+            return unsafe { func(cfg, button, radio_button, verification) };
+        }
+    }
+
+    let title = wide("BLOKIROVKA");
+    let msg = wide("Не удалось загрузить интерфейс установки (comctl32 v6).");
+    unsafe { MessageBoxW(std::ptr::null_mut(), msg.as_ptr(), title.as_ptr(), MB_OK) };
+    -1
 }
 
 struct ProgressState {
@@ -222,7 +256,7 @@ fn show_welcome_dialog(install_dir: &Path, admin: bool) -> Option<InstallOpts> {
     let mut clicked: i32 = 0;
     let mut verified: BOOL = 0;
     let hr = unsafe {
-        TaskDialogIndirect(
+        call_task_dialog(
             &cfg,
             &mut clicked,
             std::ptr::null_mut(),
@@ -274,7 +308,7 @@ fn run_install_with_dialog(
     cfg.lpCallbackData = Arc::as_ptr(&state) as isize;
 
     unsafe {
-        TaskDialogIndirect(
+        call_task_dialog(
             &cfg,
             std::ptr::null_mut(),
             std::ptr::null_mut(),
@@ -314,7 +348,7 @@ fn show_done_dialog(exe: &Path, auto_launch: bool) {
     let mut clicked: i32 = 0;
     let mut verified: BOOL = 0;
     let hr = unsafe {
-        TaskDialogIndirect(
+        call_task_dialog(
             &cfg,
             &mut clicked,
             std::ptr::null_mut(),
@@ -355,7 +389,7 @@ fn show_error_dialog(err: &str) -> bool {
 
     let mut clicked: i32 = 0;
     let _ = unsafe {
-        TaskDialogIndirect(
+        call_task_dialog(
             &cfg,
             &mut clicked,
             std::ptr::null_mut(),
