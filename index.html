@@ -3,23 +3,23 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>BLOKIROVKA | VPN, Zapret и Telegram в одном приложении для Windows</title>
-  <meta name="description" content="BLOKIROVKA объединяет VPN, Zapret и Telegram-прокси в одном удобном приложении для Windows 10 и 11. Нажал одну кнопку и всё работает без лагов в играх." />
-  <meta name="keywords" content="BLOKIROVKA, скачать BLOKIROVKA, VPN для Windows, Zapret GUI, TgWsProxy, обход блокировок Windows, YouTube Discord Telegram Windows" />
+  <title>BLOKIROVKA | VPN, Zapret и TgWsProxy в одном приложении для Windows</title>
+  <meta name="description" content="BLOKIROVKA объединяет VPN, Zapret и TgWsProxy в одном приложении с открытым исходным кодом для Windows 10 и 11." />
+  <meta name="keywords" content="BLOKIROVKA, скачать BLOKIROVKA, VPN для Windows, Zapret GUI, TgWsProxy, открытый исходный код Windows" />
   <meta name="robots" content="index, follow" />
   <meta name="theme-color" content="#050608" />
   <meta property="og:locale" content="ru_RU" />
   <meta property="og:type" content="website" />
   <meta property="og:site_name" content="BLOKIROVKA" />
-  <meta property="og:title" content="BLOKIROVKA | VPN, Zapret и Telegram в одном окне" />
-  <meta property="og:description" content="Одна кнопка вместо трех программ. YouTube, Discord, Telegram и игры без лагов на Windows 10 и 11." />
+  <meta property="og:title" content="BLOKIROVKA | VPN, Zapret и TgWsProxy в одном окне" />
+  <meta property="og:description" content="Одна кнопка вместо трех программ. Открытый исходный код, умный подбор и игровой режим для Windows 10 и 11." />
   <meta property="og:url" content="https://dyr00l.github.io/BLOKIROVKA/" />
   <meta property="og:image" content="https://dyr00l.github.io/BLOKIROVKA/og.png" />
   <meta property="og:image:width" content="1200" />
   <meta property="og:image:height" content="630" />
   <meta name="twitter:card" content="summary_large_image" />
-  <meta name="twitter:title" content="BLOKIROVKA | VPN, Zapret и Telegram в одном окне" />
-  <meta name="twitter:description" content="Одна кнопка вместо трех программ. YouTube, Discord, Telegram и игры без лагов на Windows 10 и 11." />
+  <meta name="twitter:title" content="BLOKIROVKA | VPN, Zapret и TgWsProxy в одном окне" />
+  <meta name="twitter:description" content="Одна кнопка вместо трех программ. Открытый исходный код, умный подбор и игровой режим для Windows 10 и 11." />
   <meta name="twitter:image" content="https://dyr00l.github.io/BLOKIROVKA/og.png" />
   <link rel="canonical" href="https://dyr00l.github.io/BLOKIROVKA/" />
   <link rel="icon" type="image/png" href="logo.png" />
@@ -36,7 +36,7 @@
     "softwareVersion": "0.1.2",
     "url": "https://dyr00l.github.io/BLOKIROVKA/",
     "downloadUrl": "https://github.com/dyr00l/BLOKIROVKA/releases/download/v0.1.2/BLOKIROVKA-Setup.exe",
-    "description": "Бесплатное приложение для Windows, объединяющее VPN, Zapret и Telegram-прокси в одном окне.",
+    "description": "Приложение с открытым исходным кодом для Windows, объединяющее VPN, Zapret и TgWsProxy в одном окне.",
     "offers": {
       "@type": "Offer",
       "price": "0",
@@ -88,7 +88,7 @@
 
     body {
       background:
-        radial-gradient(ellipse 72% 40% at 50% -6%, rgba(116, 214, 150, 0.14), transparent 72%),
+        radial-gradient(ellipse 75% 42% at 50% -6%, rgba(116, 214, 150, 0.14), transparent 72%),
         var(--bg);
       color: var(--text);
       line-height: 1.5;
@@ -98,28 +98,23 @@
     a { color: inherit; text-decoration: none; }
     button { font-family: inherit; border: none; background: none; color: inherit; cursor: pointer; }
 
-    /* Thin scroll progress bar */
     .scroll-line-top {
       position: fixed;
-      top: 0;
-      left: 0;
-      height: 2px;
-      width: 0%;
-      z-index: 150;
+      top: 0; left: 0;
+      height: 2px; width: 0%;
+      z-index: 160;
       background: linear-gradient(90deg, var(--accent), #ffffff);
       box-shadow: 0 0 12px rgba(116, 214, 150, 0.8);
       will-change: width;
     }
 
-    /* Clean Thin Header (sawiq.org inspired) */
+    /* Minimal Thin Header */
     .topbar {
       position: fixed;
-      top: 0;
-      left: 0;
-      right: 0;
+      top: 0; left: 0; right: 0;
       z-index: 120;
       height: 56px;
-      background: rgba(5, 6, 8, 0.68);
+      background: rgba(5, 6, 8, 0.7);
       backdrop-filter: saturate(160%) blur(18px);
       -webkit-backdrop-filter: saturate(160%) blur(18px);
       border-bottom: 1px solid rgba(255, 255, 255, 0.06);
@@ -144,7 +139,6 @@
       letter-spacing: 0.08em;
       color: #ffffff;
     }
-
     .brand img { width: 22px; height: 22px; border-radius: 6px; }
 
     .nav { display: flex; align-items: center; gap: 28px; }
@@ -153,7 +147,7 @@
 
     .nav-cta {
       height: 32px;
-      padding: 0 15px;
+      padding: 0 16px;
       border-radius: 999px;
       background: rgba(255, 255, 255, 0.08);
       border: 1px solid rgba(255, 255, 255, 0.12);
@@ -169,10 +163,10 @@
     .container { max-width: 1140px; margin: 0 auto; padding: 0 24px; }
 
     /* =========================================================================
-       SCROLL-SCRUBBED KINETIC HERO (landonorris.com smooth scroll feel)
+       SCROLL-CHOREOGRAPHED HERO -> FEATURE MORPH (landonorris.com smooth flow)
        ========================================================================= */
     .hero-track {
-      height: 145vh;
+      height: 210vh;
       position: relative;
     }
 
@@ -181,99 +175,83 @@
       top: 0;
       height: 100vh;
       display: flex;
+      align-items: center;
+      justify-content: center;
+      overflow: hidden;
+      perspective: 1400px;
+    }
+
+    /* Layer A: Hero Logo + Title */
+    .hero-layer {
+      position: absolute;
+      inset: 0;
+      display: flex;
       flex-direction: column;
       align-items: center;
       justify-content: center;
       text-align: center;
-      overflow: hidden;
-      perspective: 1200px;
+      padding: 0 24px;
+      will-change: transform, opacity, filter;
     }
 
-    .hero-inner {
-      display: flex;
-      flex-direction: column;
-      align-items: center;
-      will-change: transform, opacity;
-      transform-style: preserve-3d;
-    }
-
-    .hero-icon-stage {
+    .hero-logo-wrap {
       position: relative;
-      width: 132px;
-      height: 132px;
-      margin-bottom: 32px;
+      width: 116px;
+      height: 116px;
+      margin-bottom: 30px;
       display: flex;
       align-items: center;
       justify-content: center;
       will-change: transform;
     }
 
-    .hero-icon-glow {
+    .hero-logo-aura {
       position: absolute;
-      inset: -32px;
+      inset: -38px;
       border-radius: 50%;
-      background: radial-gradient(circle, rgba(116, 214, 150, 0.36), rgba(116, 214, 150, 0.06) 54%, transparent 72%);
-      filter: blur(20px);
-      animation: glowBreath 4.2s ease-in-out infinite;
+      background: radial-gradient(circle, rgba(116, 214, 150, 0.32), rgba(116, 214, 150, 0.05) 55%, transparent 72%);
+      filter: blur(22px);
+      animation: softBreath 4.5s ease-in-out infinite;
     }
 
-    .hero-icon-ring {
-      position: absolute;
-      inset: -7px;
-      border-radius: 34px;
-      padding: 1.5px;
-      background: conic-gradient(from 0deg, transparent 0deg, rgba(116, 214, 150, 0.9) 65deg, #ffffff 90deg, transparent 145deg);
-      -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
-      -webkit-mask-composite: xor;
-      mask-composite: exclude;
-      animation: spinSlow 5.5s linear infinite;
-    }
-
-    .hero-icon-box {
+    .hero-logo-box {
       position: relative;
       z-index: 2;
-      width: 116px;
-      height: 116px;
-      border-radius: 30px;
-      background: linear-gradient(155deg, #171d26 0%, #0b0e13 100%);
-      border: 1px solid rgba(255, 255, 255, 0.14);
-      box-shadow: 0 28px 70px rgba(0, 0, 0, 0.78), inset 0 1px 0 rgba(255, 255, 255, 0.16);
+      width: 108px;
+      height: 108px;
+      border-radius: 28px;
+      background: linear-gradient(155deg, #161c24 0%, #0a0d12 100%);
+      border: 1px solid rgba(255, 255, 255, 0.12);
+      box-shadow: 0 28px 70px rgba(0, 0, 0, 0.78), inset 0 1px 0 rgba(255, 255, 255, 0.14);
       display: flex;
       align-items: center;
       justify-content: center;
-      animation: iconFloat 5s ease-in-out infinite;
     }
 
-    .hero-icon-box img { width: 72px; height: 72px; border-radius: 17px; display: block; }
+    .hero-logo-box img { width: 66px; height: 66px; border-radius: 15px; display: block; }
 
-    @keyframes iconFloat {
-      0%, 100% { transform: translateY(0); }
-      50% { transform: translateY(-8px); }
+    @keyframes softBreath {
+      0%, 100% { opacity: 0.72; transform: scale(0.95); }
+      50% { opacity: 1; transform: scale(1.08); }
     }
-    @keyframes glowBreath {
-      0%, 100% { opacity: 0.7; transform: scale(0.94); }
-      50% { opacity: 1; transform: scale(1.1); }
-    }
-    @keyframes spinSlow { to { transform: rotate(360deg); } }
 
     .hero-title {
       font-size: clamp(50px, 11vw, 146px);
       font-weight: 800;
-      line-height: 0.95;
+      line-height: 0.94;
       letter-spacing: -0.04em;
-      margin-bottom: 22px;
+      margin-bottom: 20px;
       background: linear-gradient(180deg, #ffffff 30%, #a5b4c7 100%);
       -webkit-background-clip: text;
       -webkit-text-fill-color: transparent;
-      will-change: transform, letter-spacing, opacity;
       animation: blurRise 0.9s var(--ease) both;
     }
 
     .hero-sub {
-      font-size: clamp(16px, 1.9vw, 21px);
+      font-size: clamp(16px, 1.85vw, 20px);
       color: var(--text-dim);
-      max-width: 580px;
-      margin: 0 auto 36px;
+      max-width: 560px;
+      margin: 0 auto 34px;
       line-height: 1.55;
       animation: blurRise 0.9s var(--ease) 0.14s both;
     }
@@ -293,14 +271,67 @@
       transition: transform 0.28s var(--ease), box-shadow 0.28s ease;
       animation: blurRise 0.9s var(--ease) 0.25s both;
     }
-    .btn-download-hero:hover {
-      transform: translateY(-2px);
-      box-shadow: 0 18px 46px rgba(116, 214, 150, 0.42);
+    .btn-download-hero:hover { transform: translateY(-2px); box-shadow: 0 18px 46px rgba(116, 214, 150, 0.42); }
+
+    /* Layer B: Functions Emerge Smoothly on Scroll (replaces flat line) */
+    .emerge-layer {
+      position: absolute;
+      inset: 0;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      padding: 0 24px;
+      pointer-events: none;
+      opacity: 0;
+      will-change: transform, opacity, filter;
     }
+
+    .emerge-kicker {
+      font-family: "JetBrains Mono", monospace;
+      font-size: 12px;
+      letter-spacing: 0.14em;
+      text-transform: uppercase;
+      color: var(--accent);
+      margin-bottom: 14px;
+    }
+
+    .emerge-title {
+      font-size: clamp(32px, 5vw, 62px);
+      font-weight: 800;
+      letter-spacing: -0.035em;
+      text-align: center;
+      max-width: 780px;
+      line-height: 1.06;
+      margin-bottom: 34px;
+    }
+
+    .emerge-chips {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: center;
+      gap: 12px;
+      max-width: 780px;
+    }
+
+    .emerge-chip {
+      padding: 11px 20px;
+      border-radius: 999px;
+      background: rgba(16, 21, 28, 0.88);
+      border: 1px solid rgba(116, 214, 150, 0.26);
+      font-size: 14px;
+      font-weight: 600;
+      color: #e6edf5;
+      display: inline-flex;
+      align-items: center;
+      gap: 9px;
+      box-shadow: 0 14px 34px rgba(0, 0, 0, 0.45);
+    }
+    .emerge-chip i { width: 7px; height: 7px; border-radius: 50%; background: var(--accent); }
 
     .hero-scroll-hint {
       position: absolute;
-      bottom: 28px;
+      bottom: 26px;
       left: 50%;
       transform: translateX(-50%);
       display: flex;
@@ -314,75 +345,22 @@
     }
 
     .hero-scroll-bar {
-      width: 1px;
-      height: 32px;
+      width: 1px; height: 30px;
       background: linear-gradient(180deg, var(--accent), transparent);
       animation: scrollPulse 1.8s var(--ease-expo) infinite;
     }
-
     @keyframes scrollPulse {
       0% { transform: scaleY(0); transform-origin: top; opacity: 0; }
       50% { transform: scaleY(1); transform-origin: top; opacity: 1; }
       100% { transform: scaleY(0); transform-origin: bottom; opacity: 0; }
     }
-
     @keyframes blurRise {
       from { opacity: 0; filter: blur(12px); transform: translateY(22px); }
       to { opacity: 1; filter: blur(0); transform: translateY(0); }
     }
 
     /* =========================================================================
-       INFINITE SEAMLESS FEATURE MARQUEE
-       ========================================================================= */
-    .marquee {
-      overflow: hidden;
-      border-top: 1px solid rgba(255, 255, 255, 0.06);
-      border-bottom: 1px solid rgba(255, 255, 255, 0.06);
-      background: rgba(10, 12, 17, 0.72);
-      padding: 16px 0;
-      mask-image: linear-gradient(90deg, transparent, #000 10%, #000 90%, transparent);
-      -webkit-mask-image: linear-gradient(90deg, transparent, #000 10%, #000 90%, transparent);
-    }
-
-    .marquee-track {
-      display: flex;
-      width: max-content;
-      will-change: transform;
-      animation: marqueeLoop 32s linear infinite;
-    }
-
-    .marquee:hover .marquee-track { animation-play-state: paused; }
-
-    .marquee-group {
-      display: flex;
-      align-items: center;
-      gap: 14px;
-      padding-right: 14px;
-      flex-shrink: 0;
-    }
-
-    .m-pill {
-      padding: 7px 16px;
-      border-radius: 999px;
-      background: rgba(255, 255, 255, 0.035);
-      border: 1px solid rgba(255, 255, 255, 0.07);
-      font-size: 13px;
-      font-weight: 600;
-      color: var(--text-dim);
-      white-space: nowrap;
-      display: inline-flex;
-      align-items: center;
-      gap: 8px;
-    }
-    .m-pill i { width: 6px; height: 6px; border-radius: 50%; background: var(--accent); display: inline-block; }
-
-    @keyframes marqueeLoop {
-      0% { transform: translate3d(0, 0, 0); }
-      100% { transform: translate3d(-50%, 0, 0); }
-    }
-
-    /* =========================================================================
-       MANDATORY 5-SLIDE STICKY SCROLL DEMO (ZOOM & MORPH ON PAGE SCROLL!)
+       SMOOTH 5-SLIDE STICKY DEMO (ZERO JITTER, REAL SLIDE-MORPH TRANSITIONS)
        ========================================================================= */
     .demo-track {
       height: 460vh;
@@ -396,7 +374,7 @@
       display: flex;
       flex-direction: column;
       justify-content: center;
-      padding: 20px 0;
+      padding: 16px 0;
       overflow: hidden;
     }
 
@@ -404,121 +382,81 @@
       display: flex;
       align-items: flex-end;
       justify-content: space-between;
-      gap: 20px;
-      margin-bottom: 18px;
+      gap: 18px;
+      margin-bottom: 14px;
       flex-wrap: wrap;
     }
 
-    .slide-caption-wrap {
-      min-height: 58px;
-    }
-
+    .slide-caption-wrap { min-height: 68px; }
     .slide-counter {
       font-family: "JetBrains Mono", monospace;
       font-size: 11.5px;
       font-weight: 600;
       color: var(--accent);
       letter-spacing: 0.1em;
-      text-transform: uppercase;
       margin-bottom: 4px;
     }
-
     .slide-title {
-      font-size: clamp(22px, 2.8vw, 32px);
+      font-size: clamp(21px, 2.5vw, 30px);
       font-weight: 800;
-      letter-spacing: -0.03em;
+      letter-spacing: -0.025em;
       line-height: 1.12;
-      transition: opacity 0.28s ease, transform 0.35s var(--ease);
     }
-
-    .slide-nav-pills {
-      display: flex;
-      align-items: center;
-      gap: 6px;
-      flex-wrap: wrap;
-    }
-
-    .slide-pill {
-      height: 32px;
-      padding: 0 13px;
-      border-radius: 999px;
-      background: rgba(255, 255, 255, 0.04);
-      border: 1px solid rgba(255, 255, 255, 0.08);
-      font-size: 12px;
-      font-weight: 600;
+    .slide-hint {
+      font-size: 13px;
       color: var(--text-dim);
+      margin-top: 4px;
+    }
+
+    .slide-nav-pills { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+    .slide-pill {
+      height: 32px; padding: 0 13px; border-radius: 999px;
+      background: rgba(255, 255, 255, 0.04); border: 1px solid rgba(255, 255, 255, 0.08);
+      font-size: 12px; font-weight: 600; color: var(--text-dim);
       transition: all 0.25s var(--ease);
     }
     .slide-pill:hover { color: #ffffff; border-color: rgba(255, 255, 255, 0.2); }
-    .slide-pill.active {
-      background: var(--accent-soft);
-      border-color: rgba(116, 214, 150, 0.55);
-      color: var(--accent);
-    }
+    .slide-pill.active { background: var(--accent-soft); border-color: rgba(116, 214, 150, 0.55); color: var(--accent); }
 
-    /* Progress bar across the 5 slides */
     .slide-progress-rail {
-      height: 2px;
-      width: 100%;
+      height: 2px; width: 100%;
       background: rgba(255, 255, 255, 0.07);
-      border-radius: 999px;
-      overflow: hidden;
-      margin-bottom: 18px;
+      border-radius: 999px; overflow: hidden; margin-bottom: 16px;
     }
-
     .slide-progress-fill {
-      height: 100%;
-      width: 0%;
+      height: 100%; width: 0%;
       background: linear-gradient(90deg, var(--accent), #a6f2c2);
       will-change: width;
     }
 
-    /* 3D Zooming Stage for App Window */
-    .demo-perspective {
-      perspective: 1600px;
-    }
+    .demo-perspective { perspective: 1600px; }
 
+    /* Single smooth transform controlled ONLY by rAF lerp -> ZERO JITTER */
     .app-frame {
       border-radius: 18px;
       padding: 1.5px;
-      background: linear-gradient(180deg, rgba(116, 214, 150, 0.32), rgba(255, 255, 255, 0.06) 55%, rgba(116, 214, 150, 0.22));
-      box-shadow: 0 40px 100px rgba(0, 0, 0, 0.8), 0 0 60px rgba(116, 214, 150, 0.07);
+      background: linear-gradient(180deg, rgba(116, 214, 150, 0.3), rgba(255, 255, 255, 0.06) 55%, rgba(116, 214, 150, 0.2));
+      box-shadow: 0 40px 100px rgba(0, 0, 0, 0.82), 0 0 60px rgba(116, 214, 150, 0.07);
       will-change: transform;
       transform-origin: center center;
     }
 
-    .app-frame.zoom-kick {
-      animation: zoomKick 0.52s var(--ease-expo);
-    }
-
-    @keyframes zoomKick {
-      0% { transform: scale(0.955) translateY(10px); }
-      100% { transform: scale(1) translateY(0); }
-    }
-
-    /* 1:1 BLOKIROVKA Window */
     .bk-win {
       background: var(--app-bg);
       border-radius: 16.5px;
       overflow: hidden;
       display: flex;
       flex-direction: column;
-      height: min(590px, calc(100vh - 205px));
-      min-height: 460px;
+      height: min(575px, calc(100vh - 215px));
+      min-height: 455px;
       color: var(--app-text);
       user-select: none;
     }
 
     .bk-titlebar {
-      height: 38px;
-      background: var(--app-rail);
-      padding: 0 14px;
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      flex-shrink: 0;
+      height: 38px; background: var(--app-rail); padding: 0 14px;
+      display: flex; align-items: center; justify-content: space-between; flex-shrink: 0;
     }
-
     .bk-title-left { display: flex; align-items: center; gap: 9px; font-size: 12px; font-weight: 800; letter-spacing: 0.09em; }
     .bk-title-left img { width: 17px; height: 17px; border-radius: 4px; }
     .bk-win-btns { display: flex; gap: 18px; color: var(--app-text-faint); font-size: 13px; padding-right: 4px; }
@@ -526,30 +464,16 @@
     .bk-shell { display: flex; flex: 1; background: var(--app-rail); min-height: 0; }
 
     .bk-rail {
-      width: 58px;
-      padding: 12px 8px;
-      display: flex;
-      flex-direction: column;
-      justify-content: space-between;
-      align-items: center;
-      transition: width 0.25s var(--ease);
-      flex-shrink: 0;
+      width: 58px; padding: 12px 8px;
+      display: flex; flex-direction: column; justify-content: space-between; align-items: center;
+      transition: width 0.25s var(--ease); flex-shrink: 0;
     }
     .bk-rail.expanded { width: 174px; align-items: stretch; padding: 12px 10px; }
     .bk-rail-group { display: flex; flex-direction: column; gap: 6px; }
     .bk-rail-btn {
-      height: 38px;
-      min-width: 38px;
-      padding: 0 10px;
-      border-radius: 11px;
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      gap: 11px;
-      color: var(--app-text-faint);
-      font-size: 13px;
-      font-weight: 600;
-      transition: all 0.2s var(--ease);
+      height: 38px; min-width: 38px; padding: 0 10px; border-radius: 11px;
+      display: flex; align-items: center; justify-content: center; gap: 11px;
+      color: var(--app-text-faint); font-size: 13px; font-weight: 600; transition: all 0.2s var(--ease);
     }
     .bk-rail.expanded .bk-rail-btn { justify-content: flex-start; }
     .bk-rail-btn:hover { background: rgba(255, 255, 255, 0.05); color: var(--app-text-dim); }
@@ -557,24 +481,40 @@
     .bk-rail-label { display: none; white-space: nowrap; }
     .bk-rail.expanded .bk-rail-label { display: inline; }
 
+    /* Smooth overlapping slide viewport inside app */
     .bk-main {
       flex: 1;
+      position: relative;
       background: radial-gradient(ellipse 65% 45% at 72% 0%, rgba(116, 214, 150, 0.06), transparent 70%), var(--app-bg);
       border-top: 1px solid var(--app-stroke);
       border-left: 1px solid var(--app-stroke);
       border-top-left-radius: 14px;
+      overflow: hidden;
+    }
+
+    .bk-pane {
+      position: absolute;
+      inset: 0;
       padding: 24px 28px 20px;
       display: flex;
       flex-direction: column;
       overflow-y: auto;
+      opacity: 0;
+      pointer-events: none;
+      transform: translate3d(44px, 0, 0) scale(0.97);
+      filter: blur(5px);
+      transition: opacity 0.48s var(--ease-expo), transform 0.56s var(--ease-expo), filter 0.48s var(--ease-expo);
     }
 
-    .bk-pane { display: none; flex-direction: column; flex: 1; }
-    .bk-pane.active { display: flex; animation: paneZoomIn 0.42s var(--ease-expo); }
+    .bk-pane.prev {
+      transform: translate3d(-44px, 0, 0) scale(0.97);
+    }
 
-    @keyframes paneZoomIn {
-      from { opacity: 0; transform: scale(0.96) translateY(14px); filter: blur(4px); }
-      to { opacity: 1; transform: scale(1) translateY(0); filter: blur(0); }
+    .bk-pane.active {
+      opacity: 1;
+      pointer-events: auto;
+      transform: translate3d(0, 0, 0) scale(1);
+      filter: blur(0);
     }
 
     .bk-h1 { font-size: 28px; font-weight: 800; letter-spacing: -0.025em; line-height: 1.15; }
@@ -591,17 +531,9 @@
 
     .bk-ov-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 13px; margin-top: 22px; }
     .bk-mod-card {
-      position: relative;
-      height: 106px;
-      border-radius: 16px;
-      padding: 16px 18px;
-      background: var(--app-card);
-      border: 1px solid var(--app-stroke);
-      display: flex;
-      align-items: center;
-      gap: 14px;
-      text-align: left;
-      transition: all 0.22s var(--ease);
+      position: relative; height: 106px; border-radius: 16px; padding: 16px 18px;
+      background: var(--app-card); border: 1px solid var(--app-stroke);
+      display: flex; align-items: center; gap: 14px; text-align: left; transition: all 0.22s var(--ease);
     }
     .bk-mod-card:hover { transform: translateY(-2px); border-color: var(--app-stroke-strong); }
     .bk-mod-card.on { background: var(--app-card-green); border-color: var(--app-card-green-border); }
@@ -715,24 +647,19 @@
     .bk-input-row { display: flex; gap: 8px; }
     .bk-input { flex: 1; height: 34px; padding: 0 13px; border-radius: 999px; background: #0A0D12; border: 1px solid var(--app-stroke-strong); color: #ffffff; font-family: inherit; font-size: 12px; outline: none; }
     .bk-input:focus { border-color: var(--accent); }
-    .bk-log-view { background: #07090C; border: 1px solid var(--app-stroke); border-radius: 11px; padding: 13px 15px; font-family: "JetBrains Mono", monospace; font-size: 11.5px; line-height: 1.6; color: #a6b0c2; max-height: 240px; overflow-y: auto; white-space: pre-wrap; }
+    .bk-log-view { background: #07090C; border: 1px solid var(--app-stroke); border-radius: 11px; padding: 13px 15px; font-family: "JetBrains Mono", monospace; font-size: 11.5px; line-height: 1.6; color: #a6b0c2; max-height: 230px; overflow-y: auto; white-space: pre-wrap; }
 
     /* =========================================================================
-       RICH VISUAL ANIMATED BENTO ("КОРОТКО В ЦИФРАХ" - GRAPHICS, NOT DRY TEXT!)
+       DEDICATED FEATURE SHOWCASES (AUTO MODE, SMART BENCHMARK, 3->1, GAME, OPEN SOURCE)
        ========================================================================= */
-    .visual-section {
-      padding: 110px 0 80px;
-    }
+    .features-section { padding: 110px 0 60px; }
 
-    .section-center { text-align: center; max-width: 640px; margin: 0 auto 48px; }
+    .section-center { text-align: center; max-width: 680px; margin: 0 auto 54px; }
     .section-h2 { font-size: clamp(30px, 4.4vw, 48px); font-weight: 800; letter-spacing: -0.03em; line-height: 1.1; margin-bottom: 12px; }
     .section-sub { font-size: 16px; color: var(--text-dim); }
 
     .blur-word {
-      display: inline-block;
-      opacity: 0;
-      filter: blur(8px);
-      transform: translateY(14px);
+      display: inline-block; opacity: 0; filter: blur(8px); transform: translateY(14px);
       transition: opacity 0.75s var(--ease), filter 0.75s var(--ease), transform 0.75s var(--ease);
     }
     .in-view .blur-word { opacity: 1; filter: blur(0); transform: translateY(0); }
@@ -744,339 +671,289 @@
     }
 
     .v-card {
-      background: linear-gradient(160deg, rgba(16, 20, 27, 0.88), rgba(9, 11, 16, 0.94));
+      background: linear-gradient(160deg, rgba(16, 20, 27, 0.9), rgba(9, 11, 16, 0.95));
       border: 1px solid var(--border);
       border-radius: 26px;
       padding: 32px;
       display: flex;
       flex-direction: column;
       justify-content: space-between;
-      gap: 24px;
+      gap: 22px;
       overflow: hidden;
-      position: relative;
       transition: transform 0.45s var(--ease-expo), border-color 0.35s ease;
     }
+    .v-card:hover { transform: translateY(-5px); border-color: rgba(116, 214, 150, 0.36); }
 
-    .v-card:hover {
-      transform: translateY(-6px);
-      border-color: rgba(116, 214, 150, 0.36);
-    }
-
+    .span-12 { grid-column: span 12; }
     .span-7 { grid-column: span 7; }
+    .span-6 { grid-column: span 6; }
     .span-5 { grid-column: span 5; }
 
-    .v-head {
-      display: flex;
-      align-items: baseline;
-      justify-content: space-between;
-      gap: 16px;
-      flex-wrap: wrap;
+    .v-kicker {
+      font-family: "JetBrains Mono", monospace;
+      font-size: 11px;
+      font-weight: 600;
+      letter-spacing: 0.1em;
+      text-transform: uppercase;
+      color: var(--accent);
+      margin-bottom: 8px;
     }
 
     .v-big-num {
-      font-size: clamp(38px, 4.5vw, 56px);
+      font-size: clamp(34px, 4vw, 50px);
       font-weight: 800;
       letter-spacing: -0.04em;
-      color: var(--accent);
-      line-height: 1;
+      color: #ffffff;
+      line-height: 1.05;
       font-variant-numeric: tabular-nums;
     }
+    .v-big-num span.acc { color: var(--accent); }
 
-    .v-title { font-size: 20px; font-weight: 700; margin-top: 8px; }
-    .v-desc { font-size: 14px; color: var(--text-dim); margin-top: 4px; max-width: 440px; }
+    .v-desc { font-size: 14.5px; color: var(--text-dim); margin-top: 8px; max-width: 520px; line-height: 1.55; }
 
-    /* Visual 1: 3 -> 1 Animated Energy Convergence Diagram */
-    .viz-merge {
-      height: 164px;
-      border-radius: 18px;
-      background: #080a0f;
-      border: 1px solid rgba(255, 255, 255, 0.06);
-      position: relative;
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      padding: 0 34px;
-      overflow: hidden;
-    }
-
-    .viz-merge-svg {
-      position: absolute;
-      inset: 0;
-      width: 100%;
-      height: 100%;
-      pointer-events: none;
-    }
-
-    .energy-line {
-      fill: none;
-      stroke: rgba(116, 214, 150, 0.25);
-      stroke-width: 2;
-    }
-
-    .energy-pulse {
-      fill: none;
-      stroke: var(--accent);
-      stroke-width: 2.4;
-      stroke-dasharray: 24 140;
-      animation: flowDash 2.4s linear infinite;
-    }
-
-    @keyframes flowDash {
-      from { stroke-dashoffset: 164; }
-      to { stroke-dashoffset: 0; }
-    }
-
-    .viz-nodes-left {
-      position: relative;
-      z-index: 2;
-      display: flex;
-      flex-direction: column;
+    /* Dedicated Visual 1: How "Автоматически" actually works (Live 4-step pipeline) */
+    .auto-flow {
+      display: grid;
+      grid-template-columns: repeat(4, minmax(0, 1fr));
       gap: 12px;
-    }
-
-    .viz-node {
-      padding: 7px 14px;
-      border-radius: 10px;
-      background: #12161e;
-      border: 1px solid rgba(255, 255, 255, 0.09);
-      font-size: 12.5px;
-      font-weight: 700;
-      color: var(--text-dim);
-      display: inline-flex;
-      align-items: center;
-      gap: 8px;
-    }
-    .viz-node i { width: 7px; height: 7px; border-radius: 50%; background: var(--accent); }
-
-    .viz-core-hub {
-      position: relative;
-      z-index: 2;
-      width: 82px;
-      height: 82px;
-      border-radius: 22px;
-      background: linear-gradient(155deg, #1a2d23, #0d1511);
-      border: 1px solid rgba(116, 214, 150, 0.5);
-      box-shadow: 0 0 36px rgba(116, 214, 150, 0.28);
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      animation: hubPulse 3s ease-in-out infinite;
-    }
-    .viz-core-hub img { width: 48px; height: 48px; border-radius: 12px; }
-
-    @keyframes hubPulse {
-      0%, 100% { box-shadow: 0 0 24px rgba(116, 214, 150, 0.22); transform: scale(1); }
-      50% { box-shadow: 0 0 46px rgba(116, 214, 150, 0.45); transform: scale(1.04); }
-    }
-
-    /* Visual 2: 1-Click Radar Orb */
-    .viz-radar {
-      height: 164px;
-      border-radius: 18px;
       background: #080a0f;
       border: 1px solid rgba(255, 255, 255, 0.06);
-      position: relative;
-      display: flex;
-      flex-direction: column;
-      align-items: center;
-      justify-content: center;
-      gap: 14px;
-      overflow: hidden;
+      border-radius: 18px;
+      padding: 18px;
     }
 
-    .radar-rings {
-      position: relative;
-      width: 72px;
-      height: 72px;
-      display: flex;
-      align-items: center;
-      justify-content: center;
+    .auto-step {
+      padding: 16px;
+      border-radius: 14px;
+      background: rgba(255, 255, 255, 0.025);
+      border: 1px solid rgba(255, 255, 255, 0.06);
+      transition: all 0.45s var(--ease);
     }
 
-    .radar-wave {
-      position: absolute;
-      inset: 0;
-      border-radius: 50%;
-      border: 1.5px solid rgba(116, 214, 150, 0.5);
-      animation: radarRipple 2.6s var(--ease-expo) infinite;
-    }
-    .radar-wave:nth-child(2) { animation-delay: 1.3s; }
-
-    @keyframes radarRipple {
-      0% { transform: scale(0.9); opacity: 0.85; }
-      100% { transform: scale(2.2); opacity: 0; }
+    .auto-step.lit {
+      background: rgba(116, 214, 150, 0.1);
+      border-color: rgba(116, 214, 150, 0.45);
+      transform: translateY(-2px);
     }
 
-    .radar-core {
-      position: relative;
-      z-index: 2;
-      width: 58px;
-      height: 58px;
-      border-radius: 50%;
-      background: rgba(116, 214, 150, 0.16);
-      border: 2px solid var(--accent);
-      color: var(--accent);
-      display: flex;
-      align-items: center;
-      justify-content: center;
-    }
-
-    .radar-tags {
-      display: flex;
-      gap: 8px;
+    .auto-step-num {
       font-family: "JetBrains Mono", monospace;
       font-size: 11px;
       color: var(--accent);
+      margin-bottom: 8px;
     }
-    .radar-tags span { padding: 3px 9px; border-radius: 999px; background: rgba(116, 214, 150, 0.1); }
 
-    /* Visual 3: Flat Ping Graph for Game Mode */
-    .viz-ping {
-      height: 164px;
+    .auto-step-title { font-size: 14px; font-weight: 700; margin-bottom: 4px; color: #ffffff; }
+    .auto-step-sub { font-size: 12px; color: var(--text-dim); line-height: 1.45; }
+
+    /* Visual 2: 3 -> 1 Animated Convergence (VPN + Zapret + TgWsProxy -> BLOKIROVKA) */
+    .viz-merge {
+      height: 170px;
       border-radius: 18px;
       background: #080a0f;
       border: 1px solid rgba(255, 255, 255, 0.06);
-      padding: 16px 18px;
-      display: flex;
-      flex-direction: column;
-      justify-content: space-between;
       position: relative;
-      overflow: hidden;
-    }
-
-    .viz-ping-top {
       display: flex;
       align-items: center;
       justify-content: space-between;
-      font-family: "JetBrains Mono", monospace;
-      font-size: 11.5px;
+      padding: 0 32px;
+      overflow: hidden;
     }
-    .ping-live-badge { color: var(--accent); display: inline-flex; align-items: center; gap: 6px; }
-    .ping-live-badge i { width: 7px; height: 7px; border-radius: 50%; background: var(--accent); animation: glowBreath 1.6s infinite; }
+    .viz-merge-svg { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+    .energy-line { fill: none; stroke: rgba(116, 214, 150, 0.22); stroke-width: 2; }
+    .energy-pulse { fill: none; stroke: var(--accent); stroke-width: 2.5; stroke-dasharray: 24 140; animation: flowDash 2.4s linear infinite; }
+    @keyframes flowDash { from { stroke-dashoffset: 164; } to { stroke-dashoffset: 0; } }
 
-    .ping-svg { width: 100%; height: 86px; }
-    .ping-line {
-      fill: none;
-      stroke: var(--accent);
-      stroke-width: 2.5;
-      stroke-linecap: round;
-      stroke-dasharray: 420;
-      animation: pingDraw 3.2s linear infinite;
+    .viz-nodes-left { position: relative; z-index: 2; display: flex; flex-direction: column; gap: 11px; }
+    .viz-node {
+      padding: 7px 14px; border-radius: 10px; background: #12161e; border: 1px solid rgba(255, 255, 255, 0.09);
+      font-size: 12.5px; font-weight: 700; color: var(--text-dim); display: inline-flex; align-items: center; gap: 8px;
+      opacity: 0; transform: translateX(-18px);
+      transition: opacity 0.7s var(--ease), transform 0.7s var(--ease);
     }
-    @keyframes pingDraw {
-      0% { stroke-dashoffset: 420; }
-      100% { stroke-dashoffset: 0; }
-    }
+    .in-view .viz-node { opacity: 1; transform: translateX(0); }
+    .in-view .viz-node:nth-child(2) { transition-delay: 0.12s; }
+    .in-view .viz-node:nth-child(3) { transition-delay: 0.24s; }
+    .viz-node i { width: 7px; height: 7px; border-radius: 50%; background: var(--accent); }
 
-    /* Visual 4: Animated Live Server & Profile Scanner */
-    .viz-scan {
-      height: 164px;
+    .viz-core-hub {
+      position: relative; z-index: 2; width: 82px; height: 82px; border-radius: 22px;
+      background: linear-gradient(155deg, #1a2d23, #0d1511); border: 1px solid rgba(116, 214, 150, 0.5);
+      box-shadow: 0 0 36px rgba(116, 214, 150, 0.25); display: flex; align-items: center; justify-content: center;
+      opacity: 0; transform: scale(0.8); transition: opacity 0.8s var(--ease) 0.25s, transform 0.8s var(--ease) 0.25s;
+    }
+    .in-view .viz-core-hub { opacity: 1; transform: scale(1); }
+    .viz-core-hub img { width: 48px; height: 48px; border-radius: 12px; }
+
+    /* Visual 3: Live Benchmark Simulation */
+    .viz-bench {
+      height: 170px;
       border-radius: 18px;
       background: #080a0f;
       border: 1px solid rgba(255, 255, 255, 0.06);
       padding: 14px 16px;
       display: flex;
       flex-direction: column;
-      justify-content: center;
-      gap: 9px;
-      position: relative;
-      overflow: hidden;
-    }
-
-    .scan-beam {
-      position: absolute;
-      left: 0;
-      right: 0;
-      height: 36px;
-      background: linear-gradient(180deg, transparent, rgba(116, 214, 150, 0.14), transparent);
-      animation: scanMove 3.2s ease-in-out infinite;
-      pointer-events: none;
-    }
-
-    @keyframes scanMove {
-      0%, 100% { top: 8px; }
-      50% { top: 116px; }
-    }
-
-    .scan-row {
-      display: flex;
-      align-items: center;
       justify-content: space-between;
-      padding: 8px 13px;
-      border-radius: 10px;
-      background: rgba(255, 255, 255, 0.03);
-      border: 1px solid rgba(255, 255, 255, 0.05);
-      font-size: 12.5px;
-      font-weight: 600;
     }
-    .scan-row.best {
-      background: rgba(116, 214, 150, 0.1);
-      border-color: rgba(116, 214, 150, 0.35);
+
+    .bench-head {
+      display: flex; align-items: center; justify-content: space-between;
+      font-family: "JetBrains Mono", monospace; font-size: 11.5px; color: var(--accent);
+    }
+
+    .bench-rows { display: flex; flex-direction: column; gap: 7px; }
+    .bench-row {
+      display: flex; align-items: center; justify-content: space-between;
+      padding: 7px 12px; border-radius: 9px;
+      background: rgba(255, 255, 255, 0.03); border: 1px solid rgba(255, 255, 255, 0.05);
+      font-size: 12.5px; font-weight: 600; color: var(--text-dim);
+      transition: all 0.35s var(--ease);
+    }
+    .bench-row.testing { border-color: rgba(236, 197, 102, 0.5); color: var(--warn); background: rgba(236, 197, 102, 0.08); }
+    .bench-row.winner { border-color: rgba(116, 214, 150, 0.5); color: var(--accent); background: rgba(116, 214, 150, 0.1); }
+    .bench-ms { font-family: "JetBrains Mono", monospace; font-size: 11.5px; }
+
+    /* Visual 4: Flat Game Mode Ping */
+    .viz-ping {
+      height: 150px; border-radius: 18px; background: #080a0f; border: 1px solid rgba(255, 255, 255, 0.06);
+      padding: 16px 18px; display: flex; flex-direction: column; justify-content: space-between;
+    }
+    .viz-ping-top { display: flex; align-items: center; justify-content: space-between; font-family: "JetBrains Mono", monospace; font-size: 11.5px; }
+    .ping-live-badge { color: var(--accent); display: inline-flex; align-items: center; gap: 6px; }
+    .ping-live-badge i { width: 7px; height: 7px; border-radius: 50%; background: var(--accent); animation: softBreath 1.6s infinite; }
+    .ping-svg { width: 100%; height: 76px; }
+    .ping-line { fill: none; stroke: var(--accent); stroke-width: 2.5; stroke-linecap: round; stroke-dasharray: 420; animation: pingDraw 3.2s linear infinite; }
+    @keyframes pingDraw { 0% { stroke-dashoffset: 420; } 100% { stroke-dashoffset: 0; } }
+
+    /* Visual 5: Open Source Card */
+    .os-meta {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px;
+      margin-top: 4px;
+    }
+    .os-pill {
+      padding: 8px 14px;
+      border-radius: 12px;
+      background: #080a0f;
+      border: 1px solid rgba(255, 255, 255, 0.08);
+      font-family: "JetBrains Mono", monospace;
+      font-size: 12px;
+      color: var(--text-dim);
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+    }
+    .os-pill b { color: var(--accent); }
+
+    .os-link {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      font-size: 14px;
+      font-weight: 700;
       color: var(--accent);
+      margin-top: 8px;
     }
-    .scan-ms { font-family: "JetBrains Mono", monospace; font-size: 11.5px; color: var(--accent); }
+    .os-link:hover { text-decoration: underline; }
 
     /* =========================================================================
-       DOWNLOAD SECTION (LOGO LEFT, 2 BUTTONS RIGHT IN A ROW)
+       CLEAR, DISTINCT DOWNLOAD SECTION (NOT LOOKING LIKE A FOOTER!)
        ========================================================================= */
-    .download-section { padding: 50px 0 110px; }
+    .download-section { padding: 80px 0 110px; }
 
-    .dl-panel {
-      background: linear-gradient(145deg, rgba(16, 20, 27, 0.92), rgba(9, 11, 16, 0.96));
-      border: 1px solid rgba(255, 255, 255, 0.09);
-      border-radius: 28px;
-      padding: 40px 44px;
+    .dl-shell {
+      position: relative;
+      border-radius: 30px;
+      padding: 48px 46px;
+      background:
+        radial-gradient(ellipse 60% 80% at 15% 50%, rgba(116, 214, 150, 0.14), transparent 70%),
+        linear-gradient(155deg, #10151d 0%, #090c11 100%);
+      border: 1px solid rgba(116, 214, 150, 0.24);
+      box-shadow: 0 34px 90px rgba(0, 0, 0, 0.72);
       display: flex;
       align-items: center;
       justify-content: space-between;
       gap: 36px;
       flex-wrap: wrap;
-      transition: border-color 0.45s ease, box-shadow 0.45s ease;
+      transition: border-color 0.4s ease, box-shadow 0.4s ease;
     }
-    .dl-panel.flash { border-color: rgba(116, 214, 150, 0.75); box-shadow: 0 0 65px rgba(116, 214, 150, 0.22); }
 
-    .dl-brand { display: flex; align-items: center; gap: 22px; }
+    .dl-shell.flash {
+      border-color: rgba(116, 214, 150, 0.85);
+      box-shadow: 0 0 80px rgba(116, 214, 150, 0.25);
+    }
+
+    .dl-left {
+      display: flex;
+      align-items: center;
+      gap: 24px;
+    }
+
     .dl-logo-box {
-      width: 72px; height: 72px; border-radius: 20px; background: #0d1117;
-      border: 1px solid rgba(116, 214, 150, 0.28); box-shadow: 0 14px 36px rgba(0, 0, 0, 0.55);
+      width: 78px; height: 78px; border-radius: 22px; background: #0c1016;
+      border: 1px solid rgba(116, 214, 150, 0.35); box-shadow: 0 16px 40px rgba(0, 0, 0, 0.6);
       display: flex; align-items: center; justify-content: center; flex-shrink: 0;
     }
-    .dl-logo-box img { width: 44px; height: 44px; border-radius: 10px; }
-    .dl-brand h2 { font-size: 26px; font-weight: 800; letter-spacing: -0.025em; margin-bottom: 4px; }
-    .dl-brand p { font-size: 14px; color: var(--text-dim); }
+    .dl-logo-box img { width: 48px; height: 48px; border-radius: 11px; }
+
+    .dl-tag {
+      font-family: "JetBrains Mono", monospace;
+      font-size: 11.5px;
+      font-weight: 600;
+      color: var(--accent);
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+      margin-bottom: 6px;
+    }
+
+    .dl-left h2 {
+      font-size: clamp(24px, 3vw, 34px);
+      font-weight: 800;
+      letter-spacing: -0.03em;
+      line-height: 1.1;
+      margin-bottom: 6px;
+    }
+
+    .dl-left p { font-size: 14px; color: var(--text-dim); }
 
     .dl-actions-row { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; }
+
     .dl-btn {
-      height: 64px; padding: 0 24px; border-radius: 18px; display: inline-flex; align-items: center; gap: 14px;
+      height: 68px; padding: 0 26px; border-radius: 18px;
+      display: inline-flex; align-items: center; gap: 14px;
       transition: transform 0.25s var(--ease), box-shadow 0.25s ease, background 0.2s ease, border-color 0.2s ease;
     }
-    .dl-btn.primary { background: var(--accent); color: #05130a; box-shadow: 0 12px 30px rgba(116, 214, 150, 0.22); }
-    .dl-btn.primary:hover { transform: translateY(-2px); box-shadow: 0 16px 38px rgba(116, 214, 150, 0.36); }
-    .dl-btn.secondary { background: rgba(255, 255, 255, 0.05); border: 1px solid rgba(255, 255, 255, 0.12); color: #ffffff; }
-    .dl-btn.secondary:hover { background: rgba(255, 255, 255, 0.1); border-color: rgba(116, 214, 150, 0.4); transform: translateY(-2px); }
-    .dl-btn-main { font-size: 15px; font-weight: 700; line-height: 1.2; }
-    .dl-btn-sub { font-size: 12px; opacity: 0.72; margin-top: 2px; }
+    .dl-btn.primary { background: var(--accent); color: #05130a; box-shadow: 0 14px 34px rgba(116, 214, 150, 0.26); }
+    .dl-btn.primary:hover { transform: translateY(-3px); box-shadow: 0 18px 44px rgba(116, 214, 150, 0.42); }
+    .dl-btn.secondary { background: rgba(255, 255, 255, 0.06); border: 1px solid rgba(255, 255, 255, 0.14); color: #ffffff; }
+    .dl-btn.secondary:hover { background: rgba(255, 255, 255, 0.12); border-color: rgba(116, 214, 150, 0.45); transform: translateY(-3px); }
+    .dl-btn-main { font-size: 15.5px; font-weight: 700; line-height: 1.2; }
+    .dl-btn-sub { font-size: 12px; opacity: 0.75; margin-top: 2px; }
 
-    footer { border-top: 1px solid rgba(255, 255, 255, 0.06); padding: 36px 0 48px; font-size: 13px; color: var(--text-faint); }
+    footer { border-top: 1px solid rgba(255, 255, 255, 0.06); padding: 34px 0 46px; font-size: 13px; color: var(--text-faint); }
     .footer-inner { display: flex; align-items: center; justify-content: space-between; gap: 18px; flex-wrap: wrap; }
     .footer-links { display: flex; gap: 24px; }
     .footer-links a:hover { color: #ffffff; }
 
-    .reveal { opacity: 0; transform: translateY(36px); transition: opacity 0.85s var(--ease-expo), transform 0.85s var(--ease-expo); }
+    .reveal { opacity: 0; transform: translateY(34px); transition: opacity 0.85s var(--ease-expo), transform 0.85s var(--ease-expo); }
     .reveal.in-view { opacity: 1; transform: translateY(0); }
 
     @media (max-width: 960px) {
-      .span-7, .span-5 { grid-column: span 12; }
-      .dl-panel { padding: 30px 24px; }
+      .span-7, .span-6, .span-5 { grid-column: span 12; }
+      .auto-flow { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+      .dl-shell { padding: 34px 26px; }
     }
 
     @media (max-width: 720px) {
       .nav { display: none; }
       .hero-track { height: 100vh; }
+      .emerge-layer { display: none; }
       .demo-track { height: auto; }
-      .demo-sticky { position: relative; top: 0; height: auto; padding: 60px 0; }
-      .bk-win { height: auto; }
-      .bk-ov-grid, .bk-modes-3, .bk-servers-2, .bk-profiles-3 { grid-template-columns: 1fr; }
+      .demo-sticky { position: relative; top: 0; height: auto; padding: 50px 0; }
+      .bk-win { height: 560px; }
+      .bk-ov-grid, .bk-modes-3, .bk-servers-2, .bk-profiles-3, .auto-flow { grid-template-columns: 1fr; }
       .dl-actions-row, .dl-btn { width: 100%; justify-content: center; }
     }
   </style>
@@ -1092,7 +969,7 @@
       </a>
       <nav class="nav">
         <a href="#demo">Обзор</a>
-        <a href="#stats">Возможности</a>
+        <a href="#features">Возможности</a>
         <a href="#download" class="go-download">Скачать</a>
       </nav>
       <a href="#download" class="nav-cta go-download">Скачать</a>
@@ -1100,27 +977,43 @@
   </header>
 
   <main id="top">
-    <!-- SCROLL-SCRUBBED KINETIC HERO -->
+    <!-- SCROLL-MORPHING HERO -> FUNCTIONS EMERGE -->
     <section class="hero-track" id="heroTrack">
       <div class="hero-sticky">
-        <div class="hero-inner" id="heroInner">
-          <div class="hero-icon-stage" id="heroIconStage">
-            <div class="hero-icon-glow"></div>
-            <div class="hero-icon-ring"></div>
-            <div class="hero-icon-box">
+        <!-- Layer 1: Logo + Title -->
+        <div class="hero-layer" id="heroLayer">
+          <div class="hero-logo-wrap" id="heroLogoWrap">
+            <div class="hero-logo-aura"></div>
+            <div class="hero-logo-box">
               <img src="logo.png" alt="BLOKIROVKA" />
             </div>
           </div>
 
           <h1 class="hero-title" id="heroTitle">BLOKIROVKA</h1>
           <p class="hero-sub">
-            VPN, Zapret и Telegram в одном приложении для Windows. Нажал одну кнопку и всё работает.
+            VPN, Zapret и TgWsProxy в одном приложении с открытым исходным кодом для Windows.
           </p>
 
           <a href="#download" class="btn-download-hero go-download">
             <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
-            <span>Скачать бесплатно</span>
+            <span>Скачать для Windows</span>
           </a>
+        </div>
+
+        <!-- Layer 2: Smoothly Emerging Functions on Scroll -->
+        <div class="emerge-layer" id="emergeLayer">
+          <div class="emerge-kicker">Что внутри</div>
+          <div class="emerge-title">Всё нужное для сети уже встроено.</div>
+          <div class="emerge-chips">
+            <span class="emerge-chip"><i></i>VPN</span>
+            <span class="emerge-chip"><i></i>Zapret</span>
+            <span class="emerge-chip"><i></i>TgWsProxy</span>
+            <span class="emerge-chip"><i></i>Режим «Автоматически»</span>
+            <span class="emerge-chip"><i></i>Умный подбор</span>
+            <span class="emerge-chip"><i></i>Раздельный режим</span>
+            <span class="emerge-chip"><i></i>Игровой режим</span>
+            <span class="emerge-chip"><i></i>Открытый код</span>
+          </div>
         </div>
 
         <div class="hero-scroll-hint" id="heroScrollHint">
@@ -1130,46 +1023,15 @@
       </div>
     </section>
 
-    <!-- INFINITE SEAMLESS FEATURE MARQUEE -->
-    <div class="marquee" aria-label="Функции BLOKIROVKA">
-      <div class="marquee-track">
-        <div class="marquee-group">
-          <span class="m-pill"><i></i>VPN</span>
-          <span class="m-pill"><i></i>Zapret</span>
-          <span class="m-pill"><i></i>TgWsProxy</span>
-          <span class="m-pill"><i></i>Режим «Автоматически»</span>
-          <span class="m-pill"><i></i>Подбор лучшего сервера</span>
-          <span class="m-pill"><i></i>Подбор профиля Zapret</span>
-          <span class="m-pill"><i></i>Раздельный режим</span>
-          <span class="m-pill"><i></i>Свои домены</span>
-          <span class="m-pill"><i></i>Игровой режим</span>
-          <span class="m-pill"><i></i>Починить интернет</span>
-          <span class="m-pill"><i></i>Автообновление</span>
-        </div>
-        <div class="marquee-group" aria-hidden="true">
-          <span class="m-pill"><i></i>VPN</span>
-          <span class="m-pill"><i></i>Zapret</span>
-          <span class="m-pill"><i></i>TgWsProxy</span>
-          <span class="m-pill"><i></i>Режим «Автоматически»</span>
-          <span class="m-pill"><i></i>Подбор лучшего сервера</span>
-          <span class="m-pill"><i></i>Подбор профиля Zapret</span>
-          <span class="m-pill"><i></i>Раздельный режим</span>
-          <span class="m-pill"><i></i>Свои домены</span>
-          <span class="m-pill"><i></i>Игровой режим</span>
-          <span class="m-pill"><i></i>Починить интернет</span>
-          <span class="m-pill"><i></i>Автообновление</span>
-        </div>
-      </div>
-    </div>
-
-    <!-- MANDATORY 5-SLIDE STICKY SCROLL DEMO (EVERY SLIDE PASSES ON PAGE SCROLL!) -->
+    <!-- SMOOTH 5-SLIDE STICKY DEMO (ZERO JITTER, REAL SLIDE TRANSITIONS) -->
     <section class="demo-track" id="demo">
       <div class="demo-sticky">
         <div class="container">
           <div class="demo-top-hud">
             <div class="slide-caption-wrap">
               <div class="slide-counter" id="slideCounter">01 / 05 · ГЛАВНАЯ</div>
-              <div class="slide-title" id="slideTitle">Одна кнопка «Автоматически» и вся сеть работает</div>
+              <div class="slide-title" id="slideTitle">Интернет под контролем</div>
+              <div class="slide-hint" id="slideHint">Нажми «Автоматически» или «Починить интернет» прямо в окне.</div>
             </div>
 
             <div class="slide-nav-pills">
@@ -1498,36 +1360,68 @@
       </div>
     </section>
 
-    <!-- VISUAL ANIMATED BENTO (GRAPHICS + ANIMATED NUMBERS) -->
-    <section class="visual-section" id="stats">
+    <!-- DEDICATED VISUAL FEATURE SHOWCASES -->
+    <section class="features-section" id="features">
       <div class="container">
         <div class="section-center reveal">
-          <h2 class="section-h2" data-split-words>Почему выбирают BLOKIROVKA</h2>
-          <p class="section-sub">Наглядно о том, что происходит внутри приложения.</p>
+          <h2 class="section-h2" data-split-words>Как устроена BLOKIROVKA</h2>
+          <p class="section-sub">Каждая ключевая функция работает наглядно и без лишней возни.</p>
         </div>
 
         <div class="bento-visual">
-          <!-- CARD 1: 3 -> 1 Animated Convergence -->
+          <!-- FULL-WIDTH FEATURE 1: HOW "АВТОМАТИЧЕСКИ" ACTUALLY WORKS -->
+          <div class="v-card span-12 reveal">
+            <div>
+              <div class="v-kicker">Режим «Автоматически»</div>
+              <div class="v-big-num">Сама решает, <span class="acc">что включить</span></div>
+              <div class="v-desc">Не просто запускает всё подряд. Следит за сетью, замечает заблокированные сайты и сама выбирает Zapret, TgWsProxy или VPN.</div>
+            </div>
+
+            <div class="auto-flow" id="autoFlow">
+              <div class="auto-step lit">
+                <div class="auto-step-num">ШАГ 01</div>
+                <div class="auto-step-title">Проверка сети</div>
+                <div class="auto-step-sub">Определяет текущее подключение и провайдера.</div>
+              </div>
+              <div class="auto-step">
+                <div class="auto-step-num">ШАГ 02</div>
+                <div class="auto-step-title">Поиск блокировок</div>
+                <div class="auto-step-sub">Замечает, если сайт не отвечает или режется DPI.</div>
+              </div>
+              <div class="auto-step">
+                <div class="auto-step-num">ШАГ 03</div>
+                <div class="auto-step-title">Выбор связки</div>
+                <div class="auto-step-sub">Поднимает рабочий профиль Zapret, TgWsProxy или VPN.</div>
+              </div>
+              <div class="auto-step">
+                <div class="auto-step-num">ШАГ 04</div>
+                <div class="auto-step-title">Под контролем</div>
+                <div class="auto-step-sub">Переключается сама, если сеть или сервер упали.</div>
+              </div>
+            </div>
+          </div>
+
+          <!-- FEATURE 2: 3 -> 1 CONVERGENCE (VPN + Zapret + TgWsProxy) -->
           <div class="v-card span-7 reveal">
             <div>
-              <div class="v-big-num"><span class="count-num" data-target="3">0</span> → 1</div>
-              <div class="v-title">Три программы в одном окне</div>
-              <div class="v-desc">VPN, Zapret и Telegram-прокси объединены в одну аккуратную иконку в трее.</div>
+              <div class="v-kicker">Единое приложение</div>
+              <div class="v-big-num"><span class="acc count-num" data-target="3">0</span> → 1</div>
+              <div class="v-desc">VPN, Zapret и TgWsProxy объединены в одну иконку в трее.</div>
             </div>
 
             <div class="viz-merge">
-              <svg class="viz-merge-svg" viewBox="0 0 600 164" preserveAspectRatio="none">
-                <path class="energy-line" d="M 150 36 C 290 36, 320 82, 465 82" />
-                <path class="energy-pulse" d="M 150 36 C 290 36, 320 82, 465 82" />
-                <path class="energy-line" d="M 150 82 L 465 82" />
-                <path class="energy-pulse" style="animation-delay:-0.8s" d="M 150 82 L 465 82" />
-                <path class="energy-line" d="M 150 128 C 290 128, 320 82, 465 82" />
-                <path class="energy-pulse" style="animation-delay:-1.6s" d="M 150 128 C 290 128, 320 82, 465 82" />
+              <svg class="viz-merge-svg" viewBox="0 0 600 170" preserveAspectRatio="none">
+                <path class="energy-line" d="M 160 38 C 295 38, 325 85, 465 85" />
+                <path class="energy-pulse" d="M 160 38 C 295 38, 325 85, 465 85" />
+                <path class="energy-line" d="M 160 85 L 465 85" />
+                <path class="energy-pulse" style="animation-delay:-0.8s" d="M 160 85 L 465 85" />
+                <path class="energy-line" d="M 160 132 C 295 132, 325 85, 465 85" />
+                <path class="energy-pulse" style="animation-delay:-1.6s" d="M 160 132 C 295 132, 325 85, 465 85" />
               </svg>
               <div class="viz-nodes-left">
                 <span class="viz-node"><i></i>VPN</span>
                 <span class="viz-node"><i></i>Zapret</span>
-                <span class="viz-node"><i></i>Telegram</span>
+                <span class="viz-node"><i></i>TgWsProxy</span>
               </div>
               <div class="viz-core-hub">
                 <img src="logo.png" alt="BLOKIROVKA" />
@@ -1535,105 +1429,99 @@
             </div>
           </div>
 
-          <!-- CARD 2: 1 Click Radar -->
+          <!-- FEATURE 3: SMART BENCHMARK -->
           <div class="v-card span-5 reveal">
             <div>
-              <div class="v-big-num"><span class="count-num" data-target="1">0</span> клик</div>
-              <div class="v-title">Режим «Автоматически»</div>
-              <div class="v-desc">Нажал один раз и забыл про ручные переключения.</div>
+              <div class="v-kicker">Умный подбор</div>
+              <div class="v-big-num"><span class="acc count-num" data-target="20">0</span>+ профилей</div>
+              <div class="v-desc">Сама прогоняет серверы и стратегии и выбирает самый быстрый рабочий вариант.</div>
             </div>
 
-            <div class="viz-radar">
-              <div class="radar-rings">
-                <span class="radar-wave"></span>
-                <span class="radar-wave"></span>
-                <div class="radar-core">
-                  <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3"><path d="M18.36 6.64a9 9 0 1 1-12.73 0"/><line x1="12" y1="2" x2="12" y2="12"/></svg>
-                </div>
+            <div class="viz-bench" id="vizBench">
+              <div class="bench-head">
+                <span id="benchLabel">Проверка узлов и профилей…</span>
+                <span id="benchStep">1/3</span>
               </div>
-              <div class="radar-tags">
-                <span>YouTube</span>
-                <span>Discord</span>
-                <span>Telegram</span>
+              <div class="bench-rows">
+                <div class="bench-row" data-brow="0"><span>Финляндия · VLESS</span><span class="bench-ms">33 мс</span></div>
+                <div class="bench-row" data-brow="1"><span>general (ALT11)</span><span class="bench-ms">24 мс</span></div>
+                <div class="bench-row" data-brow="2"><span>TgWsProxy · Cloudflare</span><span class="bench-ms">OK</span></div>
               </div>
             </div>
           </div>
 
-          <!-- CARD 3: 0 ms Game Mode Ping Graph -->
-          <div class="v-card span-5 reveal">
+          <!-- FEATURE 4: GAME MODE -->
+          <div class="v-card span-6 reveal">
             <div>
-              <div class="v-big-num"><span class="count-num" data-target="0">0</span> мс</div>
-              <div class="v-title">Игры без скачков пинга</div>
-              <div class="v-desc">В полноэкранной игре проверки ставятся на паузу, а Discord работает.</div>
+              <div class="v-kicker">Игровой режим</div>
+              <div class="v-big-num"><span class="acc count-num" data-target="0">0</span> мс лишнего</div>
+              <div class="v-desc">В полноэкранной игре фоновые проверки ставятся на паузу, чтобы пинг оставался ровным, а Discord продолжал работать.</div>
             </div>
 
             <div class="viz-ping">
               <div class="viz-ping-top">
-                <span class="ping-live-badge"><i></i>Игровой режим активен</span>
+                <span class="ping-live-badge"><i></i>Игра активна · Проверки на паузе</span>
                 <span style="color:#ffffff;">28 ms</span>
               </div>
-              <svg class="ping-svg" viewBox="0 0 360 86" preserveAspectRatio="none">
-                <path class="ping-line" d="M 0 48 L 45 47 L 90 49 L 135 46 L 180 48 L 225 47 L 270 48 L 315 47 L 360 48" />
+              <svg class="ping-svg" viewBox="0 0 360 76" preserveAspectRatio="none">
+                <path class="ping-line" d="M 0 42 L 45 41 L 90 43 L 135 40 L 180 42 L 225 41 L 270 42 L 315 41 L 360 42" />
               </svg>
             </div>
           </div>
 
-          <!-- CARD 4: 20+ Profiles Live Scanner -->
-          <div class="v-card span-7 reveal">
+          <!-- FEATURE 5: OPEN SOURCE -->
+          <div class="v-card span-6 reveal">
             <div>
-              <div class="v-big-num"><span class="count-num" data-target="20">0</span>+</div>
-              <div class="v-title">Умный подбор за секунды</div>
-              <div class="v-desc">Кнопка «Подобрать лучший» сама находит самый быстрый сервер и рабочий профиль.</div>
+              <div class="v-kicker">Открытый исходный код</div>
+              <div class="v-big-num">100% <span class="acc">Open Source</span></div>
+              <div class="v-desc">Весь код BLOKIROVKA открыт на GitHub под лицензией MIT. Никакой телеметрии, рекламы и скрытых модулей. Можно проверить каждую строчку и собрать самостоятельно.</div>
             </div>
 
-            <div class="viz-scan">
-              <div class="scan-beam"></div>
-              <div class="scan-row best">
-                <span>Финляндия · VLESS · Лучший выбор</span>
-                <span class="scan-ms">33 мс</span>
+            <div>
+              <div class="os-meta">
+                <span class="os-pill"><b>MIT</b> License</span>
+                <span class="os-pill"><b>Rust</b> + egui</span>
+                <span class="os-pill"><b>0</b> трекеров</span>
               </div>
-              <div class="scan-row">
-                <span>general (ALT11) · Рабочий профиль</span>
-                <span class="scan-ms">24 мс</span>
-              </div>
-              <div class="scan-row">
-                <span>TgWsProxy · Быстрый Cloudflare</span>
-                <span class="scan-ms">OK</span>
-              </div>
+              <a href="https://github.com/dyr00l/BLOKIROVKA" target="_blank" rel="noopener" class="os-link">
+                <span>Открыть исходный код на GitHub</span>
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><line x1="7" y1="17" x2="17" y2="7"/><polyline points="7 7 17 7 17 17"/></svg>
+              </a>
             </div>
           </div>
         </div>
       </div>
     </section>
 
-    <!-- DOWNLOAD SECTION -->
+    <!-- CLEAR, DISTINCT DOWNLOAD SECTION -->
     <section class="download-section" id="download">
       <div class="container">
-        <div class="dl-panel reveal" id="dlPanel">
-          <div class="dl-brand">
+        <div class="dl-shell reveal" id="dlPanel">
+          <div class="dl-left">
             <div class="dl-logo-box">
               <img src="logo.png" alt="BLOKIROVKA" />
             </div>
             <div>
-              <h2>BLOKIROVKA v0.1.2</h2>
-              <p>Windows 10 и 11 · Бесплатно · Автообновление внутри</p>
+              <div class="dl-tag">Скачать · v0.1.2</div>
+              <h2>Установить BLOKIROVKA</h2>
+              <p>Для Windows 10 и Windows 11 (x64)</p>
             </div>
           </div>
 
           <div class="dl-actions-row">
             <a href="https://github.com/dyr00l/BLOKIROVKA/releases/download/v0.1.2/BLOKIROVKA-Setup.exe" class="dl-btn primary">
-              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+              <svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
               <div>
                 <div class="dl-btn-main">Установщик .exe</div>
-                <div class="dl-btn-sub">Рекомендуется · 12.4 MB</div>
+                <div class="dl-btn-sub">BLOKIROVKA-Setup.exe · 12.4 MB</div>
               </div>
             </a>
 
             <a href="https://github.com/dyr00l/BLOKIROVKA/releases/download/v0.1.2/BLOKIROVKA-Portable.zip" class="dl-btn secondary">
-              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+              <svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
               <div>
                 <div class="dl-btn-main">Портативная .zip</div>
-                <div class="dl-btn-sub">Без установки · 5.3 MB</div>
+                <div class="dl-btn-sub">BLOKIROVKA-Portable.zip · 5.3 MB</div>
               </div>
             </a>
           </div>
@@ -1644,7 +1532,7 @@
 
   <footer>
     <div class="container footer-inner">
-      <div>BLOKIROVKA · MIT License</div>
+      <div>BLOKIROVKA · Open Source · MIT License</div>
       <div class="footer-links">
         <a href="https://t.me/BLOKIROVKA_APP" target="_blank" rel="noopener">Telegram</a>
         <a href="https://discord.gg/B86BVyqn6D" target="_blank" rel="noopener">Discord</a>
@@ -1655,117 +1543,140 @@
 
   <script>
     /* =========================================================================
-       1. Smooth 120fps Scroll Choreography (Hero Transform + Mandatory 5-Slide Zoom Demo)
+       1. Smooth 120fps Scroll Choreography (ZERO JITTER!)
        ========================================================================= */
     const SLIDES = [
-      { id: "overview", counter: "01 / 05 · ГЛАВНАЯ", title: "Одна кнопка «Автоматически» и вся сеть работает" },
-      { id: "vpn",      counter: "02 / 05 · VPN",     title: "Раздельный VPN и подбор самого быстрого сервера" },
-      { id: "zapret",   counter: "03 / 05 · ZAPRET",  title: "20+ профилей обхода без черных консолей" },
-      { id: "tg",       counter: "04 / 05 · TGWSPROXY", title: "Стабильный Telegram в один клик" },
-      { id: "settings", counter: "05 / 05 · НАСТРОЙКИ", title: "Автозапуск с Windows, права и живой журнал" }
+      { id: "overview", counter: "01 / 05 · ГЛАВНАЯ",    title: "Интернет под контролем",        hint: "Нажми «Автоматически» или «Починить интернет» прямо в окне." },
+      { id: "vpn",      counter: "02 / 05 · VPN",        title: "Раздельный VPN и подбор",        hint: "Включи питание, выбери сервер или нажми «Подобрать лучший»." },
+      { id: "zapret",   counter: "03 / 05 · ZAPRET",     title: "20+ профилей без консолей",      hint: "Переключай профили ALT, домены и фильтры в один клик." },
+      { id: "tg",       counter: "04 / 05 · TGWSPROXY",  title: "TgWsProxy в один клик",          hint: "Выбери скорость или скопируй ссылку для Telegram." },
+      { id: "settings", counter: "05 / 05 · НАСТРОЙКИ",  title: "Автозапуск, права и журнал",     hint: "Все твои нажатия в демо записываются в живой «Журнал»." }
     ];
 
     let activeSlide = 0;
     const scrollLineTop = document.getElementById("scrollLineTop");
     const heroTrack = document.getElementById("heroTrack");
-    const heroInner = document.getElementById("heroInner");
-    const heroIconStage = document.getElementById("heroIconStage");
+    const heroLayer = document.getElementById("heroLayer");
+    const heroLogoWrap = document.getElementById("heroLogoWrap");
     const heroTitle = document.getElementById("heroTitle");
+    const emergeLayer = document.getElementById("emergeLayer");
     const heroScrollHint = document.getElementById("heroScrollHint");
 
     const demoTrack = document.getElementById("demo");
     const demoFrame = document.getElementById("demoFrame");
     const slideCounter = document.getElementById("slideCounter");
     const slideTitle = document.getElementById("slideTitle");
+    const slideHint = document.getElementById("slideHint");
     const slideProgressFill = document.getElementById("slideProgressFill");
 
-    function activateSlide(idx, kick = true) {
-      if (idx === activeSlide && kick) return;
+    function activateSlide(idx) {
+      if (idx === activeSlide) return;
       activeSlide = idx;
       const s = SLIDES[idx];
       slideCounter.textContent = s.counter;
       slideTitle.textContent = s.title;
+      slideHint.textContent = s.hint;
 
       document.querySelectorAll(".slide-pill").forEach((p, i) => p.classList.toggle("active", i === idx));
       document.querySelectorAll(".bk-rail-btn[data-tab]").forEach((b) => b.classList.toggle("active", b.dataset.tab === s.id));
-      document.querySelectorAll(".bk-pane").forEach((p) => p.classList.toggle("active", p.id === "pane-" + s.id));
-
-      if (kick) {
-        demoFrame.classList.remove("zoom-kick");
-        void demoFrame.offsetWidth;
-        demoFrame.classList.add("zoom-kick");
-      }
+      SLIDES.forEach((sl, i) => {
+        const el = document.getElementById("pane-" + sl.id);
+        el.classList.remove("active", "prev");
+        if (i === idx) el.classList.add("active");
+        else if (i < idx) el.classList.add("prev");
+      });
     }
 
     function scrollToSlide(idx) {
-      if (window.innerWidth <= 720) {
-        activateSlide(idx, true);
-        return;
-      }
+      if (window.innerWidth <= 720) { activateSlide(idx); return; }
       const trackTop = demoTrack.offsetTop;
       const scrollable = demoTrack.offsetHeight - window.innerHeight;
-      const targetY = trackTop + (scrollable * ((idx + 0.35) / SLIDES.length));
-      window.scrollTo({ top: targetY, behavior: "smooth" });
+      window.scrollTo({ top: trackTop + scrollable * ((idx + 0.35) / SLIDES.length), behavior: "smooth" });
     }
 
-    document.querySelectorAll("[data-goto-slide]").forEach((btn) => {
-      btn.addEventListener("click", () => scrollToSlide(Number(btn.dataset.gotoSlide)));
-    });
-    document.querySelectorAll(".bk-rail-btn[data-tab]").forEach((btn) => {
-      btn.addEventListener("click", () => {
-        const idx = SLIDES.findIndex((s) => s.id === btn.dataset.tab);
-        if (idx >= 0) scrollToSlide(idx);
-      });
-    });
-    document.querySelectorAll("[data-jump]").forEach((btn) => {
-      btn.addEventListener("click", () => scrollToSlide(Number(btn.dataset.jump)));
-    });
+    document.querySelectorAll("[data-goto-slide]").forEach((b) => b.addEventListener("click", () => scrollToSlide(Number(b.dataset.gotoSlide))));
+    document.querySelectorAll(".bk-rail-btn[data-tab]").forEach((b) => b.addEventListener("click", () => {
+      const idx = SLIDES.findIndex((s) => s.id === b.dataset.tab);
+      if (idx >= 0) scrollToSlide(idx);
+    }));
+    document.querySelectorAll("[data-jump]").forEach((b) => b.addEventListener("click", () => scrollToSlide(Number(b.dataset.jump))));
 
     let smoothY = window.scrollY;
     function rafLoop() {
-      const targetY = window.scrollY;
-      smoothY += (targetY - smoothY) * 0.16;
-
+      smoothY += (window.scrollY - smoothY) * 0.14;
       const maxDoc = document.documentElement.scrollHeight - window.innerHeight;
       scrollLineTop.style.width = (maxDoc > 0 ? (smoothY / maxDoc) * 100 : 0) + "%";
 
       if (window.innerWidth > 720) {
-        // 1. Hero smooth 3D scroll choreography (logo rotates & lifts, title expands)
-        const heroH = heroTrack.offsetHeight - window.innerHeight;
-        const hp = heroH > 0 ? Math.min(1, Math.max(0, smoothY / heroH)) : 0;
-        heroIconStage.style.transform = `translate3d(0, ${(-hp * 42).toFixed(1)}px, 0) rotateY(${(hp * 26).toFixed(1)}deg) rotateX(${(hp * 12).toFixed(1)}deg) scale(${(1 + hp * 0.22).toFixed(4)})`;
-        heroTitle.style.letterSpacing = `${(-0.04 + hp * 0.09).toFixed(4)}em`;
-        heroInner.style.transform = `translate3d(0, ${(-hp * 65).toFixed(1)}px, 0) scale(${(1 - hp * 0.08).toFixed(4)})`;
-        heroInner.style.opacity = `${Math.max(0, 1 - hp * 1.15).toFixed(3)}`;
-        heroScrollHint.style.opacity = `${Math.max(0, 0.8 - hp * 3).toFixed(2)}`;
+        // 1. Hero -> Functions smooth cross-morph
+        const heroRange = Math.max(1, heroTrack.offsetHeight - window.innerHeight);
+        const hp = Math.min(1, Math.max(0, smoothY / heroRange));
 
-        // 2. Mandatory 5-Slide Sticky Zoom Demo
+        // Phase 1 (0 -> 0.5): Hero logo zooms smoothly & fades out
+        const p1 = Math.min(1, hp / 0.52);
+        heroLogoWrap.style.transform = `translate3d(0, ${(-p1 * 34).toFixed(1)}px, 0) scale(${(1 + p1 * 0.38).toFixed(4)})`;
+        heroTitle.style.letterSpacing = `${(-0.04 + p1 * 0.1).toFixed(4)}em`;
+        heroLayer.style.transform = `translate3d(0, ${(-p1 * 48).toFixed(1)}px, 0) scale(${(1 + p1 * 0.06).toFixed(4)})`;
+        heroLayer.style.opacity = `${Math.max(0, 1 - p1 * 1.25).toFixed(3)}`;
+        heroLayer.style.pointerEvents = p1 > 0.65 ? "none" : "auto";
+        heroScrollHint.style.opacity = `${Math.max(0, 0.8 - p1 * 2.5).toFixed(2)}`;
+
+        // Phase 2 (0.38 -> 1.0): Functions layer zooms in cleanly from depth, then softens out
+        const p2In = Math.min(1, Math.max(0, (hp - 0.34) / 0.34));
+        const p2Out = Math.min(1, Math.max(0, (hp - 0.82) / 0.18));
+        const emScale = 0.86 + 0.14 * p2In + 0.08 * p2Out;
+        const emOpacity = p2In * (1 - p2Out);
+        emergeLayer.style.opacity = emOpacity.toFixed(3);
+        emergeLayer.style.transform = `translate3d(0, ${(36 * (1 - p2In) - 24 * p2Out).toFixed(1)}px, 0) scale(${emScale.toFixed(4)})`;
+
+        // 2. Sticky 5-Slide App Demo (smooth entry zoom, NO jitter!)
         const dTop = demoTrack.offsetTop;
         const dRange = Math.max(1, demoTrack.offsetHeight - window.innerHeight);
         const dp = Math.min(1, Math.max(0, (smoothY - dTop) / dRange));
         slideProgressFill.style.width = `${(dp * 100).toFixed(2)}%`;
 
-        // Smooth 3D zoom-in when entering the demo + subtle breath on each slide
-        const enterP = Math.min(1, Math.max(0, (smoothY - (dTop - window.innerHeight * 0.65)) / (window.innerHeight * 0.65)));
-        const rotX = 12 * (1 - enterP);
-        const baseScale = 0.88 + 0.12 * enterP;
-        const slideFloat = dp * SLIDES.length;
-        const idx = Math.min(SLIDES.length - 1, Math.floor(slideFloat));
-        const localP = slideFloat - idx; // 0..1 inside current slide
-        const zoomCurve = Math.sin(localP * Math.PI) * 0.025; // gentle zoom highlight in middle of each slide
+        const enterP = Math.min(1, Math.max(0, (smoothY - (dTop - window.innerHeight * 0.55)) / (window.innerHeight * 0.55)));
+        const rotX = 9 * (1 - enterP);
+        const scale = 0.90 + 0.10 * enterP;
+        demoFrame.style.transform = `rotateX(${rotX.toFixed(2)}deg) scale(${scale.toFixed(4)})`;
 
-        if (!demoFrame.classList.contains("zoom-kick")) {
-          demoFrame.style.transform = `rotateX(${rotX.toFixed(2)}deg) scale(${(baseScale + zoomCurve).toFixed(4)})`;
-        }
-
-        if (smoothY >= dTop - 120 && smoothY <= dTop + dRange + 120 && idx !== activeSlide) {
-          activateSlide(idx, true);
+        if (smoothY >= dTop - 80 && smoothY <= dTop + dRange + 80) {
+          const idx = Math.min(SLIDES.length - 1, Math.floor(dp * SLIDES.length));
+          if (idx !== activeSlide) activateSlide(idx);
         }
       }
 
       requestAnimationFrame(rafLoop);
     }
     rafLoop();
+
+    /* Live Auto-Mode 4-step Cycle + Live Benchmark Cycle */
+    const autoSteps = document.querySelectorAll("#autoFlow .auto-step");
+    let autoStepIdx = 0;
+    setInterval(() => {
+      autoStepIdx = (autoStepIdx + 1) % autoSteps.length;
+      autoSteps.forEach((s, i) => s.classList.toggle("lit", i === autoStepIdx));
+    }, 1800);
+
+    const benchRows = document.querySelectorAll("#vizBench .bench-row");
+    const benchStepEl = document.getElementById("benchStep");
+    const benchLblEl = document.getElementById("benchLabel");
+    let bIdx = 0;
+    setInterval(() => {
+      benchRows.forEach((r) => r.classList.remove("testing", "winner"));
+      if (bIdx < 3) {
+        benchRows[bIdx].classList.add("testing");
+        benchStepEl.textContent = `${bIdx + 1}/3`;
+        benchLblEl.textContent = "Тестирую скорость…";
+        bIdx++;
+      } else {
+        benchRows[0].classList.add("winner");
+        benchRows[1].classList.add("winner");
+        benchStepEl.textContent = "OK";
+        benchLblEl.textContent = "Лучший вариант выбран";
+        bIdx = 0;
+      }
+    }, 1100);
 
     /* Word Blur Reveal + Animated Counters */
     document.querySelectorAll("[data-split-words]").forEach((el) => {
@@ -1798,7 +1709,6 @@
     }, { threshold: 0.16 });
     document.querySelectorAll(".reveal").forEach((el) => obs.observe(el));
 
-    /* Smooth scroll to Download + Highlight Flash */
     const dlPanel = document.getElementById("dlPanel");
     document.querySelectorAll(".go-download").forEach((btn) => {
       btn.addEventListener("click", (e) => {
