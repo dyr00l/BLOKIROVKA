@@ -9,7 +9,7 @@
   <meta name="theme-color" content="#050608" />
   <meta property="og:type" content="website" />
   <meta property="og:title" content="BLOKIROVKA | Единый контроль сети для Windows" />
-  <meta property="og:description" content="VPN, Zapret и TgWsProxy в одном окне. Автоматический подбор серверов и профилей, игровой режим и нативный интерфейс." />
+  <meta property="og:description" content="VPN, Zapret и TgWsProxy в одном окне. Автоматический подбор серверов и профилей, игровой режим и нативный интерфейс на Rust." />
   <meta property="og:url" content="https://dyr00l.github.io/BLOKIROVKA/" />
   <meta property="og:image" content="https://dyr00l.github.io/BLOKIROVKA/og.png" />
   <meta name="twitter:card" content="summary_large_image" />
@@ -21,22 +21,15 @@
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet" />
   <style>
     :root {
-      --page-bg: #050608;
-      --page-surface: #0b0d12;
-      --page-card: rgba(16, 19, 25, 0.72);
-      --page-border: rgba(255, 255, 255, 0.08);
-      --page-border-strong: rgba(255, 255, 255, 0.16);
-      --text-main: #f5f7fa;
-      --text-dim: #a9b1c0;
-      --text-faint: #6c7484;
-      --accent: #74d696;
-      --accent-soft: rgba(116, 214, 150, 0.14);
-      --warn: #ecc566;
-      --warn-soft: rgba(236, 197, 102, 0.15);
-      --danger: #ff929f;
-      --danger-soft: rgba(255, 146, 159, 0.14);
+      --bg: #050608;
+      --surface: #0a0c10;
+      --border: rgba(255, 255, 255, 0.08);
+      --border-strong: rgba(255, 255, 255, 0.16);
+      --text: #f4f6fa;
+      --text-dim: #9da6b7;
+      --text-faint: #646c7d;
 
-      /* Exact BLOKIROVKA app palette from src/theme.rs */
+      /* BLOKIROVKA app palette */
       --app-bg: #0B0D11;
       --app-card: #101217;
       --app-card-hover: #161920;
@@ -46,7 +39,15 @@
       --app-text-dim: #C6CCD8;
       --app-text-faint: #8C93A2;
 
-      --ease-apple: cubic-bezier(0.22, 1, 0.36, 1);
+      --accent: #74d696;
+      --accent-2: #4ecdc4;
+      --accent-soft: rgba(116, 214, 150, 0.14);
+      --warn: #ecc566;
+      --warn-soft: rgba(236, 197, 102, 0.16);
+      --danger: #ff929f;
+
+      --ease-out-expo: cubic-bezier(0.16, 1, 0.3, 1);
+      --ease-spring: cubic-bezier(0.22, 1, 0.36, 1);
     }
 
     *, *::before, *::after {
@@ -57,117 +58,135 @@
 
     html {
       scroll-behavior: smooth;
-      background: var(--page-bg);
-      color: var(--text-main);
+      background: var(--bg);
+      color: var(--text);
       font-family: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
       -webkit-font-smoothing: antialiased;
       text-rendering: optimizeLegibility;
-      overflow-x: hidden;
+      overflow-x: clip;
     }
 
     body {
-      background: var(--page-bg);
-      color: var(--text-main);
+      background: var(--bg);
+      color: var(--text);
       line-height: 1.5;
-      overflow-x: hidden;
+      overflow-x: clip;
     }
 
-    a {
-      color: inherit;
-      text-decoration: none;
-    }
+    a { color: inherit; text-decoration: none; }
+    button { font-family: inherit; border: none; background: none; color: inherit; cursor: pointer; }
 
-    button {
-      font-family: inherit;
-      border: none;
-      background: none;
-      color: inherit;
-      cursor: pointer;
-    }
-
-    /* Ambient Studio Backdrop + Interactive Cursor Glow */
-    .studio-bg {
+    /* Subtle tactile film grain overlay (sawiq.org / arcmarumo vibe) */
+    .noise-overlay {
       position: fixed;
       inset: 0;
+      z-index: 2;
       pointer-events: none;
+      opacity: 0.032;
+      background-image: radial-gradient(rgba(255, 255, 255, 0.85) 0.5px, transparent 0.5px);
+      background-size: 3px 3px;
+    }
+
+    /* Fullscreen Interactive Canvas: Glowing Planet + Orbital Rings + Mouse Fluid Particles */
+    #cosmicCanvas {
+      position: fixed;
+      inset: 0;
+      width: 100%;
+      height: 100%;
       z-index: 0;
+      pointer-events: none;
+    }
+
+    /* Smooth Scroll Progress Hairline */
+    .scroll-progress {
+      position: fixed;
+      top: 0;
+      left: 0;
+      height: 2px;
+      width: 0%;
+      z-index: 200;
+      background: linear-gradient(90deg, var(--accent), var(--accent-2), #ffffff);
+      box-shadow: 0 0 12px rgba(116, 214, 150, 0.8);
+      will-change: width;
+    }
+
+    /* Cinematic Preloader Curtain (landonorris / premotio) */
+    .intro-curtain {
+      position: fixed;
+      inset: 0;
+      z-index: 300;
+      background: #040507;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 18px;
+      transition: transform 0.85s var(--ease-out-expo), opacity 0.6s ease;
+    }
+
+    .intro-curtain.done {
+      transform: translateY(-100%);
+      opacity: 0;
+      pointer-events: none;
+    }
+
+    .intro-logo {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      font-size: 16px;
+      font-weight: 700;
+      letter-spacing: 0.22em;
+      color: #ffffff;
+    }
+
+    .intro-logo img {
+      width: 28px;
+      height: 28px;
+      border-radius: 7px;
+    }
+
+    .intro-bar-wrap {
+      width: 180px;
+      height: 2px;
+      background: rgba(255, 255, 255, 0.08);
+      border-radius: 999px;
       overflow: hidden;
     }
 
-    .aurora {
-      position: absolute;
-      border-radius: 50%;
-      filter: blur(130px);
-      opacity: 0.42;
-      will-change: transform;
-      animation: floatAurora 18s ease-in-out infinite alternate;
+    .intro-bar-fill {
+      height: 100%;
+      width: 0%;
+      background: linear-gradient(90deg, var(--accent), #ffffff);
+      box-shadow: 0 0 12px var(--accent);
+      transition: width 0.55s var(--ease-out-expo);
     }
 
-    .aurora-1 {
-      width: 780px;
-      height: 520px;
-      top: -180px;
-      left: 50%;
-      transform: translateX(-65%);
-      background: radial-gradient(circle, rgba(116, 214, 150, 0.24), transparent 70%);
-    }
-
-    .aurora-2 {
-      width: 680px;
-      height: 500px;
-      top: 120px;
-      right: -120px;
-      background: radial-gradient(circle, rgba(94, 165, 255, 0.14), transparent 70%);
-      animation-delay: -6s;
-    }
-
-    .aurora-3 {
-      width: 620px;
-      height: 480px;
-      bottom: -140px;
-      left: -100px;
-      background: radial-gradient(circle, rgba(116, 214, 150, 0.12), transparent 70%);
-      animation-delay: -12s;
-    }
-
-    .cursor-glow {
-      position: fixed;
-      width: 640px;
-      height: 640px;
-      border-radius: 50%;
-      pointer-events: none;
-      z-index: 0;
-      transform: translate(-50%, -50%);
-      background: radial-gradient(circle, rgba(116, 214, 150, 0.08) 0%, rgba(116, 214, 150, 0.02) 40%, transparent 70%);
-      transition: opacity 0.4s ease;
-      opacity: 0;
-    }
-
-    @keyframes floatAurora {
-      0% { transform: translate3d(0, 0, 0) scale(1); }
-      100% { transform: translate3d(40px, 28px, 0) scale(1.08); }
-    }
-
-    /* Full-width Apple-style Sticky Frosted Header */
+    /* Header (sawiq.org minimalism + glass) */
     .site-header {
       position: fixed;
       top: 0;
       left: 0;
       right: 0;
-      z-index: 100;
-      height: 60px;
-      background: rgba(5, 6, 8, 0.72);
-      backdrop-filter: saturate(180%) blur(20px);
-      -webkit-backdrop-filter: saturate(180%) blur(20px);
-      border-bottom: 1px solid rgba(255, 255, 255, 0.07);
-      transition: background 0.3s ease, border-color 0.3s ease;
+      z-index: 120;
+      height: 64px;
+      background: rgba(5, 6, 8, 0.58);
+      backdrop-filter: saturate(180%) blur(22px);
+      -webkit-backdrop-filter: saturate(180%) blur(22px);
+      border-bottom: 1px solid rgba(255, 255, 255, 0.06);
+      transition: background 0.35s ease, border-color 0.35s ease;
+    }
+
+    .site-header.scrolled {
+      background: rgba(5, 6, 8, 0.82);
+      border-bottom-color: rgba(255, 255, 255, 0.1);
     }
 
     .header-inner {
-      max-width: 1200px;
+      max-width: 1240px;
       height: 100%;
       margin: 0 auto;
-      padding: 0 24px;
+      padding: 0 28px;
       display: flex;
       align-items: center;
       justify-content: space-between;
@@ -177,35 +196,54 @@
     .brand {
       display: inline-flex;
       align-items: center;
-      gap: 10px;
+      gap: 11px;
       font-weight: 700;
-      font-size: 15px;
-      letter-spacing: 0.04em;
-      color: var(--text-main);
+      font-size: 14.5px;
+      letter-spacing: 0.08em;
     }
 
     .brand img {
       width: 26px;
       height: 26px;
       border-radius: 7px;
-      display: block;
+      box-shadow: 0 0 18px rgba(116, 214, 150, 0.28);
     }
 
     .nav-links {
       display: flex;
       align-items: center;
-      gap: 28px;
+      gap: 32px;
     }
 
     .nav-links a {
       font-size: 13px;
       font-weight: 500;
       color: var(--text-dim);
-      transition: color 0.2s ease;
+      position: relative;
+      padding: 4px 0;
+      transition: color 0.25s ease;
+    }
+
+    .nav-links a::after {
+      content: "";
+      position: absolute;
+      left: 0;
+      bottom: 0;
+      width: 100%;
+      height: 1px;
+      background: var(--accent);
+      transform: scaleX(0);
+      transform-origin: right;
+      transition: transform 0.35s var(--ease-out-expo);
     }
 
     .nav-links a:hover {
-      color: var(--text-main);
+      color: var(--text);
+    }
+
+    .nav-links a:hover::after {
+      transform: scaleX(1);
+      transform-origin: left;
     }
 
     .header-actions {
@@ -215,51 +253,49 @@
     }
 
     .icon-link {
-      width: 34px;
-      height: 34px;
+      width: 36px;
+      height: 36px;
       border-radius: 999px;
       display: inline-flex;
       align-items: center;
       justify-content: center;
       color: var(--text-dim);
       background: rgba(255, 255, 255, 0.04);
-      border: 1px solid rgba(255, 255, 255, 0.07);
-      transition: all 0.25s var(--ease-apple);
+      border: 1px solid rgba(255, 255, 255, 0.08);
+      transition: transform 0.25s var(--ease-spring), background 0.25s ease, color 0.25s ease, border-color 0.25s ease;
     }
 
     .icon-link:hover {
-      color: var(--text-main);
-      background: rgba(255, 255, 255, 0.1);
-      border-color: rgba(255, 255, 255, 0.18);
-      transform: translateY(-1px);
+      color: #ffffff;
+      background: rgba(116, 214, 150, 0.12);
+      border-color: rgba(116, 214, 150, 0.35);
     }
 
     .lang-switch {
       display: inline-flex;
-      align-items: center;
       padding: 3px;
       border-radius: 999px;
-      background: rgba(255, 255, 255, 0.05);
+      background: rgba(255, 255, 255, 0.04);
       border: 1px solid rgba(255, 255, 255, 0.08);
     }
 
     .lang-btn {
       font-size: 11px;
       font-weight: 600;
-      padding: 4px 10px;
+      padding: 5px 10px;
       border-radius: 999px;
       color: var(--text-dim);
-      transition: all 0.25s var(--ease-apple);
+      transition: all 0.25s var(--ease-spring);
     }
 
     .lang-btn.active {
-      background: var(--text-main);
+      background: #ffffff;
       color: #050608;
     }
 
     .btn-header-cta {
-      height: 34px;
-      padding: 0 16px;
+      height: 36px;
+      padding: 0 18px;
       border-radius: 999px;
       background: var(--accent);
       color: #06130b;
@@ -268,84 +304,124 @@
       display: inline-flex;
       align-items: center;
       gap: 6px;
-      transition: transform 0.25s var(--ease-apple), box-shadow 0.25s ease, filter 0.2s ease;
+      transition: transform 0.25s var(--ease-spring), box-shadow 0.3s ease;
     }
 
     .btn-header-cta:hover {
-      transform: translateY(-1px);
-      box-shadow: 0 8px 24px rgba(116, 214, 150, 0.28);
-      filter: brightness(1.05);
+      box-shadow: 0 0 28px rgba(116, 214, 150, 0.42);
     }
 
-    /* Main Layout */
     main {
       position: relative;
-      z-index: 1;
+      z-index: 3;
     }
 
     .container {
-      max-width: 1160px;
+      max-width: 1240px;
       margin: 0 auto;
-      padding: 0 24px;
+      padding: 0 28px;
     }
 
-    /* Hero Section */
+    /* =========================================================================
+       HERO SECTION (Reflect.app luminous planet horizon + Sawiq editorial type)
+       ========================================================================= */
     .hero {
-      padding: 136px 0 48px;
+      min-height: 94vh;
+      padding: 152px 0 88px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
       text-align: center;
+      position: relative;
     }
 
     .hero-eyebrow {
       display: inline-flex;
       align-items: center;
-      gap: 8px;
-      padding: 6px 14px;
+      gap: 10px;
+      padding: 7px 16px;
       border-radius: 999px;
-      background: rgba(116, 214, 150, 0.08);
-      border: 1px solid rgba(116, 214, 150, 0.22);
+      background: rgba(116, 214, 150, 0.07);
+      border: 1px solid rgba(116, 214, 150, 0.25);
       color: var(--accent);
       font-size: 12px;
       font-weight: 600;
-      letter-spacing: 0.03em;
-      margin-bottom: 24px;
+      letter-spacing: 0.05em;
+      text-transform: uppercase;
+      margin-bottom: 28px;
+      backdrop-filter: blur(12px);
       opacity: 0;
-      transform: translateY(20px);
-      animation: heroFadeUp 0.9s var(--ease-apple) 0.05s forwards;
+      transform: translateY(18px);
+      transition: opacity 0.8s var(--ease-out-expo) 0.15s, transform 0.8s var(--ease-out-expo) 0.15s;
     }
 
-    .hero-dot {
-      width: 6px;
-      height: 6px;
+    body.ready .hero-eyebrow {
+      opacity: 1;
+      transform: translateY(0);
+    }
+
+    .pulse-dot {
+      width: 7px;
+      height: 7px;
       border-radius: 50%;
       background: var(--accent);
-      box-shadow: 0 0 10px var(--accent);
+      box-shadow: 0 0 12px var(--accent);
+      animation: pulseGlow 2.4s ease-in-out infinite;
+    }
+
+    @keyframes pulseGlow {
+      0%, 100% { transform: scale(1); opacity: 1; }
+      50% { transform: scale(1.45); opacity: 0.6; }
     }
 
     .hero-title {
-      font-size: clamp(42px, 6.6vw, 84px);
+      font-size: clamp(44px, 7.2vw, 94px);
       font-weight: 800;
-      line-height: 1.03;
-      letter-spacing: -0.035em;
-      max-width: 920px;
-      margin: 0 auto 22px;
-      background: linear-gradient(180deg, #ffffff 0%, #c9d2e0 100%);
-      -webkit-background-clip: text;
-      -webkit-text-fill-color: transparent;
-      opacity: 0;
-      transform: translateY(28px);
-      animation: heroFadeUp 1s var(--ease-apple) 0.15s forwards;
+      line-height: 0.99;
+      letter-spacing: -0.04em;
+      max-width: 1020px;
+      margin: 0 auto 26px;
     }
 
+    .mask-line {
+      display: block;
+      overflow: hidden;
+      padding-bottom: 0.06em;
+    }
+
+    .mask-line > span {
+      display: inline-block;
+      background: linear-gradient(180deg, #ffffff 15%, #c5d0e0 100%);
+      -webkit-background-clip: text;
+      -webkit-text-fill-color: transparent;
+      transform: translateY(115%);
+      transition: transform 1.05s var(--ease-out-expo);
+    }
+
+    .mask-line.accent-line > span {
+      background: linear-gradient(110deg, #ffffff 10%, var(--accent) 55%, var(--accent-2) 100%);
+      -webkit-background-clip: text;
+      -webkit-text-fill-color: transparent;
+    }
+
+    body.ready .mask-line:nth-child(1) > span { transform: translateY(0); transition-delay: 0.18s; }
+    body.ready .mask-line:nth-child(2) > span { transform: translateY(0); transition-delay: 0.30s; }
+
     .hero-sub {
-      font-size: clamp(16px, 1.8vw, 20px);
+      font-size: clamp(16px, 1.7vw, 20px);
       color: var(--text-dim);
-      max-width: 660px;
-      margin: 0 auto 36px;
-      font-weight: 400;
-      line-height: 1.55;
+      max-width: 650px;
+      margin: 0 auto 42px;
+      line-height: 1.6;
       opacity: 0;
-      transform: translateY(24px);
-      animation: heroFadeUp 1s var(--ease-apple) 0.28s forwards;
+      transform: translateY(22px);
+      transition: opacity 0.95s var(--ease-out-expo) 0.42s, transform 0.95s var(--ease-out-expo) 0.42s;
+    }
+
+    body.ready .hero-sub {
+      opacity: 1;
+      transform: translateY(0);
     }
 
     .hero-cta-row {
@@ -353,115 +429,305 @@
       align-items: center;
       justify-content: center;
       flex-wrap: wrap;
-      gap: 14px;
+      gap: 16px;
+      margin-bottom: 54px;
       opacity: 0;
-      transform: translateY(20px);
-      animation: heroFadeUp 1s var(--ease-apple) 0.4s forwards;
+      transform: translateY(22px);
+      transition: opacity 0.95s var(--ease-out-expo) 0.54s, transform 0.95s var(--ease-out-expo) 0.54s;
     }
 
-    .btn-primary {
-      height: 48px;
-      padding: 0 26px;
+    body.ready .hero-cta-row {
+      opacity: 1;
+      transform: translateY(0);
+    }
+
+    /* Rotating Conic Light-Beam Button (workos / reflect signature) */
+    .beam-btn-wrap {
+      position: relative;
+      padding: 1.5px;
       border-radius: 999px;
-      background: var(--accent);
-      color: #06130b;
+      overflow: hidden;
+      display: inline-flex;
+    }
+
+    .beam-btn-wrap::before {
+      content: "";
+      position: absolute;
+      inset: -120%;
+      background: conic-gradient(from 0deg, transparent 0deg, var(--accent) 70deg, #ffffff 100deg, transparent 150deg);
+      animation: spinBeam 3.6s linear infinite;
+    }
+
+    @keyframes spinBeam {
+      to { transform: rotate(360deg); }
+    }
+
+    .btn-primary-beam {
+      position: relative;
+      z-index: 1;
+      height: 50px;
+      padding: 0 28px;
+      border-radius: 999px;
+      background: linear-gradient(180deg, #13221a 0%, #0b140f 100%);
+      color: #ffffff;
       font-size: 15px;
       font-weight: 600;
       display: inline-flex;
       align-items: center;
-      gap: 9px;
-      transition: transform 0.3s var(--ease-apple), box-shadow 0.3s ease;
+      gap: 10px;
+      transition: background 0.25s ease, color 0.25s ease;
     }
 
-    .btn-primary:hover {
-      transform: translateY(-2px) scale(1.015);
-      box-shadow: 0 14px 36px rgba(116, 214, 150, 0.3);
+    .btn-primary-beam:hover {
+      background: var(--accent);
+      color: #06130b;
     }
 
-    .btn-secondary {
-      height: 48px;
-      padding: 0 24px;
+    .btn-ghost-glass {
+      height: 52px;
+      padding: 0 26px;
       border-radius: 999px;
-      background: rgba(255, 255, 255, 0.05);
+      background: rgba(255, 255, 255, 0.04);
       border: 1px solid rgba(255, 255, 255, 0.12);
-      color: var(--text-main);
+      color: var(--text);
       font-size: 15px;
       font-weight: 500;
       display: inline-flex;
       align-items: center;
-      gap: 8px;
-      transition: all 0.3s var(--ease-apple);
+      gap: 9px;
+      backdrop-filter: blur(12px);
+      transition: all 0.3s var(--ease-spring);
     }
 
-    .btn-secondary:hover {
+    .btn-ghost-glass:hover {
       background: rgba(255, 255, 255, 0.1);
-      border-color: rgba(255, 255, 255, 0.24);
-      transform: translateY(-2px);
+      border-color: rgba(255, 255, 255, 0.26);
     }
 
-    @keyframes heroFadeUp {
-      to { opacity: 1; transform: translateY(0); }
+    .hero-telemetry {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      flex-wrap: wrap;
+      gap: 10px;
+      opacity: 0;
+      transform: translateY(16px);
+      transition: opacity 0.9s var(--ease-out-expo) 0.68s, transform 0.9s var(--ease-out-expo) 0.68s;
     }
 
-    /* Interactive Demo Stage (Apple-style 3D Scroll Choreography) */
-    .demo-section {
-      padding: 24px 0 96px;
+    body.ready .hero-telemetry {
+      opacity: 1;
+      transform: translateY(0);
     }
 
-    .demo-hint {
-      text-align: center;
-      font-size: 12px;
-      font-weight: 500;
-      color: var(--text-faint);
-      margin-bottom: 18px;
-      letter-spacing: 0.04em;
-      text-transform: uppercase;
+    .tele-chip {
+      font-family: "JetBrains Mono", monospace;
+      font-size: 11.5px;
+      color: var(--text-dim);
+      padding: 6px 13px;
+      border-radius: 999px;
+      background: rgba(11, 13, 17, 0.72);
+      border: 1px solid rgba(255, 255, 255, 0.08);
+      backdrop-filter: blur(10px);
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
     }
 
-    .demo-perspective {
-      perspective: 1600px;
+    .tele-chip i {
+      width: 5px;
+      height: 5px;
+      border-radius: 50%;
+      background: var(--accent);
+      display: inline-block;
     }
 
-    .app-stage {
-      transform-origin: center top;
-      will-change: transform;
+    /* =========================================================================
+       SCROLL-DRIVEN STICKY SHOWCASE (bevel.health + workos + eathungrytiger)
+       ========================================================================= */
+    .story-section {
+      padding: 60px 0 110px;
+      position: relative;
+    }
+
+    .story-grid {
+      display: grid;
+      grid-template-columns: 360px minmax(0, 1fr);
+      gap: 44px;
+      align-items: start;
+    }
+
+    .story-chapters {
+      display: flex;
+      flex-direction: column;
+      gap: 24px;
+      padding: 40px 0 60px;
+    }
+
+    .chapter-card {
+      padding: 26px 26px;
       border-radius: 20px;
-      padding: 1px;
-      background: linear-gradient(180deg, rgba(255, 255, 255, 0.18), rgba(255, 255, 255, 0.04) 45%, rgba(116, 214, 150, 0.16));
+      background: rgba(12, 15, 20, 0.52);
+      border: 1px solid rgba(255, 255, 255, 0.06);
+      backdrop-filter: blur(16px);
+      cursor: pointer;
+      transition: all 0.45s var(--ease-out-expo);
+      opacity: 0.46;
+      transform: translateX(0);
+      position: relative;
+      overflow: hidden;
+    }
+
+    .chapter-card::before {
+      content: "";
+      position: absolute;
+      left: 0;
+      top: 18%;
+      bottom: 18%;
+      width: 3px;
+      border-radius: 999px;
+      background: var(--accent);
+      transform: scaleY(0);
+      transition: transform 0.45s var(--ease-out-expo);
+    }
+
+    .chapter-card:hover {
+      opacity: 0.85;
+      border-color: rgba(255, 255, 255, 0.14);
+    }
+
+    .chapter-card.active {
+      opacity: 1;
+      background: rgba(16, 20, 27, 0.84);
+      border-color: rgba(116, 214, 150, 0.34);
+      transform: translateX(6px);
+      box-shadow: 0 20px 50px rgba(0, 0, 0, 0.45), 0 0 36px rgba(116, 214, 150, 0.06);
+    }
+
+    .chapter-card.active::before {
+      transform: scaleY(1);
+    }
+
+    .chapter-num {
+      font-family: "JetBrains Mono", monospace;
+      font-size: 11px;
+      font-weight: 600;
+      color: var(--accent);
+      letter-spacing: 0.08em;
+      margin-bottom: 10px;
+    }
+
+    .chapter-title {
+      font-size: 20px;
+      font-weight: 700;
+      letter-spacing: -0.02em;
+      margin-bottom: 8px;
+    }
+
+    .chapter-desc {
+      font-size: 14px;
+      color: var(--text-dim);
+      line-height: 1.55;
+    }
+
+    /* Sticky Interactive App Stage */
+    .stage-sticky-col {
+      position: sticky;
+      top: 96px;
+      perspective: 1800px;
+    }
+
+    .stage-wrapper {
+      position: relative;
+      transform-style: preserve-3d;
+      will-change: transform;
+      transition: transform 0.18s ease-out;
+    }
+
+    /* Floating Parallax Satellites around the App (eathungrytiger / reflect) */
+    .orbit-pill {
+      position: absolute;
+      z-index: 15;
+      padding: 8px 14px;
+      border-radius: 999px;
+      background: rgba(11, 14, 19, 0.86);
+      border: 1px solid rgba(116, 214, 150, 0.3);
+      backdrop-filter: blur(14px);
+      font-family: "JetBrains Mono", monospace;
+      font-size: 11.5px;
+      font-weight: 600;
+      color: var(--text);
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      box-shadow: 0 16px 40px rgba(0, 0, 0, 0.6), 0 0 24px rgba(116, 214, 150, 0.12);
+      pointer-events: none;
+      will-change: transform;
+      animation: levitate 5.5s ease-in-out infinite alternate;
+    }
+
+    .orbit-pill .dot {
+      width: 6px;
+      height: 6px;
+      border-radius: 50%;
+      background: var(--accent);
+      box-shadow: 0 0 8px var(--accent);
+    }
+
+    .orbit-pill.p1 { top: -18px; right: 26px; animation-delay: 0s; }
+    .orbit-pill.p2 { bottom: -16px; left: 32px; animation-delay: -2.5s; border-color: rgba(78, 205, 196, 0.35); }
+
+    @keyframes levitate {
+      0% { transform: translate3d(0, 0, 24px); }
+      100% { transform: translate3d(0, -10px, 24px); }
+    }
+
+    /* Glowing Border Beam Frame around App Window (workos.com/authkit) */
+    .app-beam-frame {
+      position: relative;
+      padding: 1.5px;
+      border-radius: 21px;
+      overflow: hidden;
+      background: rgba(255, 255, 255, 0.08);
       box-shadow:
-        0 40px 100px rgba(0, 0, 0, 0.78),
-        0 0 80px rgba(116, 214, 150, 0.07);
+        0 44px 110px rgba(0, 0, 0, 0.82),
+        0 0 90px rgba(116, 214, 150, 0.09);
+    }
+
+    .app-beam-frame::before {
+      content: "";
+      position: absolute;
+      inset: -60%;
+      background: conic-gradient(from 0deg, transparent 0deg, rgba(116, 214, 150, 0.65) 55deg, rgba(255, 255, 255, 0.8) 72deg, transparent 110deg, transparent 220deg, rgba(78, 205, 196, 0.45) 275deg, transparent 320deg);
+      animation: spinBeam 9s linear infinite;
+      opacity: 0.72;
     }
 
     /* Real Interactive BLOKIROVKA App Window */
     .app-window {
+      position: relative;
+      z-index: 1;
       background: var(--app-bg);
-      border-radius: 19px;
+      border-radius: 20px;
       overflow: hidden;
       display: flex;
       flex-direction: column;
-      min-height: 620px;
+      min-height: 580px;
       color: var(--app-text);
       user-select: none;
-      position: relative;
     }
 
     .app-titlebar {
-      height: 44px;
+      height: 42px;
       background: #080A0D;
       border-bottom: 1px solid var(--app-stroke);
       padding: 0 14px;
       display: flex;
       align-items: center;
       justify-content: space-between;
-      flex-shrink: 0;
     }
 
-    .titlebar-left {
-      display: flex;
-      align-items: center;
-      gap: 10px;
-    }
+    .titlebar-left { display: flex; align-items: center; gap: 10px; }
 
     .sidebar-toggle-btn {
       width: 28px;
@@ -474,29 +740,22 @@
       transition: background 0.18s, color 0.18s;
     }
 
-    .sidebar-toggle-btn:hover {
-      background: var(--app-card-hover);
-      color: var(--app-text);
-    }
+    .sidebar-toggle-btn:hover { background: var(--app-card-hover); color: var(--app-text); }
 
     .app-brand-mini {
       display: flex;
       align-items: center;
       gap: 8px;
-      font-size: 13px;
+      font-size: 12.5px;
       font-weight: 700;
-      letter-spacing: 0.04em;
+      letter-spacing: 0.05em;
     }
 
-    .app-brand-mini img {
-      width: 18px;
-      height: 18px;
-      border-radius: 4px;
-    }
+    .app-brand-mini img { width: 18px; height: 18px; border-radius: 4px; }
 
     .app-ver-pill {
       font-family: "JetBrains Mono", monospace;
-      font-size: 10.5px;
+      font-size: 10px;
       padding: 2px 7px;
       border-radius: 999px;
       background: rgba(116, 214, 150, 0.1);
@@ -504,212 +763,147 @@
       border: 1px solid rgba(116, 214, 150, 0.22);
     }
 
-    .titlebar-right {
-      display: flex;
-      align-items: center;
-      gap: 6px;
-    }
+    .titlebar-right { display: flex; align-items: center; gap: 5px; }
 
     .win-dot {
-      width: 28px;
-      height: 24px;
+      width: 26px;
+      height: 22px;
       border-radius: 6px;
       display: inline-flex;
       align-items: center;
       justify-content: center;
       color: var(--app-text-faint);
-      font-size: 12px;
-      transition: background 0.15s, color 0.15s;
-    }
-
-    .win-dot:hover {
-      background: var(--app-card-hover);
-      color: var(--app-text);
-    }
-
-    .win-dot.close:hover {
-      background: rgba(255, 146, 159, 0.18);
-      color: var(--danger);
+      font-size: 11px;
     }
 
     .app-body {
       display: flex;
       flex: 1;
-      min-height: 576px;
+      min-height: 538px;
     }
 
-    /* Sidebar */
     .app-sidebar {
-      width: 204px;
+      width: 188px;
       background: #090B0E;
       border-right: 1px solid var(--app-stroke);
-      padding: 14px 10px;
+      padding: 12px 10px;
       display: flex;
       flex-direction: column;
       justify-content: space-between;
-      transition: width 0.28s var(--ease-apple), padding 0.28s var(--ease-apple);
+      transition: width 0.28s var(--ease-spring), padding 0.28s var(--ease-spring);
       flex-shrink: 0;
     }
 
-    .app-sidebar.collapsed {
-      width: 64px;
-      padding: 14px 8px;
-    }
-
+    .app-sidebar.collapsed { width: 60px; padding: 12px 7px; }
     .app-sidebar.collapsed .nav-label,
-    .app-sidebar.collapsed .sidebar-foot-text {
-      display: none;
-    }
+    .app-sidebar.collapsed .sidebar-foot-text { display: none; }
 
-    .app-nav {
-      display: flex;
-      flex-direction: column;
-      gap: 4px;
-    }
+    .app-nav { display: flex; flex-direction: column; gap: 4px; }
 
     .app-nav-item {
-      height: 40px;
-      padding: 0 12px;
+      height: 38px;
+      padding: 0 11px;
       border-radius: 10px;
       display: flex;
       align-items: center;
-      gap: 11px;
-      font-size: 13.5px;
+      gap: 10px;
+      font-size: 13px;
       font-weight: 500;
       color: var(--app-text-faint);
-      transition: all 0.2s var(--ease-apple);
-      position: relative;
+      transition: all 0.22s var(--ease-spring);
       text-align: left;
     }
 
-    .app-nav-item:hover {
-      background: var(--app-card);
-      color: var(--app-text-dim);
-    }
-
+    .app-nav-item:hover { background: var(--app-card); color: var(--app-text-dim); }
     .app-nav-item.active {
       background: rgba(116, 214, 150, 0.12);
       color: var(--app-text);
       font-weight: 600;
     }
-
-    .app-nav-item.active svg {
-      color: var(--accent);
-    }
+    .app-nav-item.active svg { color: var(--accent); }
 
     .nav-status-dot {
       margin-left: auto;
-      width: 7px;
-      height: 7px;
+      width: 6.5px;
+      height: 6.5px;
       border-radius: 50%;
-      background: var(--app-text-faint);
+      background: #434a57;
       transition: background 0.25s ease, box-shadow 0.25s ease;
     }
-
-    .nav-status-dot.ok {
-      background: var(--accent);
-      box-shadow: 0 0 8px rgba(116, 214, 150, 0.7);
-    }
-
-    .nav-status-dot.warn {
-      background: var(--warn);
-      box-shadow: 0 0 8px rgba(236, 197, 102, 0.7);
-    }
-
-    .nav-status-dot.off {
-      background: #434a57;
-    }
+    .nav-status-dot.ok { background: var(--accent); box-shadow: 0 0 8px rgba(116, 214, 150, 0.75); }
+    .nav-status-dot.warn { background: var(--warn); box-shadow: 0 0 8px rgba(236, 197, 102, 0.75); }
 
     .sidebar-foot {
-      padding: 10px;
+      padding: 9px 10px;
       border-radius: 10px;
       background: var(--app-card);
       border: 1px solid var(--app-stroke);
       display: flex;
       align-items: center;
-      gap: 9px;
-      font-size: 12px;
+      gap: 8px;
+      font-size: 11.5px;
       color: var(--app-text-dim);
     }
 
     .sidebar-foot-dot {
-      width: 8px;
-      height: 8px;
+      width: 7px;
+      height: 7px;
       border-radius: 50%;
       background: var(--accent);
       flex-shrink: 0;
     }
 
-    /* Main Content Area inside App */
     .app-content {
       flex: 1;
-      padding: 26px 30px;
+      padding: 22px 24px;
       overflow-y: auto;
       display: flex;
       flex-direction: column;
-      gap: 20px;
-      background: radial-gradient(circle at 80% 0%, rgba(116, 214, 150, 0.04), transparent 55%);
+      gap: 16px;
+      background: radial-gradient(circle at 85% 0%, rgba(116, 214, 150, 0.05), transparent 55%);
     }
 
     .tab-pane {
       display: none;
       flex-direction: column;
-      gap: 20px;
-      animation: paneIn 0.28s var(--ease-apple);
+      gap: 16px;
+      animation: paneMorph 0.38s var(--ease-out-expo);
     }
 
-    .tab-pane.active {
-      display: flex;
-    }
+    .tab-pane.active { display: flex; }
 
-    @keyframes paneIn {
-      from { opacity: 0; transform: translateY(8px); }
-      to { opacity: 1; transform: translateY(0); }
+    @keyframes paneMorph {
+      from { opacity: 0; transform: translateY(10px) scale(0.99); }
+      to { opacity: 1; transform: translateY(0) scale(1); }
     }
 
     .pane-header {
       display: flex;
       align-items: center;
       justify-content: space-between;
-      gap: 16px;
+      gap: 12px;
       flex-wrap: wrap;
     }
 
-    .pane-title {
-      font-size: 24px;
-      font-weight: 700;
-      letter-spacing: -0.02em;
-      color: var(--app-text);
-    }
+    .pane-title { font-size: 21px; font-weight: 700; letter-spacing: -0.02em; }
+    .pane-subtitle { font-size: 12px; color: var(--app-text-faint); margin-top: 2px; }
 
-    .pane-subtitle {
-      font-size: 13px;
-      color: var(--app-text-faint);
-      margin-top: 2px;
-    }
-
-    /* Sub-tabs (Подключение / Маршруты / Параметры) */
     .subtabs {
       display: inline-flex;
-      gap: 6px;
-      padding: 4px;
+      gap: 4px;
+      padding: 3px;
       border-radius: 999px;
       background: var(--app-card);
       border: 1px solid var(--app-stroke);
-      align-self: flex-start;
     }
 
     .subtab-btn {
-      padding: 6px 15px;
+      padding: 5px 13px;
       border-radius: 999px;
-      font-size: 12.5px;
+      font-size: 12px;
       font-weight: 500;
       color: var(--app-text-faint);
-      transition: all 0.2s var(--ease-apple);
-    }
-
-    .subtab-btn:hover {
-      color: var(--app-text-dim);
+      transition: all 0.2s var(--ease-spring);
     }
 
     .subtab-btn.active {
@@ -718,53 +912,40 @@
       font-weight: 600;
     }
 
-    .subpane {
-      display: none;
-      flex-direction: column;
-      gap: 16px;
-    }
+    .subpane { display: none; flex-direction: column; gap: 14px; }
+    .subpane.active { display: flex; }
 
-    .subpane.active {
-      display: flex;
-    }
-
-    /* App Cards & Buttons */
     .app-card {
       background: var(--app-card);
       border: 1px solid var(--app-stroke);
       border-radius: 14px;
-      padding: 16px 18px;
-      transition: border-color 0.2s ease, background 0.2s ease, transform 0.2s var(--ease-apple);
+      padding: 15px 16px;
+      transition: all 0.22s var(--ease-spring);
     }
 
     .app-card.clickable:hover {
       background: var(--app-card-hover);
       border-color: var(--app-stroke-strong);
-      transform: translateY(-1px);
+      transform: translateY(-2px);
     }
 
-    /* Overview Auto Hero */
     .auto-hero-card {
-      background: linear-gradient(135deg, rgba(16, 18, 23, 0.98), rgba(19, 25, 22, 0.92));
+      background: linear-gradient(135deg, rgba(16, 18, 23, 0.98), rgba(18, 26, 22, 0.92));
       border: 1px solid var(--app-stroke);
       border-radius: 16px;
-      padding: 24px;
+      padding: 20px;
       display: flex;
       align-items: center;
       justify-content: space-between;
-      gap: 20px;
+      gap: 16px;
       flex-wrap: wrap;
     }
 
-    .auto-hero-left {
-      display: flex;
-      align-items: center;
-      gap: 18px;
-    }
+    .auto-hero-left { display: flex; align-items: center; gap: 15px; }
 
     .auto-btn-orb {
-      width: 68px;
-      height: 68px;
+      width: 60px;
+      height: 60px;
       border-radius: 50%;
       background: var(--accent-soft);
       border: 2px solid var(--accent);
@@ -772,15 +953,12 @@
       display: flex;
       align-items: center;
       justify-content: center;
-      transition: all 0.3s var(--ease-apple);
-      box-shadow: 0 0 28px rgba(116, 214, 150, 0.22);
+      transition: all 0.3s var(--ease-spring);
+      box-shadow: 0 0 28px rgba(116, 214, 150, 0.24);
       flex-shrink: 0;
     }
 
-    .auto-btn-orb:hover {
-      transform: scale(1.05);
-    }
-
+    .auto-btn-orb:hover { transform: scale(1.06); }
     .auto-btn-orb.manual {
       background: rgba(255, 255, 255, 0.04);
       border-color: var(--app-stroke-strong);
@@ -788,142 +966,54 @@
       box-shadow: none;
     }
 
-    .auto-status-title {
-      font-size: 18px;
-      font-weight: 700;
-      color: var(--app-text);
-    }
-
-    .auto-status-sub {
-      font-size: 13px;
-      color: var(--app-text-dim);
-      margin-top: 3px;
-    }
+    .auto-status-title { font-size: 16.5px; font-weight: 700; }
+    .auto-status-sub { font-size: 12px; color: var(--app-text-dim); margin-top: 2px; }
 
     .pill-btn {
-      height: 36px;
-      padding: 0 16px;
+      height: 34px;
+      padding: 0 14px;
       border-radius: 999px;
-      font-size: 13px;
+      font-size: 12.5px;
       font-weight: 600;
-      display: inline-flex;
-      align-items: center;
-      gap: 7px;
-      border: 1px solid var(--app-stroke-strong);
-      background: #141820;
-      color: var(--app-text);
-      transition: all 0.2s var(--ease-apple);
-    }
-
-    .pill-btn:hover {
-      background: #1b202a;
-      border-color: #3f4756;
-    }
-
-    .pill-btn.primary {
-      background: var(--accent);
-      color: #07140c;
-      border-color: transparent;
-    }
-
-    .pill-btn.primary:hover {
-      filter: brightness(1.06);
-    }
-
-    .pill-btn.active-filter {
-      background: var(--accent-soft);
-      border-color: rgba(116, 214, 150, 0.45);
-      color: var(--accent);
-    }
-
-    .overview-grid {
-      display: grid;
-      grid-template-columns: repeat(3, minmax(0, 1fr));
-      gap: 14px;
-    }
-
-    .module-card {
-      cursor: pointer;
-      display: flex;
-      flex-direction: column;
-      gap: 12px;
-    }
-
-    .module-card-top {
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-    }
-
-    .module-name {
-      font-size: 15px;
-      font-weight: 700;
-      color: var(--app-text);
-    }
-
-    .status-badge {
-      font-size: 11.5px;
-      font-weight: 600;
-      padding: 3px 10px;
-      border-radius: 999px;
       display: inline-flex;
       align-items: center;
       gap: 6px;
+      border: 1px solid var(--app-stroke-strong);
+      background: #141820;
+      color: var(--app-text);
+      transition: all 0.2s var(--ease-spring);
     }
 
-    .status-badge.ok {
-      background: var(--accent-soft);
-      color: var(--accent);
-    }
+    .pill-btn:hover { background: #1c222d; border-color: #454e5e; }
+    .pill-btn.primary { background: var(--accent); color: #06140b; border-color: transparent; }
+    .pill-btn.active-filter { background: var(--accent-soft); border-color: rgba(116, 214, 150, 0.45); color: var(--accent); }
 
-    .status-badge.warn {
-      background: var(--warn-soft);
-      color: var(--warn);
-    }
+    .overview-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
+    .module-card { cursor: pointer; display: flex; flex-direction: column; gap: 10px; }
+    .module-card-top { display: flex; align-items: center; justify-content: space-between; }
+    .module-name { font-size: 14px; font-weight: 700; }
 
-    .status-badge.off {
-      background: rgba(255, 255, 255, 0.05);
-      color: var(--app-text-faint);
+    .status-badge {
+      font-size: 11px;
+      font-weight: 600;
+      padding: 2.5px 9px;
+      border-radius: 999px;
     }
+    .status-badge.ok { background: var(--accent-soft); color: var(--accent); }
+    .status-badge.warn { background: var(--warn-soft); color: var(--warn); }
+    .status-badge.off { background: rgba(255, 255, 255, 0.05); color: var(--app-text-faint); }
 
-    .module-meta {
-      font-size: 12.5px;
-      color: var(--app-text-faint);
-      line-height: 1.45;
-    }
+    .module-meta { font-size: 12px; color: var(--app-text-faint); line-height: 1.45; }
 
-    .repair-bar {
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      gap: 16px;
-      flex-wrap: wrap;
-    }
+    .repair-bar { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+    .repair-log { font-family: "JetBrains Mono", monospace; font-size: 11.5px; color: var(--accent); }
 
-    .repair-log {
-      font-family: "JetBrains Mono", monospace;
-      font-size: 12px;
-      color: var(--accent);
-    }
-
-    /* Power Orb Row inside VPN / Zapret / TgWsProxy */
-    .power-card {
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      gap: 20px;
-      flex-wrap: wrap;
-    }
-
-    .power-left {
-      display: flex;
-      align-items: center;
-      gap: 16px;
-    }
+    .power-card { display: flex; align-items: center; justify-content: space-between; gap: 14px; flex-wrap: wrap; }
+    .power-left { display: flex; align-items: center; gap: 14px; }
 
     .power-orb {
-      width: 58px;
-      height: 58px;
+      width: 52px;
+      height: 52px;
       border-radius: 50%;
       display: flex;
       align-items: center;
@@ -931,7 +1021,7 @@
       border: 2px solid var(--app-stroke-strong);
       background: rgba(255, 255, 255, 0.03);
       color: var(--app-text-faint);
-      transition: all 0.28s var(--ease-apple);
+      transition: all 0.28s var(--ease-spring);
       flex-shrink: 0;
     }
 
@@ -939,382 +1029,318 @@
       border-color: var(--accent);
       background: var(--accent-soft);
       color: var(--accent);
-      box-shadow: 0 0 24px rgba(116, 214, 150, 0.24);
+      box-shadow: 0 0 22px rgba(116, 214, 150, 0.25);
     }
 
     .power-orb.connecting {
       border-color: var(--warn);
       background: var(--warn-soft);
       color: var(--warn);
-      box-shadow: 0 0 24px rgba(236, 197, 102, 0.24);
+      box-shadow: 0 0 22px rgba(236, 197, 102, 0.25);
     }
 
-    .power-state {
-      font-size: 16px;
-      font-weight: 700;
-      color: var(--app-text);
-    }
+    .power-state { font-size: 15px; font-weight: 700; }
+    .power-detail { font-size: 12px; color: var(--app-text-faint); margin-top: 2px; }
+    .power-actions { display: flex; align-items: center; gap: 7px; flex-wrap: wrap; }
 
-    .power-detail {
-      font-size: 12.5px;
-      color: var(--app-text-faint);
-      margin-top: 3px;
-    }
-
-    .power-actions {
-      display: flex;
-      align-items: center;
-      gap: 8px;
-      flex-wrap: wrap;
-    }
-
-    /* Mode / Speed Cards */
-    .cards-3 {
-      display: grid;
-      grid-template-columns: repeat(3, minmax(0, 1fr));
-      gap: 10px;
-    }
+    .cards-3 { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 9px; }
 
     .choice-card {
       background: var(--app-card);
       border: 1px solid var(--app-stroke);
-      border-radius: 12px;
-      padding: 13px 14px;
+      border-radius: 11px;
+      padding: 11px 12px;
       text-align: left;
-      transition: all 0.2s var(--ease-apple);
+      transition: all 0.2s var(--ease-spring);
     }
+    .choice-card:hover { background: var(--app-card-hover); border-color: var(--app-stroke-strong); }
+    .choice-card.selected { border-color: rgba(116, 214, 150, 0.55); background: rgba(116, 214, 150, 0.08); }
+    .choice-title { font-size: 12.5px; font-weight: 600; }
+    .choice-desc { font-size: 11px; color: var(--app-text-faint); margin-top: 2px; }
 
-    .choice-card:hover {
-      border-color: var(--app-stroke-strong);
-      background: var(--app-card-hover);
-    }
-
-    .choice-card.selected {
-      border-color: rgba(116, 214, 150, 0.55);
-      background: rgba(116, 214, 150, 0.08);
-    }
-
-    .choice-title {
-      font-size: 13px;
-      font-weight: 600;
-      color: var(--app-text);
-    }
-
-    .choice-desc {
-      font-size: 11.5px;
-      color: var(--app-text-faint);
-      margin-top: 3px;
-    }
-
-    /* Server / Profile List */
-    .server-grid {
-      display: grid;
-      grid-template-columns: repeat(2, minmax(0, 1fr));
-      gap: 10px;
-    }
+    .server-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 9px; }
 
     .server-item {
       background: var(--app-card);
       border: 1px solid var(--app-stroke);
-      border-radius: 12px;
+      border-radius: 11px;
+      padding: 11px 13px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      text-align: left;
+      transition: all 0.2s var(--ease-spring);
+    }
+    .server-item:hover { background: var(--app-card-hover); border-color: var(--app-stroke-strong); }
+    .server-item.selected { border-color: rgba(116, 214, 150, 0.55); background: rgba(116, 214, 150, 0.08); }
+    .server-name { font-size: 13px; font-weight: 600; }
+    .server-proto { font-family: "JetBrains Mono", monospace; font-size: 10.5px; color: var(--app-text-faint); margin-top: 2px; }
+
+    .ping-tag { font-family: "JetBrains Mono", monospace; font-size: 11.5px; font-weight: 600; color: var(--accent); }
+    .ping-tag.warn { color: var(--warn); }
+    .ping-tag.dead { color: var(--danger); }
+
+    .switch-list { display: flex; flex-direction: column; gap: 9px; }
+    .switch-row {
+      background: var(--app-card);
+      border: 1px solid var(--app-stroke);
+      border-radius: 11px;
       padding: 12px 14px;
       display: flex;
       align-items: center;
       justify-content: space-between;
       gap: 12px;
-      transition: all 0.2s var(--ease-apple);
-      text-align: left;
     }
-
-    .server-item:hover {
-      background: var(--app-card-hover);
-      border-color: var(--app-stroke-strong);
-    }
-
-    .server-item.selected {
-      border-color: rgba(116, 214, 150, 0.55);
-      background: rgba(116, 214, 150, 0.08);
-    }
-
-    .server-name {
-      font-size: 13.5px;
-      font-weight: 600;
-      color: var(--app-text);
-    }
-
-    .server-proto {
-      font-family: "JetBrains Mono", monospace;
-      font-size: 11px;
-      color: var(--app-text-faint);
-      margin-top: 2px;
-    }
-
-    .ping-tag {
-      font-family: "JetBrains Mono", monospace;
-      font-size: 12px;
-      font-weight: 600;
-      color: var(--accent);
-    }
-
-    .ping-tag.warn { color: var(--warn); }
-    .ping-tag.dead { color: var(--danger); }
-
-    /* Switches & Chips */
-    .switch-list {
-      display: flex;
-      flex-direction: column;
-      gap: 10px;
-    }
-
-    .switch-row {
-      background: var(--app-card);
-      border: 1px solid var(--app-stroke);
-      border-radius: 12px;
-      padding: 13px 16px;
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      gap: 14px;
-    }
-
-    .switch-title {
-      font-size: 13.5px;
-      font-weight: 600;
-      color: var(--app-text);
-    }
-
-    .switch-sub {
-      font-size: 12px;
-      color: var(--app-text-faint);
-      margin-top: 2px;
-    }
+    .switch-title { font-size: 13px; font-weight: 600; }
+    .switch-sub { font-size: 11.5px; color: var(--app-text-faint); margin-top: 2px; }
 
     .toggle-pill {
-      width: 42px;
-      height: 24px;
+      width: 40px;
+      height: 22px;
       border-radius: 999px;
       background: #232833;
       position: relative;
       transition: background 0.25s ease;
       flex-shrink: 0;
     }
-
     .toggle-pill::after {
       content: "";
       position: absolute;
       top: 3px;
       left: 3px;
-      width: 18px;
-      height: 18px;
+      width: 16px;
+      height: 16px;
       border-radius: 50%;
       background: #ffffff;
-      transition: transform 0.25s var(--ease-apple);
+      transition: transform 0.25s var(--ease-spring);
     }
+    .toggle-pill.on { background: var(--accent); }
+    .toggle-pill.on::after { transform: translateX(18px); background: #06140b; }
 
-    .toggle-pill.on {
-      background: var(--accent);
-    }
-
-    .toggle-pill.on::after {
-      transform: translateX(18px);
-      background: #06140b;
-    }
-
-    .chips-wrap {
-      display: flex;
-      flex-wrap: wrap;
-      gap: 8px;
-    }
-
+    .chips-wrap { display: flex; flex-wrap: wrap; gap: 8px; }
     .chip {
       font-family: "JetBrains Mono", monospace;
-      font-size: 12px;
-      padding: 6px 12px;
+      font-size: 11.5px;
+      padding: 5px 11px;
       border-radius: 999px;
       background: #141820;
       border: 1px solid var(--app-stroke-strong);
       color: var(--app-text-dim);
-      display: inline-flex;
-      align-items: center;
-      gap: 7px;
       transition: all 0.2s ease;
     }
-
-    .chip.on {
-      background: var(--accent-soft);
-      border-color: rgba(116, 214, 150, 0.45);
-      color: var(--accent);
-    }
+    .chip.on { background: var(--accent-soft); border-color: rgba(116, 214, 150, 0.45); color: var(--accent); }
 
     .log-box {
       background: #07080B;
       border: 1px solid var(--app-stroke);
-      border-radius: 12px;
-      padding: 14px 16px;
+      border-radius: 11px;
+      padding: 13px 14px;
       font-family: "JetBrains Mono", monospace;
-      font-size: 12px;
+      font-size: 11.5px;
       line-height: 1.65;
       color: #a9b3c4;
-      max-height: 280px;
+      max-height: 260px;
       overflow-y: auto;
       white-space: pre-wrap;
     }
 
-    /* Editorial Feature Sections (Apple / Sawiq clean rhythm) */
+    /* =========================================================================
+       SPOTLIGHT BENTO SECTION (sawiq.org + workos + continuance.ai)
+       ========================================================================= */
     .section-block {
-      padding: 96px 0;
+      padding: 110px 0;
+      position: relative;
     }
 
     .section-head {
-      max-width: 680px;
-      margin-bottom: 52px;
+      max-width: 720px;
+      margin-bottom: 56px;
     }
 
     .section-kicker {
-      font-size: 12px;
-      font-weight: 700;
-      letter-spacing: 0.1em;
+      font-family: "JetBrains Mono", monospace;
+      font-size: 11.5px;
+      font-weight: 600;
+      letter-spacing: 0.14em;
       text-transform: uppercase;
       color: var(--accent);
-      margin-bottom: 12px;
+      margin-bottom: 14px;
     }
 
     .section-title {
-      font-size: clamp(30px, 4.2vw, 48px);
-      font-weight: 700;
-      letter-spacing: -0.03em;
-      line-height: 1.1;
-      margin-bottom: 16px;
+      font-size: clamp(32px, 4.6vw, 54px);
+      font-weight: 800;
+      letter-spacing: -0.035em;
+      line-height: 1.06;
+      margin-bottom: 18px;
+      background: linear-gradient(180deg, #ffffff 20%, #b7c2d4 100%);
+      -webkit-background-clip: text;
+      -webkit-text-fill-color: transparent;
     }
 
     .section-lead {
       font-size: 17px;
       color: var(--text-dim);
-      line-height: 1.6;
+      line-height: 1.65;
     }
 
     .bento-grid {
       display: grid;
       grid-template-columns: repeat(12, minmax(0, 1fr));
-      gap: 18px;
+      gap: 20px;
     }
 
-    .bento-card {
-      background: var(--page-card);
-      border: 1px solid var(--page-border);
-      border-radius: 24px;
-      padding: 32px;
-      backdrop-filter: blur(20px);
+    .spotlight-card {
+      --mx: 50%;
+      --my: 50%;
       position: relative;
+      background: rgba(12, 15, 20, 0.72);
+      border: 1px solid rgba(255, 255, 255, 0.08);
+      border-radius: 24px;
+      padding: 34px;
+      backdrop-filter: blur(20px);
       overflow: hidden;
-      transition: transform 0.45s var(--ease-apple), border-color 0.35s ease, box-shadow 0.45s ease;
+      transition: transform 0.45s var(--ease-out-expo), border-color 0.35s ease;
     }
 
-    .bento-card:hover {
-      transform: translateY(-4px);
-      border-color: var(--page-border-strong);
-      box-shadow: 0 24px 60px rgba(0, 0, 0, 0.45);
+    .spotlight-card::before {
+      content: "";
+      position: absolute;
+      inset: 0;
+      background: radial-gradient(460px circle at var(--mx) var(--my), rgba(116, 214, 150, 0.14), transparent 55%);
+      opacity: 0;
+      transition: opacity 0.35s ease;
+      pointer-events: none;
+    }
+
+    .spotlight-card:hover::before {
+      opacity: 1;
+    }
+
+    .spotlight-card:hover {
+      border-color: rgba(116, 214, 150, 0.32);
+      transform: translateY(-5px);
     }
 
     .col-7 { grid-column: span 7; }
     .col-5 { grid-column: span 5; }
-    .col-4 { grid-column: span 4; }
     .col-6 { grid-column: span 6; }
 
     .bento-icon {
-      width: 44px;
-      height: 44px;
-      border-radius: 13px;
+      width: 46px;
+      height: 46px;
+      border-radius: 14px;
       background: rgba(116, 214, 150, 0.1);
-      border: 1px solid rgba(116, 214, 150, 0.24);
+      border: 1px solid rgba(116, 214, 150, 0.26);
       color: var(--accent);
       display: flex;
       align-items: center;
       justify-content: center;
-      margin-bottom: 22px;
+      margin-bottom: 24px;
     }
 
     .bento-title {
-      font-size: 21px;
+      font-size: 22px;
       font-weight: 700;
-      letter-spacing: -0.015em;
+      letter-spacing: -0.02em;
       margin-bottom: 10px;
     }
 
     .bento-text {
       font-size: 15px;
       color: var(--text-dim);
-      line-height: 1.6;
+      line-height: 1.65;
     }
 
-    .spec-pills {
+    /* Live Mini-Equalizer / Latency Bars inside Bento Card */
+    .live-bars {
+      margin-top: 26px;
       display: flex;
-      flex-wrap: wrap;
-      gap: 8px;
-      margin-top: 22px;
+      align-items: flex-end;
+      gap: 6px;
+      height: 42px;
     }
 
+    .live-bar {
+      flex: 1;
+      border-radius: 4px;
+      background: linear-gradient(180deg, var(--accent), rgba(116, 214, 150, 0.16));
+      animation: barPulse 2.2s ease-in-out infinite alternate;
+    }
+
+    @keyframes barPulse {
+      0% { transform: scaleY(0.35); opacity: 0.55; }
+      100% { transform: scaleY(1); opacity: 1; }
+    }
+
+    .spec-pills { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 22px; }
     .spec-pill {
       font-family: "JetBrains Mono", monospace;
       font-size: 11.5px;
-      padding: 5px 11px;
+      padding: 5px 12px;
       border-radius: 999px;
       background: rgba(255, 255, 255, 0.04);
       border: 1px solid rgba(255, 255, 255, 0.09);
       color: var(--text-dim);
     }
 
-    /* Download / Release Section */
+    /* Release Box */
+    .release-frame {
+      position: relative;
+      padding: 1.5px;
+      border-radius: 30px;
+      overflow: hidden;
+      background: rgba(255, 255, 255, 0.08);
+    }
+
+    .release-frame::before {
+      content: "";
+      position: absolute;
+      inset: -80%;
+      background: conic-gradient(from 0deg, transparent 0deg, rgba(116, 214, 150, 0.5) 60deg, transparent 140deg);
+      animation: spinBeam 12s linear infinite;
+    }
+
     .release-box {
-      background: linear-gradient(145deg, rgba(16, 20, 27, 0.9), rgba(10, 13, 18, 0.95));
-      border: 1px solid rgba(255, 255, 255, 0.1);
-      border-radius: 28px;
-      padding: 48px;
+      position: relative;
+      z-index: 1;
+      background: linear-gradient(155deg, rgba(14, 18, 24, 0.96), rgba(8, 10, 14, 0.98));
+      border-radius: 29px;
+      padding: 52px;
       display: grid;
-      grid-template-columns: 1.2fr 1fr;
-      gap: 40px;
+      grid-template-columns: 1.15fr 1fr;
+      gap: 44px;
       align-items: center;
     }
 
-    .download-stack {
-      display: flex;
-      flex-direction: column;
-      gap: 12px;
-    }
+    .download-stack { display: flex; flex-direction: column; gap: 13px; }
 
     .dl-card {
       background: rgba(255, 255, 255, 0.03);
       border: 1px solid rgba(255, 255, 255, 0.1);
-      border-radius: 16px;
-      padding: 18px 20px;
+      border-radius: 18px;
+      padding: 20px 22px;
       display: flex;
       align-items: center;
       justify-content: space-between;
       gap: 16px;
-      transition: all 0.28s var(--ease-apple);
+      transition: all 0.3s var(--ease-out-expo);
     }
 
     .dl-card:hover {
-      background: rgba(116, 214, 150, 0.08);
-      border-color: rgba(116, 214, 150, 0.38);
-      transform: translateY(-2px);
+      background: rgba(116, 214, 150, 0.09);
+      border-color: rgba(116, 214, 150, 0.42);
+      transform: translateX(4px);
     }
 
-    .dl-name {
-      font-size: 16px;
-      font-weight: 700;
-    }
-
-    .dl-meta {
-      font-size: 13px;
-      color: var(--text-dim);
-      margin-top: 2px;
-    }
+    .dl-name { font-size: 16px; font-weight: 700; }
+    .dl-meta { font-size: 13px; color: var(--text-dim); margin-top: 3px; }
 
     .code-snippet {
-      margin-top: 22px;
-      background: #07090c;
-      border: 1px solid rgba(255, 255, 255, 0.08);
+      margin-top: 24px;
+      background: #06070a;
+      border: 1px solid rgba(255, 255, 255, 0.09);
       border-radius: 14px;
       padding: 14px 16px;
       display: flex;
@@ -1322,7 +1348,7 @@
       justify-content: space-between;
       gap: 12px;
       font-family: "JetBrains Mono", monospace;
-      font-size: 12.5px;
+      font-size: 12px;
       color: var(--text-dim);
       overflow-x: auto;
     }
@@ -1330,22 +1356,19 @@
     .copy-btn {
       font-size: 12px;
       font-weight: 600;
-      padding: 6px 12px;
+      padding: 6px 13px;
       border-radius: 8px;
       background: rgba(255, 255, 255, 0.08);
-      color: var(--text-main);
+      color: #ffffff;
       flex-shrink: 0;
-      transition: background 0.2s;
+      transition: background 0.2s ease;
     }
-
-    .copy-btn:hover {
-      background: rgba(255, 255, 255, 0.16);
-    }
+    .copy-btn:hover { background: rgba(116, 214, 150, 0.25); color: var(--accent); }
 
     /* Footer */
     footer {
       border-top: 1px solid rgba(255, 255, 255, 0.07);
-      padding: 42px 0 56px;
+      padding: 44px 0 60px;
       color: var(--text-faint);
       font-size: 13px;
     }
@@ -1358,21 +1381,14 @@
       flex-wrap: wrap;
     }
 
-    .footer-links {
-      display: flex;
-      align-items: center;
-      gap: 22px;
-    }
+    .footer-links { display: flex; align-items: center; gap: 24px; }
+    .footer-links a:hover { color: var(--text); }
 
-    .footer-links a:hover {
-      color: var(--text-main);
-    }
-
-    /* Big Smooth Scroll Reveals */
+    /* Scroll Reveal */
     .reveal {
       opacity: 0;
-      transform: translateY(44px) scale(0.985);
-      transition: opacity 1s var(--ease-apple), transform 1s var(--ease-apple);
+      transform: translateY(48px) scale(0.98);
+      transition: opacity 1s var(--ease-out-expo), transform 1s var(--ease-out-expo);
     }
 
     .reveal.visible {
@@ -1380,30 +1396,45 @@
       transform: translateY(0) scale(1);
     }
 
-    .delay-1 { transition-delay: 0.08s; }
-    .delay-2 { transition-delay: 0.16s; }
-    .delay-3 { transition-delay: 0.24s; }
+    .delay-1 { transition-delay: 0.1s; }
+    .delay-2 { transition-delay: 0.2s; }
 
-    @media (max-width: 960px) {
+    @media (max-width: 1080px) {
+      .story-grid { grid-template-columns: 1fr; }
+      .stage-sticky-col { position: relative; top: 0; }
+      .story-chapters { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); padding: 0; gap: 14px; }
+      .orbit-pill { display: none; }
+    }
+
+    @media (max-width: 820px) {
       .nav-links { display: none; }
+      .story-chapters { grid-template-columns: 1fr; }
       .overview-grid, .cards-3, .server-grid { grid-template-columns: 1fr; }
-      .col-7, .col-5, .col-4, .col-6 { grid-column: span 12; }
+      .col-7, .col-5, .col-6 { grid-column: span 12; }
       .release-box { grid-template-columns: 1fr; padding: 30px; }
-      .app-sidebar { width: 64px; padding: 14px 8px; }
+      .app-sidebar { width: 58px; padding: 12px 6px; }
       .app-sidebar .nav-label, .app-sidebar .sidebar-foot-text { display: none; }
-      .app-content { padding: 20px; }
     }
   </style>
 </head>
 <body>
-  <div class="studio-bg">
-    <div class="aurora aurora-1"></div>
-    <div class="aurora aurora-2"></div>
-    <div class="aurora aurora-3"></div>
-  </div>
-  <div class="cursor-glow" id="cursorGlow"></div>
+  <div class="scroll-progress" id="scrollProgress"></div>
+  <canvas id="cosmicCanvas"></canvas>
+  <div class="noise-overlay"></div>
 
-  <header class="site-header">
+  <!-- Brief Cinematic Curtain Intro -->
+  <div class="intro-curtain" id="introCurtain">
+    <div class="intro-logo">
+      <img src="logo.png" alt="" />
+      <span>BLOKIROVKA</span>
+    </div>
+    <div class="intro-bar-wrap">
+      <div class="intro-bar-fill" id="introBar"></div>
+    </div>
+  </div>
+
+  <!-- Minimal Frosted Header -->
+  <header class="site-header" id="siteHeader">
     <div class="header-inner">
       <a href="#top" class="brand">
         <img src="logo.png" alt="BLOKIROVKA" />
@@ -1411,364 +1442,410 @@
       </a>
 
       <nav class="nav-links">
-        <a href="#demo" data-i18n="navDemo">Демо</a>
+        <a href="#story" data-i18n="navStory">Интерфейс</a>
         <a href="#architecture" data-i18n="navArch">Архитектура</a>
         <a href="#download" data-i18n="navDownload">Скачать</a>
         <a href="https://github.com/dyr00l/BLOKIROVKA" target="_blank" rel="noopener">GitHub</a>
       </nav>
 
       <div class="header-actions">
-        <a href="https://t.me/BLOKIROVKA_APP" target="_blank" rel="noopener" class="icon-link" aria-label="Telegram" title="Telegram">
+        <a href="https://t.me/BLOKIROVKA_APP" target="_blank" rel="noopener" class="icon-link magnetic" aria-label="Telegram" title="Telegram">
           <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="M9.78 18.65l.28-4.23 7.68-6.92c.34-.31-.07-.46-.52-.19L7.74 13.3 3.64 12c-.88-.25-.89-.86.2-1.3l15.97-6.16c.73-.33 1.43.18 1.15 1.3l-2.72 12.81c-.19.91-.74 1.13-1.5.71L12.6 16.3l-1.99 1.93c-.23.23-.42.42-.83.42z"/></svg>
         </a>
-        <a href="https://discord.gg/B86BVyqn6D" target="_blank" rel="noopener" class="icon-link" aria-label="Discord" title="Discord">
+        <a href="https://discord.gg/B86BVyqn6D" target="_blank" rel="noopener" class="icon-link magnetic" aria-label="Discord" title="Discord">
           <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="M20.317 4.37a19.791 19.791 0 0 0-4.885-1.515.074.074 0 0 0-.079.037c-.21.375-.444.864-.608 1.25a18.27 18.27 0 0 0-5.487 0 12.64 12.64 0 0 0-.617-1.25.077.077 0 0 0-.079-.037A19.736 19.736 0 0 0 3.677 4.37a.07.07 0 0 0-.032.027C.533 9.046-.32 13.58.099 18.057a.082.082 0 0 0 .031.057 19.9 19.9 0 0 0 5.993 3.03.078.078 0 0 0 .084-.028c.462-.63.874-1.295 1.226-1.994.021-.041.001-.09-.041-.106a13.107 13.107 0 0 1-1.872-.892.077.077 0 0 1-.008-.128 10.2 10.2 0 0 0 .372-.292.074.074 0 0 1 .077-.01c3.928 1.793 8.18 1.793 12.062 0a.074.074 0 0 1 .078.01c.12.098.246.198.373.292a.077.077 0 0 1-.006.127 12.299 12.299 0 0 1-1.873.892.077.077 0 0 0-.041.107c.36.698.772 1.362 1.225 1.993a.076.076 0 0 0 .084.028 19.839 19.839 0 0 0 6.002-3.03.077.077 0 0 0 .032-.054c.5-5.177-.838-9.674-3.549-13.66a.061.061 0 0 0-.031-.03zM8.02 15.33c-1.183 0-2.157-1.085-2.157-2.419 0-1.333.956-2.419 2.157-2.419 1.21 0 2.176 1.096 2.157 2.42 0 1.333-.956 2.418-2.157 2.418zm7.975 0c-1.183 0-2.157-1.085-2.157-2.419 0-1.333.955-2.419 2.157-2.419 1.21 0 2.176 1.096 2.157 2.42 0 1.333-.946 2.418-2.157 2.418z"/></svg>
         </a>
         <div class="lang-switch">
           <button class="lang-btn active" data-lang="ru">RU</button>
           <button class="lang-btn" data-lang="en">EN</button>
         </div>
-        <a href="#download" class="btn-header-cta" data-i18n="headerDownload">Скачать</a>
+        <a href="#download" class="btn-header-cta magnetic" data-i18n="headerDownload">Скачать</a>
       </div>
     </div>
   </header>
 
   <main id="top">
+    <!-- HERO -->
     <section class="hero">
       <div class="container">
         <div class="hero-eyebrow">
-          <span class="hero-dot"></span>
-          <span data-i18n="heroBadge">Версия v0.1.1 для Windows 10 и 11</span>
+          <span class="pulse-dot"></span>
+          <span data-i18n="heroBadge">Релиз v0.1.1 · Windows 10 и 11</span>
         </div>
-        <h1 class="hero-title" data-i18n="heroTitle">Один центр управления свободным интернетом.</h1>
+
+        <h1 class="hero-title">
+          <span class="mask-line"><span data-i18n="heroLine1">Сеть без границ.</span></span>
+          <span class="mask-line accent-line"><span data-i18n="heroLine2">В одном окне.</span></span>
+        </h1>
+
         <p class="hero-sub" data-i18n="heroSub">
-          BLOKIROVKA заменяет связку VPN, Zapret и TgWsProxy одним нативным приложением. Автоматический подбор серверов и стратегий, ноль лишних окон и мгновенный отклик.
+          BLOKIROVKA объединяет VPN на базе sing-box, встроенный Zapret и TgWsProxy в легком нативном приложении на Rust. Автоматический подбор серверов и стратегий без единого лишнего окна.
         </p>
+
         <div class="hero-cta-row">
-          <a href="https://github.com/dyr00l/BLOKIROVKA/releases/download/v0.1.1/BLOKIROVKA-Setup.exe" class="btn-primary">
-            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
-            <span data-i18n="heroCtaSetup">Скачать установщик</span>
-          </a>
-          <a href="#demo" class="btn-secondary">
-            <span data-i18n="heroCtaDemo">Попробовать интерфейс</span>
+          <div class="beam-btn-wrap magnetic">
+            <a href="https://github.com/dyr00l/BLOKIROVKA/releases/download/v0.1.1/BLOKIROVKA-Setup.exe" class="btn-primary-beam">
+              <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+              <span data-i18n="heroCtaSetup">Скачать установщик</span>
+            </a>
+          </div>
+          <a href="#story" class="btn-ghost-glass magnetic">
+            <span data-i18n="heroCtaDemo">Открыть живое демо</span>
             <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="5" y1="12" x2="19" y2="12"/><polyline points="12 5 19 12 12 19"/></svg>
           </a>
+        </div>
+
+        <div class="hero-telemetry">
+          <span class="tele-chip"><i></i>Rust + egui</span>
+          <span class="tele-chip"><i></i>sing-box 1.14 · VLESS · Hysteria2</span>
+          <span class="tele-chip"><i></i>Embedded WinDivert</span>
+          <span class="tele-chip"><i></i>TgWsProxy :1080</span>
         </div>
       </div>
     </section>
 
-    <!-- Live Interactive App Window -->
-    <section class="demo-section" id="demo">
+    <!-- SCROLL-DRIVEN STICKY 3D APP SHOWCASE -->
+    <section class="story-section" id="story">
       <div class="container">
-        <div class="demo-hint" data-i18n="demoHint">Интерактивное демо приложения. Нажимайте на вкладки, кнопки питания и подбор</div>
-        <div class="demo-perspective">
-          <div class="app-stage" id="appStage">
-            <div class="app-window">
-              <!-- Titlebar -->
-              <div class="app-titlebar">
-                <div class="titlebar-left">
-                  <button class="sidebar-toggle-btn" id="sidebarToggle" title="Свернуть панель">
-                    <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="2"/><line x1="9" y1="3" x2="9" y2="21"/></svg>
-                  </button>
-                  <div class="app-brand-mini">
-                    <img src="logo.png" alt="" />
-                    <span>BLOKIROVKA</span>
-                    <span class="app-ver-pill">v0.1.1</span>
-                  </div>
-                </div>
-                <div class="titlebar-right">
-                  <span class="win-dot">_</span>
-                  <span class="win-dot">[]</span>
-                  <span class="win-dot close">x</span>
-                </div>
-              </div>
+        <div class="story-grid">
+          <!-- Scroll Chapters (bevel.health style) -->
+          <div class="story-chapters" id="storyChapters">
+            <div class="chapter-card active" data-chapter-tab="overview">
+              <div class="chapter-num">01 / OVERVIEW</div>
+              <div class="chapter-title" data-i18n="ch1Title">Режим «Автоматически»</div>
+              <div class="chapter-desc" data-i18n="ch1Desc">Один клик включает оптимальную связку VPN, Zapret и TgWsProxy. При смене сети движок сам подбирает рабочий маршрут.</div>
+            </div>
 
-              <!-- App Body -->
-              <div class="app-body">
-                <!-- Sidebar -->
-                <aside class="app-sidebar" id="appSidebar">
-                  <nav class="app-nav">
-                    <button class="app-nav-item active" data-tab="overview">
-                      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/></svg>
-                      <span class="nav-label" data-app-i18n="tabOverview">Обзор</span>
-                    </button>
-                    <button class="app-nav-item" data-tab="vpn">
-                      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>
-                      <span class="nav-label">VPN</span>
-                      <span class="nav-status-dot ok" id="navDotVpn"></span>
-                    </button>
-                    <button class="app-nav-item" data-tab="zapret">
-                      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg>
-                      <span class="nav-label">Zapret</span>
-                      <span class="nav-status-dot ok" id="navDotZapret"></span>
-                    </button>
-                    <button class="app-nav-item" data-tab="tg">
-                      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="22" y1="2" x2="11" y2="13"/><polygon points="22 2 15 22 11 13 2 9 22 2"/></svg>
-                      <span class="nav-label">TgWsProxy</span>
-                      <span class="nav-status-dot ok" id="navDotTg"></span>
-                    </button>
-                    <button class="app-nav-item" data-tab="settings">
-                      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
-                      <span class="nav-label" data-app-i18n="tabSettings">Настройки</span>
-                    </button>
-                  </nav>
+            <div class="chapter-card" data-chapter-tab="vpn">
+              <div class="chapter-num">02 / VPN · SING-BOX</div>
+              <div class="chapter-title" data-i18n="ch2Title">Умный подбор серверов</div>
+              <div class="chapter-desc" data-i18n="ch2Desc">VLESS Reality, Hysteria2, Trojan и VMess. Нажмите «Подобрать лучший» прямо в демо, чтобы увидеть живой бенчмарк.</div>
+            </div>
 
-                  <div class="sidebar-foot">
-                    <span class="sidebar-foot-dot" id="sidebarFootDot"></span>
-                    <span class="sidebar-foot-text" id="sidebarFootText">Движок активен</span>
-                  </div>
-                </aside>
+            <div class="chapter-card" data-chapter-tab="zapret">
+              <div class="chapter-num">03 / ZAPRET · DPI</div>
+              <div class="chapter-title" data-i18n="ch3Title">Встроенный обход DPI</div>
+              <div class="chapter-desc" data-i18n="ch3Desc">Никаких черных окон консоли и .bat файлов. Переключайте стратегии ALT, домены и фильтры в один клик.</div>
+            </div>
 
-                <!-- App Content -->
-                <div class="app-content">
-                  <!-- TAB: OVERVIEW -->
-                  <div class="tab-pane active" id="pane-overview">
-                    <div class="pane-header">
-                      <div>
-                        <div class="pane-title" data-app-i18n="tabOverview">Обзор</div>
-                        <div class="pane-subtitle" id="overviewSubtitle">Единый статус модулей и автоматическая защита сети</div>
+            <div class="chapter-card" data-chapter-tab="tg">
+              <div class="chapter-num">04 / TGWSPROXY</div>
+              <div class="chapter-title" data-i18n="ch4Title">Telegram без обрывов</div>
+              <div class="chapter-desc" data-i18n="ch4Desc">Локальный мост живет внутри процесса и добавляется в Telegram одной кнопкой через ссылку tg://.</div>
+            </div>
+
+            <div class="chapter-card" data-chapter-tab="settings">
+              <div class="chapter-num">05 / GAME MODE & LOGS</div>
+              <div class="chapter-title" data-i18n="ch5Title">Игровой режим и журнал</div>
+              <div class="chapter-desc" data-i18n="ch5Desc">В полноэкранных играх фоновые пробы ставятся на паузу, чтобы пинг оставался ровным. Все события видны в реальном времени.</div>
+            </div>
+          </div>
+
+          <!-- Sticky Interactive 3D App Window -->
+          <div class="stage-sticky-col">
+            <div class="stage-wrapper" id="stageWrapper">
+              <div class="orbit-pill p1" id="orbitPill1"><span class="dot"></span><span id="orbitText1">VLESS · 41 ms</span></div>
+              <div class="orbit-pill p2" id="orbitPill2"><span class="dot"></span><span id="orbitText2">ALT11 · 0 err</span></div>
+
+              <div class="app-beam-frame">
+                <div class="app-window" id="appWindow">
+                  <div class="app-titlebar">
+                    <div class="titlebar-left">
+                      <button class="sidebar-toggle-btn" id="sidebarToggle" title="Toggle sidebar">
+                        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="2"/><line x1="9" y1="3" x2="9" y2="21"/></svg>
+                      </button>
+                      <div class="app-brand-mini">
+                        <img src="logo.png" alt="" />
+                        <span>BLOKIROVKA</span>
+                        <span class="app-ver-pill">v0.1.1</span>
                       </div>
                     </div>
+                    <div class="titlebar-right">
+                      <span class="win-dot">_</span>
+                      <span class="win-dot">[]</span>
+                      <span class="win-dot">x</span>
+                    </div>
+                  </div>
 
-                    <div class="auto-hero-card">
-                      <div class="auto-hero-left">
-                        <button class="auto-btn-orb" id="btnAutoToggle" title="Переключить Автоматически">
-                          <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M18.36 6.64a9 9 0 1 1-12.73 0"/><line x1="12" y1="2" x2="12" y2="12"/></svg>
+                  <div class="app-body">
+                    <aside class="app-sidebar" id="appSidebar">
+                      <nav class="app-nav">
+                        <button class="app-nav-item active" data-tab="overview">
+                          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/></svg>
+                          <span class="nav-label" data-app-i18n="tabOverview">Обзор</span>
                         </button>
-                        <div>
-                          <div class="auto-status-title" id="autoTitle">Интернет под контролем</div>
-                          <div class="auto-status-sub" id="autoSub">Автоматически: активен сервер Нидерланды и профиль general (ALT11)</div>
-                        </div>
-                      </div>
-                      <button class="pill-btn primary" id="btnAutoLabel">Автоматически: Вкл</button>
-                    </div>
+                        <button class="app-nav-item" data-tab="vpn">
+                          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>
+                          <span class="nav-label">VPN</span>
+                          <span class="nav-status-dot ok" id="navDotVpn"></span>
+                        </button>
+                        <button class="app-nav-item" data-tab="zapret">
+                          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg>
+                          <span class="nav-label">Zapret</span>
+                          <span class="nav-status-dot ok" id="navDotZapret"></span>
+                        </button>
+                        <button class="app-nav-item" data-tab="tg">
+                          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="22" y1="2" x2="11" y2="13"/><polygon points="22 2 15 22 11 13 2 9 22 2"/></svg>
+                          <span class="nav-label">TgWsProxy</span>
+                          <span class="nav-status-dot ok" id="navDotTg"></span>
+                        </button>
+                        <button class="app-nav-item" data-tab="settings">
+                          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
+                          <span class="nav-label" data-app-i18n="tabSettings">Настройки</span>
+                        </button>
+                      </nav>
 
-                    <div class="overview-grid">
-                      <div class="app-card clickable module-card" data-jump="vpn">
-                        <div class="module-card-top">
-                          <span class="module-name">VPN</span>
-                          <span class="status-badge ok" id="ovVpnBadge">Подключено</span>
-                        </div>
-                        <div class="module-meta" id="ovVpnMeta">Нидерланды · VLESS · 41 мс<br />Режим: Раздельный</div>
+                      <div class="sidebar-foot">
+                        <span class="sidebar-foot-dot"></span>
+                        <span class="sidebar-foot-text" id="sidebarFootText">Движок активен</span>
                       </div>
+                    </aside>
 
-                      <div class="app-card clickable module-card" data-jump="zapret">
-                        <div class="module-card-top">
-                          <span class="module-name">Zapret</span>
-                          <span class="status-badge ok" id="ovZapretBadge">Активен</span>
-                        </div>
-                        <div class="module-meta" id="ovZapretMeta">Профиль: general (ALT11)<br />WinDivert встроен · Ошибок: 0</div>
-                      </div>
-
-                      <div class="app-card clickable module-card" data-jump="tg">
-                        <div class="module-card-top">
-                          <span class="module-name">TgWsProxy</span>
-                          <span class="status-badge ok" id="ovTgBadge">Активен</span>
-                        </div>
-                        <div class="module-meta" id="ovTgMeta">Порт: 1080 · Оптимальный<br />Восстановлено: 0</div>
-                      </div>
-                    </div>
-
-                    <div class="app-card repair-bar">
-                      <div>
-                        <div class="switch-title" data-app-i18n="repairTitle">Быстрая диагностика</div>
-                        <div class="switch-sub" id="repairHint">Проверить маршруты, доступность серверов и профили DPI в один клик</div>
-                      </div>
-                      <div style="display:flex;align-items:center;gap:12px;flex-wrap:wrap;">
-                        <span class="repair-log" id="repairStatus"></span>
-                        <button class="pill-btn" id="btnRepair">Починить интернет</button>
-                      </div>
-                    </div>
-                  </div>
-
-                  <!-- TAB: VPN -->
-                  <div class="tab-pane" id="pane-vpn">
-                    <div class="pane-header">
-                      <div>
-                        <div class="pane-title">VPN</div>
-                        <div class="pane-subtitle" data-app-i18n="vpnSub">sing-box движок · VLESS, Hysteria2, Trojan, VMess</div>
-                      </div>
-                      <div class="subtabs" data-subtab-group="vpn">
-                        <button class="subtab-btn active" data-subtab="vpn-conn" data-app-i18n="subConn">Подключение</button>
-                        <button class="subtab-btn" data-subtab="vpn-routes" data-app-i18n="subRoutes">Маршруты</button>
-                        <button class="subtab-btn" data-subtab="vpn-params" data-app-i18n="subParams">Параметры</button>
-                      </div>
-                    </div>
-
-                    <!-- VPN: Подключение -->
-                    <div class="subpane active" id="sub-vpn-conn">
-                      <div class="app-card power-card">
-                        <div class="power-left">
-                          <button class="power-orb on" id="vpnPowerOrb">
-                            <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M18.36 6.64a9 9 0 1 1-12.73 0"/><line x1="12" y1="2" x2="12" y2="12"/></svg>
-                          </button>
+                    <div class="app-content">
+                      <!-- OVERVIEW -->
+                      <div class="tab-pane active" id="pane-overview">
+                        <div class="pane-header">
                           <div>
-                            <div class="power-state" id="vpnPowerState">Подключено</div>
-                            <div class="power-detail" id="vpnPowerDetail">Нидерланды · VLESS · 41 мс</div>
+                            <div class="pane-title" data-app-i18n="tabOverview">Обзор</div>
+                            <div class="pane-subtitle" id="overviewSubtitle">Единый статус модулей и автоматическая защита сети</div>
                           </div>
                         </div>
-                        <div class="power-actions">
-                          <button class="pill-btn" id="btnVpnBench">Подобрать лучший</button>
-                          <button class="pill-btn" id="btnVpnFilter">Показать рабочие</button>
+
+                        <div class="auto-hero-card">
+                          <div class="auto-hero-left">
+                            <button class="auto-btn-orb" id="btnAutoToggle">
+                              <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M18.36 6.64a9 9 0 1 1-12.73 0"/><line x1="12" y1="2" x2="12" y2="12"/></svg>
+                            </button>
+                            <div>
+                              <div class="auto-status-title" id="autoTitle">Интернет под контролем</div>
+                              <div class="auto-status-sub" id="autoSub">Автоматически: сервер Нидерланды и профиль general (ALT11)</div>
+                            </div>
+                          </div>
+                          <button class="pill-btn primary" id="btnAutoLabel">Автоматически: Вкл</button>
                         </div>
-                      </div>
 
-                      <div class="cards-3" id="vpnModes">
-                        <button class="choice-card selected" data-vpn-mode="split">
-                          <div class="choice-title" data-app-i18n="modeSplit">Раздельный</div>
-                          <div class="choice-desc" data-app-i18n="modeSplitDesc">Только выбранные домены</div>
-                        </button>
-                        <button class="choice-card" data-vpn-mode="full">
-                          <div class="choice-title" data-app-i18n="modeFull">Весь трафик</div>
-                          <div class="choice-desc" data-app-i18n="modeFullDesc">Все приложения через туннель</div>
-                        </button>
-                        <button class="choice-card" data-vpn-mode="proxy">
-                          <div class="choice-title" data-app-i18n="modeProxy">Локальный прокси</div>
-                          <div class="choice-desc" data-app-i18n="modeProxyDesc">SOCKS5 / HTTP на 127.0.0.1</div>
-                        </button>
-                      </div>
+                        <div class="overview-grid">
+                          <div class="app-card clickable module-card" data-jump="vpn">
+                            <div class="module-card-top">
+                              <span class="module-name">VPN</span>
+                              <span class="status-badge ok" id="ovVpnBadge">Подключено</span>
+                            </div>
+                            <div class="module-meta" id="ovVpnMeta">Нидерланды · VLESS · 41 мс</div>
+                          </div>
 
-                      <div class="server-grid" id="vpnServerList"></div>
-                    </div>
+                          <div class="app-card clickable module-card" data-jump="zapret">
+                            <div class="module-card-top">
+                              <span class="module-name">Zapret</span>
+                              <span class="status-badge ok" id="ovZapretBadge">Активен</span>
+                            </div>
+                            <div class="module-meta" id="ovZapretMeta">general (ALT11) · Ошибок: 0</div>
+                          </div>
 
-                    <!-- VPN: Маршруты -->
-                    <div class="subpane" id="sub-vpn-routes">
-                      <div class="app-card">
-                        <div class="switch-title" style="margin-bottom:6px;" data-app-i18n="splitDomainsTitle">Домены раздельного туннеля</div>
-                        <div class="switch-sub" style="margin-bottom:14px;" data-app-i18n="splitDomainsSub">Нажмите на домен, чтобы включить или исключить его из VPN маршрута</div>
-                        <div class="chips-wrap" id="vpnDomainChips"></div>
-                      </div>
-                    </div>
-
-                    <!-- VPN: Параметры -->
-                    <div class="subpane" id="sub-vpn-params">
-                      <div class="switch-list" id="vpnParamsList"></div>
-                    </div>
-                  </div>
-
-                  <!-- TAB: ZAPRET -->
-                  <div class="tab-pane" id="pane-zapret">
-                    <div class="pane-header">
-                      <div>
-                        <div class="pane-title">Zapret</div>
-                        <div class="pane-subtitle" data-app-i18n="zapretSub">sonicdpi + встроенный WinDivert без внешних .bat файлов</div>
-                      </div>
-                      <div class="subtabs" data-subtab-group="zapret">
-                        <button class="subtab-btn active" data-subtab="zapret-bypass" data-app-i18n="subBypass">Обход</button>
-                        <button class="subtab-btn" data-subtab="zapret-domains" data-app-i18n="subDomains">Домены</button>
-                        <button class="subtab-btn" data-subtab="zapret-settings" data-app-i18n="subSettings">Настройки</button>
-                      </div>
-                    </div>
-
-                    <!-- Zapret: Обход -->
-                    <div class="subpane active" id="sub-zapret-bypass">
-                      <div class="app-card power-card">
-                        <div class="power-left">
-                          <button class="power-orb on" id="zapretPowerOrb">
-                            <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg>
-                          </button>
-                          <div>
-                            <div class="power-state" id="zapretPowerState">Активен</div>
-                            <div class="power-detail" id="zapretPowerDetail">general (ALT11)   Ошибок: 0</div>
+                          <div class="app-card clickable module-card" data-jump="tg">
+                            <div class="module-card-top">
+                              <span class="module-name">TgWsProxy</span>
+                              <span class="status-badge ok" id="ovTgBadge">Активен</span>
+                            </div>
+                            <div class="module-meta" id="ovTgMeta">Порт: 1080 · Восстановлено: 0</div>
                           </div>
                         </div>
-                        <div class="power-actions">
-                          <button class="pill-btn" id="btnZapretBench">Подобрать лучший</button>
-                          <button class="pill-btn" id="btnZapretFilter">Показать рабочие</button>
-                        </div>
-                      </div>
 
-                      <div class="server-grid" id="zapretProfileList"></div>
-                    </div>
-
-                    <!-- Zapret: Домены -->
-                    <div class="subpane" id="sub-zapret-domains">
-                      <div class="app-card">
-                        <div class="switch-title" style="margin-bottom:6px;" data-app-i18n="zapretDomainsTitle">Активный список хостов Zapret</div>
-                        <div class="switch-sub" style="margin-bottom:14px;" data-app-i18n="zapretDomainsSub">Переключайте сервисы, которые обрабатываются на уровне пакетов</div>
-                        <div class="chips-wrap" id="zapretDomainChips"></div>
-                      </div>
-                    </div>
-
-                    <!-- Zapret: Настройки -->
-                    <div class="subpane" id="sub-zapret-settings">
-                      <div class="app-card">
-                        <div class="switch-title" style="margin-bottom:12px;" data-app-i18n="zapretFlagsTitle">Фильтры и модули обхода</div>
-                        <div class="chips-wrap" id="zapretFlagChips"></div>
-                      </div>
-                    </div>
-                  </div>
-
-                  <!-- TAB: TGWSPROXY -->
-                  <div class="tab-pane" id="pane-tg">
-                    <div class="pane-header">
-                      <div>
-                        <div class="pane-title">TgWsProxy</div>
-                        <div class="pane-subtitle" data-app-i18n="tgSub">Встроенный MTProto / SOCKS5 мост для стабильной работы Telegram</div>
-                      </div>
-                      <div class="subtabs" data-subtab-group="tg">
-                        <button class="subtab-btn active" data-subtab="tg-conn" data-app-i18n="subConn">Подключение</button>
-                        <button class="subtab-btn" data-subtab="tg-cfg" data-app-i18n="subCfg">Настройка</button>
-                      </div>
-                    </div>
-
-                    <div class="subpane active" id="sub-tg-conn">
-                      <div class="app-card power-card">
-                        <div class="power-left">
-                          <button class="power-orb on" id="tgPowerOrb">
-                            <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><line x1="22" y1="2" x2="11" y2="13"/><polygon points="22 2 15 22 11 13 2 9 22 2"/></svg>
-                          </button>
+                        <div class="app-card repair-bar">
                           <div>
-                            <div class="power-state" id="tgPowerState">Активен</div>
-                            <div class="power-detail" id="tgPowerDetail">127.0.0.1:1080   Восстановлено: 0</div>
+                            <div class="switch-title" data-app-i18n="repairTitle">Быстрая диагностика</div>
+                            <div class="switch-sub" id="repairHint">Проверить маршруты, серверы и профили DPI в один клик</div>
+                          </div>
+                          <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;">
+                            <span class="repair-log" id="repairStatus"></span>
+                            <button class="pill-btn" id="btnRepair">Починить интернет</button>
                           </div>
                         </div>
-                        <div class="power-actions">
-                          <button class="pill-btn primary" id="btnTgOpen">Добавить в Telegram</button>
-                          <button class="pill-btn" id="btnTgCopy">Скопировать tg://</button>
+                      </div>
+
+                      <!-- VPN -->
+                      <div class="tab-pane" id="pane-vpn">
+                        <div class="pane-header">
+                          <div>
+                            <div class="pane-title">VPN</div>
+                            <div class="pane-subtitle" data-app-i18n="vpnSub">sing-box движок · VLESS, Hysteria2, Trojan</div>
+                          </div>
+                          <div class="subtabs">
+                            <button class="subtab-btn active" data-subtab="vpn-conn" data-app-i18n="subConn">Подключение</button>
+                            <button class="subtab-btn" data-subtab="vpn-routes" data-app-i18n="subRoutes">Маршруты</button>
+                            <button class="subtab-btn" data-subtab="vpn-params" data-app-i18n="subParams">Параметры</button>
+                          </div>
+                        </div>
+
+                        <div class="subpane active" id="sub-vpn-conn">
+                          <div class="app-card power-card">
+                            <div class="power-left">
+                              <button class="power-orb on" id="vpnPowerOrb">
+                                <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M18.36 6.64a9 9 0 1 1-12.73 0"/><line x1="12" y1="2" x2="12" y2="12"/></svg>
+                              </button>
+                              <div>
+                                <div class="power-state" id="vpnPowerState">Подключено</div>
+                                <div class="power-detail" id="vpnPowerDetail">Нидерланды · VLESS · 41 мс</div>
+                              </div>
+                            </div>
+                            <div class="power-actions">
+                              <button class="pill-btn" id="btnVpnBench">Подобрать лучший</button>
+                              <button class="pill-btn" id="btnVpnFilter">Показать рабочие</button>
+                            </div>
+                          </div>
+
+                          <div class="cards-3">
+                            <button class="choice-card selected" data-vpn-mode="split">
+                              <div class="choice-title" data-app-i18n="modeSplit">Раздельный</div>
+                              <div class="choice-desc" data-app-i18n="modeSplitDesc">Только выбранные домены</div>
+                            </button>
+                            <button class="choice-card" data-vpn-mode="full">
+                              <div class="choice-title" data-app-i18n="modeFull">Весь трафик</div>
+                              <div class="choice-desc" data-app-i18n="modeFullDesc">Все приложения через туннель</div>
+                            </button>
+                            <button class="choice-card" data-vpn-mode="proxy">
+                              <div class="choice-title" data-app-i18n="modeProxy">Локальный прокси</div>
+                              <div class="choice-desc" data-app-i18n="modeProxyDesc">SOCKS5 на 127.0.0.1</div>
+                            </button>
+                          </div>
+
+                          <div class="server-grid" id="vpnServerList"></div>
+                        </div>
+
+                        <div class="subpane" id="sub-vpn-routes">
+                          <div class="app-card">
+                            <div class="switch-title" style="margin-bottom:6px;" data-app-i18n="splitDomainsTitle">Домены раздельного туннеля</div>
+                            <div class="switch-sub" style="margin-bottom:12px;" data-app-i18n="splitDomainsSub">Нажмите на домен, чтобы включить или исключить его из VPN</div>
+                            <div class="chips-wrap" id="vpnDomainChips"></div>
+                          </div>
+                        </div>
+
+                        <div class="subpane" id="sub-vpn-params">
+                          <div class="switch-list" id="vpnParamsList"></div>
                         </div>
                       </div>
 
-                      <div class="cards-3" id="tgSpeeds">
-                        <button class="choice-card" data-tg-speed="eco">
-                          <div class="choice-title" data-app-i18n="tgEco">Экономный</div>
-                          <div class="choice-desc" data-app-i18n="tgEcoDesc">Минимум фоновых соединений</div>
-                        </button>
-                        <button class="choice-card selected" data-tg-speed="opt">
-                          <div class="choice-title" data-app-i18n="tgOpt">Оптимальный</div>
-                          <div class="choice-desc" data-app-i18n="tgOptDesc">Баланс скорости и стабильности</div>
-                        </button>
-                        <button class="choice-card" data-tg-speed="fast">
-                          <div class="choice-title" data-app-i18n="tgFast">Быстрый</div>
-                          <div class="choice-desc" data-app-i18n="tgFastDesc">Максимальный пул потоков</div>
-                        </button>
+                      <!-- ZAPRET -->
+                      <div class="tab-pane" id="pane-zapret">
+                        <div class="pane-header">
+                          <div>
+                            <div class="pane-title">Zapret</div>
+                            <div class="pane-subtitle" data-app-i18n="zapretSub">sonicdpi + встроенный WinDivert</div>
+                          </div>
+                          <div class="subtabs">
+                            <button class="subtab-btn active" data-subtab="zapret-bypass" data-app-i18n="subBypass">Обход</button>
+                            <button class="subtab-btn" data-subtab="zapret-domains" data-app-i18n="subDomains">Домены</button>
+                            <button class="subtab-btn" data-subtab="zapret-settings" data-app-i18n="subSettings">Настройки</button>
+                          </div>
+                        </div>
+
+                        <div class="subpane active" id="sub-zapret-bypass">
+                          <div class="app-card power-card">
+                            <div class="power-left">
+                              <button class="power-orb on" id="zapretPowerOrb">
+                                <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg>
+                              </button>
+                              <div>
+                                <div class="power-state" id="zapretPowerState">Активен</div>
+                                <div class="power-detail" id="zapretPowerDetail">general (ALT11)   Ошибок: 0</div>
+                              </div>
+                            </div>
+                            <div class="power-actions">
+                              <button class="pill-btn" id="btnZapretBench">Подобрать лучший</button>
+                              <button class="pill-btn" id="btnZapretFilter">Показать рабочие</button>
+                            </div>
+                          </div>
+
+                          <div class="server-grid" id="zapretProfileList"></div>
+                        </div>
+
+                        <div class="subpane" id="sub-zapret-domains">
+                          <div class="app-card">
+                            <div class="switch-title" style="margin-bottom:6px;" data-app-i18n="zapretDomainsTitle">Активный список хостов Zapret</div>
+                            <div class="switch-sub" style="margin-bottom:12px;" data-app-i18n="zapretDomainsSub">Переключайте сервисы для пакетного обхода</div>
+                            <div class="chips-wrap" id="zapretDomainChips"></div>
+                          </div>
+                        </div>
+
+                        <div class="subpane" id="sub-zapret-settings">
+                          <div class="app-card">
+                            <div class="switch-title" style="margin-bottom:12px;" data-app-i18n="zapretFlagsTitle">Фильтры и модули обхода</div>
+                            <div class="chips-wrap" id="zapretFlagChips"></div>
+                          </div>
+                        </div>
                       </div>
-                    </div>
 
-                    <div class="subpane" id="sub-tg-cfg">
-                      <div class="switch-list" id="tgSettingsList"></div>
-                    </div>
-                  </div>
+                      <!-- TGWSPROXY -->
+                      <div class="tab-pane" id="pane-tg">
+                        <div class="pane-header">
+                          <div>
+                            <div class="pane-title">TgWsProxy</div>
+                            <div class="pane-subtitle" data-app-i18n="tgSub">Встроенный мост для стабильной работы Telegram</div>
+                          </div>
+                          <div class="subtabs">
+                            <button class="subtab-btn active" data-subtab="tg-conn" data-app-i18n="subConn">Подключение</button>
+                            <button class="subtab-btn" data-subtab="tg-cfg" data-app-i18n="subCfg">Настройка</button>
+                          </div>
+                        </div>
 
-                  <!-- TAB: SETTINGS -->
-                  <div class="tab-pane" id="pane-settings">
-                    <div class="pane-header">
-                      <div>
-                        <div class="pane-title" data-app-i18n="tabSettings">Настройки</div>
-                        <div class="pane-subtitle" data-app-i18n="settingsSub">Права, автозапуск, игровой режим и журнал событий</div>
+                        <div class="subpane active" id="sub-tg-conn">
+                          <div class="app-card power-card">
+                            <div class="power-left">
+                              <button class="power-orb on" id="tgPowerOrb">
+                                <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><line x1="22" y1="2" x2="11" y2="13"/><polygon points="22 2 15 22 11 13 2 9 22 2"/></svg>
+                              </button>
+                              <div>
+                                <div class="power-state" id="tgPowerState">Активен</div>
+                                <div class="power-detail" id="tgPowerDetail">127.0.0.1:1080   Восстановлено: 0</div>
+                              </div>
+                            </div>
+                            <div class="power-actions">
+                              <button class="pill-btn primary" id="btnTgOpen">Добавить в Telegram</button>
+                              <button class="pill-btn" id="btnTgCopy">Скопировать tg://</button>
+                            </div>
+                          </div>
+
+                          <div class="cards-3">
+                            <button class="choice-card" data-tg-speed="eco">
+                              <div class="choice-title" data-app-i18n="tgEco">Экономный</div>
+                              <div class="choice-desc" data-app-i18n="tgEcoDesc">Минимум соединений</div>
+                            </button>
+                            <button class="choice-card selected" data-tg-speed="opt">
+                              <div class="choice-title" data-app-i18n="tgOpt">Оптимальный</div>
+                              <div class="choice-desc" data-app-i18n="tgOptDesc">Баланс скорости</div>
+                            </button>
+                            <button class="choice-card" data-tg-speed="fast">
+                              <div class="choice-title" data-app-i18n="tgFast">Быстрый</div>
+                              <div class="choice-desc" data-app-i18n="tgFastDesc">Максимум потоков</div>
+                            </button>
+                          </div>
+                        </div>
+
+                        <div class="subpane" id="sub-tg-cfg">
+                          <div class="switch-list" id="tgSettingsList"></div>
+                        </div>
                       </div>
-                      <div class="subtabs" data-subtab-group="settings">
-                        <button class="subtab-btn active" data-subtab="settings-main" data-app-i18n="subMain">Основное</button>
-                        <button class="subtab-btn" data-subtab="settings-log" data-app-i18n="subLog">Журнал</button>
+
+                      <!-- SETTINGS -->
+                      <div class="tab-pane" id="pane-settings">
+                        <div class="pane-header">
+                          <div>
+                            <div class="pane-title" data-app-i18n="tabSettings">Настройки</div>
+                            <div class="pane-subtitle" data-app-i18n="settingsSub">Права, автозапуск, игровой режим и журнал</div>
+                          </div>
+                          <div class="subtabs">
+                            <button class="subtab-btn active" data-subtab="settings-main" data-app-i18n="subMain">Основное</button>
+                            <button class="subtab-btn" data-subtab="settings-log" data-app-i18n="subLog">Журнал</button>
+                          </div>
+                        </div>
+
+                        <div class="subpane active" id="sub-settings-main">
+                          <div class="switch-list" id="generalSettingsList"></div>
+                        </div>
+
+                        <div class="subpane" id="sub-settings-log">
+                          <div class="log-box" id="appLogBox"></div>
+                        </div>
                       </div>
-                    </div>
-
-                    <div class="subpane active" id="sub-settings-main">
-                      <div class="switch-list" id="generalSettingsList"></div>
-                    </div>
-
-                    <div class="subpane" id="sub-settings-log">
-                      <div class="log-box" id="appLogBox"></div>
                     </div>
                   </div>
                 </div>
@@ -1779,112 +1856,121 @@
       </div>
     </section>
 
-    <!-- Architecture Bento Grid -->
+    <!-- SPOTLIGHT BENTO ARCHITECTURE -->
     <section class="section-block" id="architecture">
       <div class="container">
         <div class="section-head reveal">
           <div class="section-kicker" data-i18n="archKicker">Архитектура</div>
-          <h2 class="section-title" data-i18n="archTitle">Спроектировано с нуля на Rust.</h2>
+          <h2 class="section-title" data-i18n="archTitle">Инженерия без компромиссов.</h2>
           <p class="section-lead" data-i18n="archLead">
-            Никаких тяжелых веб-оберток на Electron. Нативный интерфейс потребляет минимум оперативной памяти и мгновенно реагирует на смену сети.
+            Нативный бинарник на Rust + egui. Без Electron, без лишних фоновых процессов и без потери кадров в играх.
           </p>
         </div>
 
         <div class="bento-grid">
-          <div class="bento-card col-7 reveal">
+          <div class="spotlight-card col-7 reveal">
             <div class="bento-icon">
               <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>
             </div>
             <h3 class="bento-title" data-i18n="card1Title">VPN на базе sing-box 1.14</h3>
             <p class="bento-text" data-i18n="card1Text">
-              Поддержка VLESS Reality, Hysteria2, Hysteria v1, Trojan, VMess и Shadowsocks. Встроенный бенчмарк измеряет реальную задержку узлов и переключается без замирания интерфейса.
+              Полная поддержка VLESS Reality, Hysteria2, Hysteria v1 с port hopping, Trojan и VMess. Встроенный бенчмарк тестирует реальную доступность узлов в фоне, не блокируя интерфейс.
             </p>
-            <div class="spec-pills">
-              <span class="spec-pill">VLESS Reality</span>
-              <span class="spec-pill">Hysteria2</span>
-              <span class="spec-pill">Split Tunneling</span>
-              <span class="spec-pill">TUN / SOCKS5</span>
+            <div class="live-bars" aria-hidden="true">
+              <span class="live-bar" style="height:45%;animation-delay:0s"></span>
+              <span class="live-bar" style="height:82%;animation-delay:0.2s"></span>
+              <span class="live-bar" style="height:60%;animation-delay:0.4s"></span>
+              <span class="live-bar" style="height:95%;animation-delay:0.1s"></span>
+              <span class="live-bar" style="height:54%;animation-delay:0.5s"></span>
+              <span class="live-bar" style="height:78%;animation-delay:0.3s"></span>
+              <span class="live-bar" style="height:68%;animation-delay:0.6s"></span>
+              <span class="live-bar" style="height:90%;animation-delay:0.15s"></span>
+              <span class="live-bar" style="height:50%;animation-delay:0.45s"></span>
+              <span class="live-bar" style="height:85%;animation-delay:0.25s"></span>
             </div>
           </div>
 
-          <div class="bento-card col-5 reveal delay-1">
+          <div class="spotlight-card col-5 reveal delay-1">
             <div class="bento-icon">
               <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg>
             </div>
             <h3 class="bento-title" data-i18n="card2Title">Встроенный Zapret</h3>
             <p class="bento-text" data-i18n="card2Text">
-              Никаких черных окон консоли и .bat скриптов. Движок сам парсит стратегии, подставляет списки доменов и освобождает WinDivert при конфликтах с античитами.
+              Движок sonicdpi работает прямо внутри процесса. Никаких .bat файлов, конфликтов с античитами и висящих консолей.
             </p>
             <div class="spec-pills">
               <span class="spec-pill">sonicdpi</span>
               <span class="spec-pill">WinDivert</span>
               <span class="spec-pill">ALT Profiles</span>
+              <span class="spec-pill">Job Object</span>
             </div>
           </div>
 
-          <div class="bento-card col-6 reveal">
+          <div class="spotlight-card col-6 reveal">
             <div class="bento-icon">
               <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="6" width="20" height="12" rx="2"/><line x1="6" y1="12" x2="10" y2="12"/><line x1="8" y1="10" x2="8" y2="14"/><line x1="15" y1="13" x2="15.01" y2="13"/><line x1="18" y1="11" x2="18.01" y2="11"/></svg>
             </div>
             <h3 class="bento-title" data-i18n="card3Title">Умный игровой режим</h3>
             <p class="bento-text" data-i18n="card3Text">
-              Когда вы запускаете полноэкранную игру, BLOKIROVKA приостанавливает фоновые пробы, не трогая активный голосовой чат и не добавляя скачков пинга.
+              Когда вы запускаете полноэкранную игру, BLOKIROVKA ставит фоновые проверки на паузу. Discord и обход продолжают работать, а пинг остается стабильным.
             </p>
           </div>
 
-          <div class="bento-card col-6 reveal delay-1">
+          <div class="spotlight-card col-6 reveal delay-1">
             <div class="bento-icon">
               <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="22" y1="2" x2="11" y2="13"/><polygon points="22 2 15 22 11 13 2 9 22 2"/></svg>
             </div>
-            <h3 class="bento-title" data-i18n="card4Title">TgWsProxy внутри процесса</h3>
+            <h3 class="bento-title" data-i18n="card4Title">TgWsProxy и автоподбор</h3>
             <p class="bento-text" data-i18n="card4Text">
-              Локальный прокси для Telegram запускается как часть приложения и подключается по одной кнопке через ссылку tg:// без сторонних утилит.
+              Встроенный мост для Telegram запускается вместе с приложением и автоматически восстанавливается при смене Wi-Fi или кабельной сети.
             </p>
           </div>
         </div>
       </div>
     </section>
 
-    <!-- Release / Download Section -->
+    <!-- DOWNLOAD SECTION -->
     <section class="section-block" id="download">
       <div class="container">
-        <div class="release-box reveal">
-          <div>
-            <div class="section-kicker" data-i18n="dlKicker">Релиз v0.1.1</div>
-            <h2 class="section-title" style="margin-bottom:14px;" data-i18n="dlTitle">Готово к запуску на Windows.</h2>
-            <p class="section-lead" data-i18n="dlLead">
-              Выберите нативный установщик Windows 11 или портативный архив без установки. Все проверки целостности и SHA-256 выполняются автоматически.
-            </p>
-            <div class="code-snippet">
-              <code>git clone https://github.com/dyr00l/BLOKIROVKA.git && cargo build --release</code>
-              <button class="copy-btn" id="btnCopyBuild" data-i18n="copyBtn">Копировать</button>
+        <div class="release-frame reveal">
+          <div class="release-box">
+            <div>
+              <div class="section-kicker" data-i18n="dlKicker">Релиз v0.1.1</div>
+              <h2 class="section-title" style="margin-bottom:16px;" data-i18n="dlTitle">Установите за 10 секунд.</h2>
+              <p class="section-lead" data-i18n="dlLead">
+                Доступен нативный установщик Windows 11 и портативный архив. Все внешние компоненты проверяются по SHA-256.
+              </p>
+              <div class="code-snippet">
+                <code>git clone https://github.com/dyr00l/BLOKIROVKA.git && cargo build --release</code>
+                <button class="copy-btn" id="btnCopyBuild" data-i18n="copyBtn">Копировать</button>
+              </div>
             </div>
-          </div>
 
-          <div class="download-stack">
-            <a href="https://github.com/dyr00l/BLOKIROVKA/releases/download/v0.1.1/BLOKIROVKA-Setup.exe" class="dl-card">
-              <div>
-                <div class="dl-name">BLOKIROVKA-Setup.exe</div>
-                <div class="dl-meta" data-i18n="dlSetupMeta">Нативный установщик Windows · 12.4 MB</div>
-              </div>
-              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="var(--accent)" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
-            </a>
+            <div class="download-stack">
+              <a href="https://github.com/dyr00l/BLOKIROVKA/releases/download/v0.1.1/BLOKIROVKA-Setup.exe" class="dl-card">
+                <div>
+                  <div class="dl-name">BLOKIROVKA-Setup.exe</div>
+                  <div class="dl-meta" data-i18n="dlSetupMeta">Нативный установщик Windows · 12.4 MB</div>
+                </div>
+                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="var(--accent)" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+              </a>
 
-            <a href="https://github.com/dyr00l/BLOKIROVKA/releases/download/v0.1.1/BLOKIROVKA-Portable.zip" class="dl-card">
-              <div>
-                <div class="dl-name">BLOKIROVKA-Portable.zip</div>
-                <div class="dl-meta" data-i18n="dlPortMeta">Портативная сборка x64 · 5.3 MB</div>
-              </div>
-              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="var(--accent)" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
-            </a>
+              <a href="https://github.com/dyr00l/BLOKIROVKA/releases/download/v0.1.1/BLOKIROVKA-Portable.zip" class="dl-card">
+                <div>
+                  <div class="dl-name">BLOKIROVKA-Portable.zip</div>
+                  <div class="dl-meta" data-i18n="dlPortMeta">Портативная сборка x64 · 5.3 MB</div>
+                </div>
+                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="var(--accent)" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+              </a>
 
-            <a href="https://github.com/dyr00l/BLOKIROVKA/releases" target="_blank" rel="noopener" class="dl-card">
-              <div>
-                <div class="dl-name" data-i18n="dlAllTitle">Все релизы на GitHub</div>
-                <div class="dl-meta" data-i18n="dlAllMeta">История изменений и контрольные суммы</div>
-              </div>
-              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="7" y1="17" x2="17" y2="7"/><polyline points="7 7 17 7 17 17"/></svg>
-            </a>
+              <a href="https://github.com/dyr00l/BLOKIROVKA/releases" target="_blank" rel="noopener" class="dl-card">
+                <div>
+                  <div class="dl-name" data-i18n="dlAllTitle">Все релизы на GitHub</div>
+                  <div class="dl-meta" data-i18n="dlAllMeta">История версий и исходный код</div>
+                </div>
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="7" y1="17" x2="17" y2="7"/><polyline points="7 7 17 7 17 17"/></svg>
+              </a>
+            </div>
           </div>
         </div>
       </div>
@@ -1904,93 +1990,275 @@
 
   <script>
     /* =========================================================================
-       1. Cursor Glow & Smooth Scroll-Driven 3D Stage Animation
+       1. Cinematic Preloader Curtain
        ========================================================================= */
-    const cursorGlow = document.getElementById("cursorGlow");
+    const introBar = document.getElementById("introBar");
+    const introCurtain = document.getElementById("introCurtain");
+    requestAnimationFrame(() => { introBar.style.width = "100%"; });
+    setTimeout(() => {
+      introCurtain.classList.add("done");
+      document.body.classList.add("ready");
+    }, 520);
+
+    /* =========================================================================
+       2. Interactive Cosmic Canvas (reflect.app luminous planet + auros.global fluid field)
+       ========================================================================= */
+    const canvas = document.getElementById("cosmicCanvas");
+    const ctx = canvas.getContext("2d");
+    let cw = 0, ch = 0, dpr = 1;
+    const mouse = { x: -9999, y: -9999, tx: -9999, ty: -9999, vx: 0, vy: 0 };
+    let scrollY = 0;
+
+    const particles = [];
+    const PARTICLE_COUNT = 88;
+
+    function resizeCanvas() {
+      dpr = Math.min(window.devicePixelRatio || 1, 2);
+      cw = window.innerWidth;
+      ch = window.innerHeight;
+      canvas.width = cw * dpr;
+      canvas.height = ch * dpr;
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      if (particles.length === 0) {
+        for (let i = 0; i < PARTICLE_COUNT; i++) {
+          particles.push({
+            x: Math.random() * cw,
+            y: Math.random() * ch,
+            vx: (Math.random() - 0.5) * 0.32,
+            vy: (Math.random() - 0.5) * 0.32,
+            r: 1 + Math.random() * 1.8,
+            alpha: 0.25 + Math.random() * 0.55
+          });
+        }
+      }
+    }
+
+    window.addEventListener("resize", resizeCanvas);
+    resizeCanvas();
+
     window.addEventListener("pointermove", (e) => {
-      cursorGlow.style.opacity = "1";
-      cursorGlow.style.left = e.clientX + "px";
-      cursorGlow.style.top = e.clientY + "px";
+      mouse.vx = e.clientX - mouse.tx;
+      mouse.vy = e.clientY - mouse.ty;
+      mouse.tx = e.clientX;
+      mouse.ty = e.clientY;
     });
 
-    const appStage = document.getElementById("appStage");
-    let targetProgress = 0;
-    let currentProgress = 0;
+    let t = 0;
+    function drawCosmic() {
+      t += 0.008;
+      mouse.x += (mouse.tx - mouse.x) * 0.12;
+      mouse.y += (mouse.ty - mouse.y) * 0.12;
 
-    function updateScrollStage() {
-      const rect = appStage.getBoundingClientRect();
-      const vh = window.innerHeight || 800;
-      const raw = (vh * 0.85 - rect.top) / (vh * 0.55);
-      targetProgress = Math.max(0, Math.min(1, raw));
+      ctx.clearRect(0, 0, cw, ch);
+
+      // Luminous Planet + Tilted Orbital Rings (reflect.app inspired)
+      const px = cw * 0.5 + (mouse.x > 0 ? (mouse.x - cw * 0.5) * -0.025 : 0);
+      const py = ch * 0.56 - scrollY * 0.18 + (mouse.y > 0 ? (mouse.y - ch * 0.5) * -0.025 : 0);
+      const planetR = Math.min(cw, ch) * 0.31;
+
+      // Outer atmospheric corona glow
+      const corona = ctx.createRadialGradient(px, py - planetR * 0.38, planetR * 0.2, px, py, planetR * 1.9);
+      corona.addColorStop(0, "rgba(116, 214, 150, 0.24)");
+      corona.addColorStop(0.35, "rgba(78, 205, 196, 0.10)");
+      corona.addColorStop(0.7, "rgba(18, 32, 28, 0.04)");
+      corona.addColorStop(1, "rgba(5, 6, 8, 0)");
+      ctx.fillStyle = corona;
+      ctx.beginPath();
+      ctx.arc(px, py, planetR * 1.9, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Tilted glowing orbital ring behind/around planet
+      ctx.save();
+      ctx.translate(px, py);
+      ctx.rotate(-0.18 + Math.sin(t * 0.5) * 0.03);
+      ctx.scale(1, 0.28);
+      ctx.beginPath();
+      ctx.arc(0, 0, planetR * 1.52, 0, Math.PI * 2);
+      ctx.strokeStyle = "rgba(116, 214, 150, 0.22)";
+      ctx.lineWidth = 1.6;
+      ctx.stroke();
+
+      // Orbiting luminous satellite dot
+      const satX = Math.cos(t * 1.1) * planetR * 1.52;
+      const satY = Math.sin(t * 1.1) * planetR * 1.52;
+      ctx.fillStyle = "#74d696";
+      ctx.shadowColor = "#74d696";
+      ctx.shadowBlur = 18;
+      ctx.beginPath();
+      ctx.arc(satX, satY, 4.5, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+
+      // Obsidian Planet Body with glowing emerald top crescent
+      ctx.save();
+      const bodyGrad = ctx.createRadialGradient(px, py - planetR * 0.72, planetR * 0.1, px, py, planetR);
+      bodyGrad.addColorStop(0, "rgba(116, 214, 150, 0.28)");
+      bodyGrad.addColorStop(0.28, "rgba(13, 21, 19, 0.94)");
+      bodyGrad.addColorStop(1, "rgba(5, 6, 8, 0.99)");
+      ctx.fillStyle = bodyGrad;
+      ctx.beginPath();
+      ctx.arc(px, py, planetR, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Crisp luminous crescent arc on top rim
+      ctx.strokeStyle = "rgba(116, 214, 150, 0.55)";
+      ctx.lineWidth = 1.8;
+      ctx.shadowColor = "rgba(116, 214, 150, 0.9)";
+      ctx.shadowBlur = 22;
+      ctx.beginPath();
+      ctx.arc(px, py, planetR, Math.PI * 1.12, Math.PI * 1.88);
+      ctx.stroke();
+      ctx.restore();
+
+      // Interactive Fluid Particle Field (auros.global inspired)
+      for (let i = 0; i < particles.length; i++) {
+        const p = particles[i];
+        const dx = p.x - mouse.x;
+        const dy = p.y - mouse.y;
+        const dist = Math.hypot(dx, dy);
+
+        if (dist < 170 && dist > 0.1) {
+          const force = (1 - dist / 170) * 1.35;
+          p.vx += (dx / dist) * force * 0.16;
+          p.vy += (dy / dist) * force * 0.16;
+        }
+
+        p.vx *= 0.96;
+        p.vy *= 0.96;
+        p.x += p.vx + Math.sin(t + i) * 0.12;
+        p.y += p.vy + Math.cos(t + i) * 0.1;
+
+        if (p.x < -20) p.x = cw + 20;
+        if (p.x > cw + 20) p.x = -20;
+        if (p.y < -20) p.y = ch + 20;
+        if (p.y > ch + 20) p.y = -20;
+
+        // Draw particle
+        ctx.fillStyle = `rgba(180, 238, 204, ${p.alpha})`;
+        ctx.beginPath();
+        ctx.arc(p.x, p.y, p.r, 0, Math.PI * 2);
+        ctx.fill();
+
+        // Connect near cursor with delicate emerald light threads
+        if (dist < 185) {
+          ctx.strokeStyle = `rgba(116, 214, 150, ${(1 - dist / 185) * 0.28})`;
+          ctx.lineWidth = 1;
+          ctx.beginPath();
+          ctx.moveTo(p.x, p.y);
+          ctx.lineTo(mouse.x, mouse.y);
+          ctx.stroke();
+        }
+      }
+
+      requestAnimationFrame(drawCosmic);
     }
+    drawCosmic();
 
-    function animateStage() {
-      currentProgress += (targetProgress - currentProgress) * 0.1;
-      const scale = 0.93 + 0.07 * currentProgress;
-      const rotX = 7.5 * (1 - currentProgress);
-      const transY = 18 * (1 - currentProgress);
-      appStage.style.transform = `translate3d(0, ${transY.toFixed(2)}px, 0) rotateX(${rotX.toFixed(2)}deg) scale(${scale.toFixed(4)})`;
-      requestAnimationFrame(animateStage);
-    }
+    /* =========================================================================
+       3. Magnetic Buttons, Spotlight Cards & Scroll Progress
+       ========================================================================= */
+    document.querySelectorAll(".magnetic").forEach((el) => {
+      el.addEventListener("pointermove", (e) => {
+        const r = el.getBoundingClientRect();
+        const dx = (e.clientX - (r.left + r.width / 2)) * 0.2;
+        const dy = (e.clientY - (r.top + r.height / 2)) * 0.2;
+        el.style.transform = `translate3d(${dx}px, ${dy}px, 0)`;
+      });
+      el.addEventListener("pointerleave", () => {
+        el.style.transform = "translate3d(0, 0, 0)";
+      });
+    });
 
-    window.addEventListener("scroll", updateScrollStage, { passive: true });
-    window.addEventListener("resize", updateScrollStage);
-    updateScrollStage();
-    animateStage();
+    document.querySelectorAll(".spotlight-card").forEach((card) => {
+      card.addEventListener("pointermove", (e) => {
+        const r = card.getBoundingClientRect();
+        card.style.setProperty("--mx", (e.clientX - r.left) + "px");
+        card.style.setProperty("--my", (e.clientY - r.top) + "px");
+      });
+    });
 
-    /* Reveal Observer */
+    // Subtle 3D tilt on Sticky App Window following cursor
+    const stageWrapper = document.getElementById("stageWrapper");
+    stageWrapper.addEventListener("pointermove", (e) => {
+      const r = stageWrapper.getBoundingClientRect();
+      const nx = (e.clientX - r.left) / r.width - 0.5;
+      const ny = (e.clientY - r.top) / r.height - 0.5;
+      stageWrapper.style.transform = `rotateX(${(-ny * 4.5).toFixed(2)}deg) rotateY(${(nx * 5).toFixed(2)}deg)`;
+    });
+    stageWrapper.addEventListener("pointerleave", () => {
+      stageWrapper.style.transform = "rotateX(0deg) rotateY(0deg)";
+    });
+
+    const scrollProgressEl = document.getElementById("scrollProgress");
+    const siteHeader = document.getElementById("siteHeader");
+    window.addEventListener("scroll", () => {
+      scrollY = window.scrollY;
+      const maxScroll = document.documentElement.scrollHeight - window.innerHeight;
+      scrollProgressEl.style.width = (maxScroll > 0 ? (scrollY / maxScroll) * 100 : 0) + "%";
+      siteHeader.classList.toggle("scrolled", scrollY > 24);
+    }, { passive: true });
+
+    // Scroll Reveal Observer
     const revealObs = new IntersectionObserver((entries) => {
       entries.forEach((entry) => {
-        if (entry.isIntersecting) {
-          entry.target.classList.add("visible");
-        }
+        if (entry.isIntersecting) entry.target.classList.add("visible");
       });
-    }, { threshold: 0.12 });
+    }, { threshold: 0.14 });
     document.querySelectorAll(".reveal").forEach((el) => revealObs.observe(el));
 
     /* =========================================================================
-       2. Bilingual Dictionary (Page + Interactive App Demo)
+       4. Bilingual Dictionary & Interactive BLOKIROVKA App State
        ========================================================================= */
     let lang = "ru";
     const i18n = {
       ru: {
-        navDemo: "Демо",
+        navStory: "Интерфейс",
         navArch: "Архитектура",
         navDownload: "Скачать",
         headerDownload: "Скачать",
-        heroBadge: "Версия v0.1.1 для Windows 10 и 11",
-        heroTitle: "Один центр управления свободным интернетом.",
-        heroSub: "BLOKIROVKA заменяет связку VPN, Zapret и TgWsProxy одним нативным приложением. Автоматический подбор серверов и стратегий, ноль лишних окон и мгновенный отклик.",
+        heroBadge: "Релиз v0.1.1 · Windows 10 и 11",
+        heroLine1: "Сеть без границ.",
+        heroLine2: "В одном окне.",
+        heroSub: "BLOKIROVKA объединяет VPN на базе sing-box, встроенный Zapret и TgWsProxy в легком нативном приложении на Rust. Автоматический подбор серверов и стратегий без единого лишнего окна.",
         heroCtaSetup: "Скачать установщик",
-        heroCtaDemo: "Попробовать интерфейс",
-        demoHint: "Интерактивное демо приложения. Нажимайте на вкладки, кнопки питания и подбор",
+        heroCtaDemo: "Открыть живое демо",
+        ch1Title: "Режим «Автоматически»",
+        ch1Desc: "Один клик включает оптимальную связку VPN, Zapret и TgWsProxy. При смене сети движок сам подбирает рабочий маршрут.",
+        ch2Title: "Умный подбор серверов",
+        ch2Desc: "VLESS Reality, Hysteria2, Trojan и VMess. Нажмите «Подобрать лучший» прямо в демо, чтобы увидеть живой бенчмарк.",
+        ch3Title: "Встроенный обход DPI",
+        ch3Desc: "Никаких черных окон консоли и .bat файлов. Переключайте стратегии ALT, домены и фильтры в один клик.",
+        ch4Title: "Telegram без обрывов",
+        ch4Desc: "Локальный мост живет внутри процесса и добавляется в Telegram одной кнопкой через ссылку tg://.",
+        ch5Title: "Игровой режим и журнал",
+        ch5Desc: "В полноэкранных играх фоновые пробы ставятся на паузу, чтобы пинг оставался ровным. Все события видны в реальном времени.",
         archKicker: "Архитектура",
-        archTitle: "Спроектировано с нуля на Rust.",
-        archLead: "Никаких тяжелых веб-оберток на Electron. Нативный интерфейс потребляет минимум оперативной памяти и мгновенно реагирует на смену сети.",
+        archTitle: "Инженерия без компромиссов.",
+        archLead: "Нативный бинарник на Rust + egui. Без Electron, без лишних фоновых процессов и без потери кадров в играх.",
         card1Title: "VPN на базе sing-box 1.14",
-        card1Text: "Поддержка VLESS Reality, Hysteria2, Hysteria v1, Trojan, VMess и Shadowsocks. Встроенный бенчмарк измеряет реальную задержку узлов и переключается без замирания интерфейса.",
+        card1Text: "Полная поддержка VLESS Reality, Hysteria2, Hysteria v1 с port hopping, Trojan и VMess. Встроенный бенчмарк тестирует реальную доступность узлов в фоне, не блокируя интерфейс.",
         card2Title: "Встроенный Zapret",
-        card2Text: "Никаких черных окон консоли и .bat скриптов. Движок сам парсит стратегии, подставляет списки доменов и освобождает WinDivert при конфликтах с античитами.",
+        card2Text: "Движок sonicdpi работает прямо внутри процесса. Никаких .bat файлов, конфликтов с античитами и висящих консолей.",
         card3Title: "Умный игровой режим",
-        card3Text: "Когда вы запускаете полноэкранную игру, BLOKIROVKA приостанавливает фоновые пробы, не трогая активный голосовой чат и не добавляя скачков пинга.",
-        card4Title: "TgWsProxy внутри процесса",
-        card4Text: "Локальный прокси для Telegram запускается как часть приложения и подключается по одной кнопке через ссылку tg:// без сторонних утилит.",
+        card3Text: "Когда вы запускаете полноэкранную игру, BLOKIROVKA ставит фоновые проверки на паузу. Discord и обход продолжают работать, а пинг остается стабильным.",
+        card4Title: "TgWsProxy и автоподбор",
+        card4Text: "Встроенный мост для Telegram запускается вместе с приложением и автоматически восстанавливается при смене Wi-Fi или кабельной сети.",
         dlKicker: "Релиз v0.1.1",
-        dlTitle: "Готово к запуску на Windows.",
-        dlLead: "Выберите нативный установщик Windows 11 или портативный архив без установки. Все проверки целостности и SHA-256 выполняются автоматически.",
+        dlTitle: "Установите за 10 секунд.",
+        dlLead: "Доступен нативный установщик Windows 11 и портативный архив. Все внешние компоненты проверяются по SHA-256.",
         copyBtn: "Копировать",
         dlSetupMeta: "Нативный установщик Windows · 12.4 MB",
         dlPortMeta: "Портативная сборка x64 · 5.3 MB",
         dlAllTitle: "Все релизы на GitHub",
-        dlAllMeta: "История изменений и контрольные суммы",
+        dlAllMeta: "История версий и исходный код",
 
         tabOverview: "Обзор",
         tabSettings: "Настройки",
         repairTitle: "Быстрая диагностика",
-        vpnSub: "sing-box движок · VLESS, Hysteria2, Trojan, VMess",
-        zapretSub: "sonicdpi + встроенный WinDivert без внешних .bat файлов",
-        tgSub: "Встроенный MTProto / SOCKS5 мост для стабильной работы Telegram",
-        settingsSub: "Права, автозапуск, игровой режим и журнал событий",
+        vpnSub: "sing-box движок · VLESS, Hysteria2, Trojan",
+        zapretSub: "sonicdpi + встроенный WinDivert",
+        tgSub: "Встроенный мост для стабильной работы Telegram",
+        settingsSub: "Права, автозапуск, игровой режим и журнал",
         subConn: "Подключение",
         subRoutes: "Маршруты",
         subParams: "Параметры",
@@ -2005,57 +2273,67 @@
         modeFull: "Весь трафик",
         modeFullDesc: "Все приложения через туннель",
         modeProxy: "Локальный прокси",
-        modeProxyDesc: "SOCKS5 / HTTP на 127.0.0.1",
+        modeProxyDesc: "SOCKS5 на 127.0.0.1",
         splitDomainsTitle: "Домены раздельного туннеля",
-        splitDomainsSub: "Нажмите на домен, чтобы включить или исключить его из VPN маршрута",
+        splitDomainsSub: "Нажмите на домен, чтобы включить или исключить его из VPN",
         zapretDomainsTitle: "Активный список хостов Zapret",
-        zapretDomainsSub: "Переключайте сервисы, которые обрабатываются на уровне пакетов",
+        zapretDomainsSub: "Переключайте сервисы для пакетного обхода",
         zapretFlagsTitle: "Фильтры и модули обхода",
         tgEco: "Экономный",
-        tgEcoDesc: "Минимум фоновых соединений",
+        tgEcoDesc: "Минимум соединений",
         tgOpt: "Оптимальный",
-        tgOptDesc: "Баланс скорости и стабильности",
+        tgOptDesc: "Баланс скорости",
         tgFast: "Быстрый",
-        tgFastDesc: "Максимальный пул потоков"
+        tgFastDesc: "Максимум потоков"
       },
       en: {
-        navDemo: "Demo",
+        navStory: "Interface",
         navArch: "Architecture",
         navDownload: "Download",
         headerDownload: "Download",
-        heroBadge: "Release v0.1.1 for Windows 10 and 11",
-        heroTitle: "One control center for open internet.",
-        heroSub: "BLOKIROVKA replaces VPN, Zapret and TgWsProxy with a single native app. Automatic server and strategy selection, zero extra windows and instant response.",
+        heroBadge: "Release v0.1.1 · Windows 10 and 11",
+        heroLine1: "Open Internet.",
+        heroLine2: "One Native Window.",
+        heroSub: "BLOKIROVKA combines sing-box VPN, embedded Zapret and TgWsProxy inside a lightweight Rust app. Automatic server and strategy selection with zero clutter.",
         heroCtaSetup: "Download Installer",
-        heroCtaDemo: "Try Interactive UI",
-        demoHint: "Interactive app demo. Click tabs, power orbs and benchmark controls",
+        heroCtaDemo: "Try Live Demo",
+        ch1Title: "Auto Control Mode",
+        ch1Desc: "One click activates the best combination of VPN, Zapret and TgWsProxy. When your network changes, the engine adapts automatically.",
+        ch2Title: "Smart Server Selection",
+        ch2Desc: "VLESS Reality, Hysteria2, Trojan and VMess. Click Find best inside the demo to watch live node benchmarking.",
+        ch3Title: "Embedded DPI Bypass",
+        ch3Desc: "No console windows or .bat scripts. Switch ALT strategies, hostlists and filters in a single click.",
+        ch4Title: "Uninterrupted Telegram",
+        ch4Desc: "Local bridge runs inside the main process and connects to Telegram in one click via tg://.",
+        ch5Title: "Game Mode and Live Logs",
+        ch5Desc: "Background probes pause automatically during fullscreen games to keep latency flat while voice chat stays online.",
         archKicker: "Architecture",
-        archTitle: "Built from the ground up in Rust.",
-        archLead: "No heavy Electron wrappers. The native UI uses minimal memory and reacts immediately when your network changes.",
+        archTitle: "Engineering without compromises.",
+        archLead: "Native Rust + egui binary. No Electron overhead, minimal memory footprint and zero frame drops in games.",
         card1Title: "VPN powered by sing-box 1.14",
-        card1Text: "Supports VLESS Reality, Hysteria2, Hysteria v1, Trojan, VMess and Shadowsocks. Built-in benchmark measures real node latency without freezing the UI.",
+        card1Text: "Full support for VLESS Reality, Hysteria2, Hysteria v1 with port hopping, Trojan and VMess. Built-in benchmark tests real reachability without freezing the UI.",
         card2Title: "Embedded Zapret",
-        card2Text: "No console windows or .bat scripts. The engine parses strategies directly, injects host lists and releases WinDivert cleanly when anti-cheats require it.",
+        card2Text: "sonicdpi runs directly inside the process. No .bat scripts, no hanging consoles and clean WinDivert release on anti-cheat conflict.",
         card3Title: "Smart Game Mode",
-        card3Text: "When a fullscreen game is active, BLOKIROVKA pauses background probes while keeping voice chat running and avoiding ping spikes.",
-        card4Title: "In-process TgWsProxy",
-        card4Text: "Local proxy for Telegram runs inside the main process and connects in one click via tg:// without external tools.",
+        card3Text: "When a fullscreen game is active, BLOKIROVKA pauses background probes. Discord and DPI bypass stay active with stable ping.",
+        card4Title: "TgWsProxy and Auto Recovery",
+        card4Text: "Built-in Telegram proxy launches alongside the app and recovers automatically when switching Wi-Fi or Ethernet.",
         dlKicker: "Release v0.1.1",
-        dlTitle: "Ready to run on Windows.",
-        dlLead: "Choose the native Windows 11 installer or portable archive. Integrity and SHA-256 verification run automatically.",
+        dlTitle: "Install in 10 seconds.",
+        dlLead: "Choose the native Windows 11 installer or portable archive. Every downloaded component is verified with SHA-256.",
         copyBtn: "Copy",
         dlSetupMeta: "Native Windows Installer · 12.4 MB",
         dlPortMeta: "Portable x64 Archive · 5.3 MB",
         dlAllTitle: "All Releases on GitHub",
-        dlAllMeta: "Changelog and checksums",
+        dlAllMeta: "Version history and source code",
 
         tabOverview: "Overview",
         tabSettings: "Settings",
         repairTitle: "Quick Diagnostics",
-        vpnSub: "sing-box core · VLESS, Hysteria2, Trojan, VMess",
-        zapretSub: "sonicdpi + embedded WinDivert without external .bat files",
-        tgSub: "Built-in MTProto / SOCKS5 bridge for stable Telegram access",
-        settingsSub: "Privileges, autostart, game mode and live event log",
+        vpnSub: "sing-box core · VLESS, Hysteria2, Trojan",
+        zapretSub: "sonicdpi + embedded WinDivert",
+        tgSub: "Built-in bridge for stable Telegram access",
+        settingsSub: "Privileges, autostart, game mode and logs",
         subConn: "Connection",
         subRoutes: "Routes",
         subParams: "Parameters",
@@ -2070,28 +2348,26 @@
         modeFull: "Full Tunnel",
         modeFullDesc: "Route all apps through VPN",
         modeProxy: "Local Proxy",
-        modeProxyDesc: "SOCKS5 / HTTP on 127.0.0.1",
+        modeProxyDesc: "SOCKS5 on 127.0.0.1",
         splitDomainsTitle: "Split Tunnel Domains",
-        splitDomainsSub: "Click a domain chip to include or exclude it from the VPN route",
+        splitDomainsSub: "Click a domain chip to include or exclude it from VPN",
         zapretDomainsTitle: "Active Zapret Hostlist",
-        zapretDomainsSub: "Toggle services handled at packet inspection level",
+        zapretDomainsSub: "Toggle services for packet-level bypass",
         zapretFlagsTitle: "Bypass Filters and Modules",
         tgEco: "Eco",
-        tgEcoDesc: "Minimal background sockets",
+        tgEcoDesc: "Minimal sockets",
         tgOpt: "Optimal",
-        tgOptDesc: "Balanced speed and stability",
+        tgOptDesc: "Balanced speed",
         tgFast: "Fast",
-        tgFastDesc: "Maximum thread pool"
+        tgFastDesc: "Max thread pool"
       }
     };
 
-    /* =========================================================================
-       3. Interactive BLOKIROVKA App State
-       ========================================================================= */
     const state = {
       auto: true,
+      manualTabLock: false,
       vpn: {
-        status: "on", // on | connecting | off
+        status: "on",
         mode: "split",
         filterWorking: false,
         benchmarking: false,
@@ -2113,8 +2389,8 @@
           { name: "spotify.com", on: true }
         ],
         params: [
-          { id: "killswitch", ru: "Kill Switch", en: "Kill Switch", subRu: "Блокировать утечки при обрыве туннеля", subEn: "Prevent traffic leaks on disconnect", on: false },
-          { id: "autobest", ru: "Автовыбор лучшего сервера", en: "Auto-select best server", subRu: "Переключаться при деградации маршрута", subEn: "Switch automatically if route degrades", on: true },
+          { id: "killswitch", ru: "Kill Switch", en: "Kill Switch", subRu: "Блокировать утечки при обрыве", subEn: "Prevent leaks on disconnect", on: false },
+          { id: "autobest", ru: "Автовыбор лучшего сервера", en: "Auto-select best server", subRu: "Переключаться при деградации", subEn: "Switch automatically on drop", on: true },
           { id: "lan", ru: "Обход локальной сети", en: "Bypass LAN", subRu: "Прямой доступ к 192.168.0.0/16", subEn: "Direct access to 192.168.0.0/16", on: true }
         ]
       },
@@ -2124,12 +2400,12 @@
         benchmarking: false,
         selectedId: "alt11",
         profiles: [
-          { id: "auto", name: "Авто", descRu: "Лучший для текущей сети", descEn: "Best for current network", ms: 28, ok: true },
-          { id: "alt11", name: "general (ALT11)", descRu: "Универсальный профиль", descEn: "Universal profile", ms: 24, ok: true },
+          { id: "auto", name: "Авто", descRu: "Лучший для сети", descEn: "Best for network", ms: 28, ok: true },
+          { id: "alt11", name: "general (ALT11)", descRu: "Универсальный", descEn: "Universal", ms: 24, ok: true },
           { id: "alt4", name: "general (ALT4)", descRu: "Стабильный HTTPS", descEn: "Stable HTTPS", ms: 31, ok: true },
-          { id: "faketls", name: "general (FAKE TLS)", descRu: "Для сложных DPI", descEn: "For strict DPI", ms: 37, ok: true },
-          { id: "alt2", name: "general (ALT2)", descRu: "Быстрый TLS split", descEn: "Fast TLS split", ms: 42, ok: true },
-          { id: "alt8", name: "general (ALT8)", descRu: "Резервный профиль", descEn: "Fallback profile", ms: 0, ok: false }
+          { id: "faketls", name: "general (FAKE TLS)", descRu: "Для сложных DPI", descEn: "Strict DPI", ms: 37, ok: true },
+          { id: "alt2", name: "general (ALT2)", descRu: "Быстрый split", descEn: "Fast split", ms: 42, ok: true },
+          { id: "alt8", name: "general (ALT8)", descRu: "Резервный", descEn: "Fallback", ms: 0, ok: false }
         ],
         domains: [
           { name: "discord.com", on: true },
@@ -2142,33 +2418,26 @@
           { id: "game", name: "Game Filter", on: true },
           { id: "ipset", name: "IPSet Filter", on: true },
           { id: "ytws", name: "YouTube WS", on: false },
-          { id: "autonet", name: "Автоподбор при смене сети", on: true }
+          { id: "autonet", name: "Автоподбор сети", on: true }
         ]
       },
-      tg: {
-        status: "on",
-        speed: "opt",
-        port: 1080,
-        recovered: 0,
-        autoStart: true
-      },
+      tg: { status: "on", speed: "opt", port: 1080, recovered: 0, autoStart: true },
       general: [
-        { id: "admin", ru: "Выдать права администратора", en: "Run as Administrator", subRu: "Требуется для WinDivert и TUN интерфейса", subEn: "Required for WinDivert and TUN interface", on: true },
-        { id: "autostart", ru: "Запускать вместе с Windows", en: "Launch with Windows", subRu: "Тихий старт в системном трее", subEn: "Start silently in system tray", on: true },
-        { id: "gamemode", ru: "Игровой режим", en: "Game Mode", subRu: "Отключать фоновые проверки в полноэкранных играх", subEn: "Pause background checks in fullscreen games", on: true },
-        { id: "updates", ru: "Автоматические обновления", en: "Automatic Updates", subRu: "Проверять новые релизы на GitHub", subEn: "Check new releases on GitHub", on: true }
+        { id: "admin", ru: "Выдать права администратора", en: "Run as Administrator", subRu: "Для WinDivert и TUN", subEn: "For WinDivert and TUN", on: true },
+        { id: "autostart", ru: "Запускать вместе с Windows", en: "Launch with Windows", subRu: "Тихий старт в трее", subEn: "Start silently in tray", on: true },
+        { id: "gamemode", ru: "Игровой режим", en: "Game Mode", subRu: "Пауза проверок в полноэкранных играх", subEn: "Pause checks in fullscreen games", on: true },
+        { id: "updates", ru: "Автоматические обновления", en: "Automatic Updates", subRu: "Проверка релизов на GitHub", subEn: "Check GitHub releases", on: true }
       ],
       logs: [
         "[14:20:01] [core] BLOKIROVKA v0.1.1 инициализирован",
-        "[14:20:02] [zapret] загружен профиль general (ALT11), ошибок: 0",
-        "[14:20:02] [vpn] sing-box запущен: Нидерланды (VLESS Reality, 41 ms)",
+        "[14:20:02] [zapret] профиль general (ALT11), ошибок: 0",
+        "[14:20:02] [vpn] sing-box: Нидерланды (VLESS Reality, 41 ms)",
         "[14:20:03] [tgws] прокси слушает 127.0.0.1:1080"
       ]
     };
 
     function addLog(msg) {
-      const now = new Date();
-      const ts = now.toTimeString().slice(0, 8);
+      const ts = new Date().toTimeString().slice(0, 8);
       state.logs.push(`[${ts}] ${msg}`);
       if (state.logs.length > 30) state.logs.shift();
       const box = document.getElementById("appLogBox");
@@ -2176,13 +2445,8 @@
       box.scrollTop = box.scrollHeight;
     }
 
-    function getSelectedServer() {
-      return state.vpn.servers.find((s) => s.id === state.vpn.selectedId) || state.vpn.servers[0];
-    }
-
-    function getSelectedProfile() {
-      return state.zapret.profiles.find((p) => p.id === state.zapret.selectedId) || state.zapret.profiles[0];
-    }
+    const getSelectedServer = () => state.vpn.servers.find((s) => s.id === state.vpn.selectedId) || state.vpn.servers[0];
+    const getSelectedProfile = () => state.zapret.profiles.find((p) => p.id === state.zapret.selectedId) || state.zapret.profiles[0];
 
     function renderApp() {
       const isRu = lang === "ru";
@@ -2190,202 +2454,105 @@
       const prof = getSelectedProfile();
       const srvName = isRu ? srv.ru : srv.en;
 
-      // Sidebar dots
-      document.getElementById("navDotVpn").className = "nav-status-dot " + (state.vpn.status === "on" ? "ok" : state.vpn.status === "connecting" ? "warn" : "off");
-      document.getElementById("navDotZapret").className = "nav-status-dot " + (state.zapret.status === "on" ? "ok" : state.zapret.status === "connecting" ? "warn" : "off");
-      document.getElementById("navDotTg").className = "nav-status-dot " + (state.tg.status === "on" ? "ok" : "off");
+      document.getElementById("orbitText1").textContent = `${srv.proto.split(" ")[0]} · ${srv.ping} ms`;
+      document.getElementById("orbitText2").textContent = `${prof.name.replace("general ", "")} · 0 err`;
 
-      // Overview Auto Hero
+      document.getElementById("navDotVpn").className = "nav-status-dot " + (state.vpn.status === "on" ? "ok" : state.vpn.status === "connecting" ? "warn" : "");
+      document.getElementById("navDotZapret").className = "nav-status-dot " + (state.zapret.status === "on" ? "ok" : "");
+      document.getElementById("navDotTg").className = "nav-status-dot " + (state.tg.status === "on" ? "ok" : "");
+
       const orbAuto = document.getElementById("btnAutoToggle");
-      const autoTitle = document.getElementById("autoTitle");
-      const autoSub = document.getElementById("autoSub");
-      const autoBtn = document.getElementById("btnAutoLabel");
       orbAuto.classList.toggle("manual", !state.auto);
-      if (state.auto) {
-        autoTitle.textContent = isRu ? "Интернет под контролем" : "Internet under protection";
-        autoSub.textContent = isRu
-          ? `Автоматически: активен сервер ${srvName} и профиль ${prof.name}`
-          : `Auto mode: ${srvName} server and ${prof.name} profile active`;
-        autoBtn.textContent = isRu ? "Автоматически: Вкл" : "Auto mode: On";
-        autoBtn.classList.add("primary");
-      } else {
-        autoTitle.textContent = isRu ? "Работает вручную" : "Manual control";
-        autoSub.textContent = isRu ? "Вы управляете модулями VPN, Zapret и TgWsProxy отдельно" : "You control VPN, Zapret and TgWsProxy independently";
-        autoBtn.textContent = isRu ? "Автоматически: Выкл" : "Auto mode: Off";
-        autoBtn.classList.remove("primary");
-      }
+      document.getElementById("autoTitle").textContent = state.auto
+        ? (isRu ? "Интернет под контролем" : "Internet under protection")
+        : (isRu ? "Работает вручную" : "Manual control");
+      document.getElementById("autoSub").textContent = state.auto
+        ? (isRu ? `Автоматически: сервер ${srvName} и профиль ${prof.name}` : `Auto mode: ${srvName} and ${prof.name}`)
+        : (isRu ? "Модули управляются отдельно" : "Modules managed independently");
+      const autoBtn = document.getElementById("btnAutoLabel");
+      autoBtn.textContent = state.auto ? (isRu ? "Автоматически: Вкл" : "Auto: On") : (isRu ? "Автоматически: Выкл" : "Auto: Off");
+      autoBtn.classList.toggle("primary", state.auto);
 
       // Overview Cards
       const ovVpnBadge = document.getElementById("ovVpnBadge");
-      const ovVpnMeta = document.getElementById("ovVpnMeta");
-      const modeName = i18n[lang]["mode" + state.vpn.mode.charAt(0).toUpperCase() + state.vpn.mode.slice(1)];
-      if (state.vpn.status === "on") {
-        ovVpnBadge.className = "status-badge ok";
-        ovVpnBadge.textContent = isRu ? "Подключено" : "Connected";
-        ovVpnMeta.innerHTML = `${srvName} · ${srv.proto} · ${srv.ping} ${isRu ? "мс" : "ms"}<br />${isRu ? "Режим" : "Mode"}: ${modeName}`;
-      } else if (state.vpn.status === "connecting") {
-        ovVpnBadge.className = "status-badge warn";
-        ovVpnBadge.textContent = isRu ? "Подключаю…" : "Connecting…";
-        ovVpnMeta.innerHTML = `${srvName} · ${srv.proto}<br />${isRu ? "Проверка маршрута" : "Checking route"}`;
-      } else {
-        ovVpnBadge.className = "status-badge off";
-        ovVpnBadge.textContent = isRu ? "Отключено" : "Disconnected";
-        ovVpnMeta.innerHTML = isRu ? "Туннель остановлен<br />Нажмите для настройки" : "Tunnel stopped<br />Click to configure";
-      }
+      ovVpnBadge.className = "status-badge " + (state.vpn.status === "on" ? "ok" : state.vpn.status === "connecting" ? "warn" : "off");
+      ovVpnBadge.textContent = state.vpn.status === "on" ? (isRu ? "Подключено" : "Connected") : state.vpn.status === "connecting" ? (isRu ? "Подключаю…" : "Connecting…") : (isRu ? "Отключено" : "Off");
+      document.getElementById("ovVpnMeta").textContent = state.vpn.status === "on" ? `${srvName} · ${srv.ping} ${isRu ? "мс" : "ms"}` : (isRu ? "Туннель остановлен" : "Tunnel stopped");
 
       const ovZapBadge = document.getElementById("ovZapretBadge");
-      const ovZapMeta = document.getElementById("ovZapretMeta");
-      if (state.zapret.status === "on") {
-        ovZapBadge.className = "status-badge ok";
-        ovZapBadge.textContent = isRu ? "Активен" : "Active";
-        ovZapMeta.innerHTML = `${isRu ? "Профиль" : "Profile"}: ${prof.name}<br />WinDivert · ${isRu ? "Ошибок: 0" : "Errors: 0"}`;
-      } else {
-        ovZapBadge.className = "status-badge off";
-        ovZapBadge.textContent = isRu ? "Отключено" : "Disabled";
-        ovZapMeta.innerHTML = isRu ? "Обход DPI выключен<br />Нажмите для запуска" : "DPI bypass off<br />Click to start";
-      }
+      ovZapBadge.className = "status-badge " + (state.zapret.status === "on" ? "ok" : "off");
+      ovZapBadge.textContent = state.zapret.status === "on" ? (isRu ? "Активен" : "Active") : (isRu ? "Отключено" : "Off");
+      document.getElementById("ovZapretMeta").textContent = state.zapret.status === "on" ? `${prof.name} · ${isRu ? "Ошибок: 0" : "Err: 0"}` : (isRu ? "Обход выключен" : "Bypass off");
 
       const ovTgBadge = document.getElementById("ovTgBadge");
-      const ovTgMeta = document.getElementById("ovTgMeta");
-      const speedLabel = i18n[lang]["tg" + state.tg.speed.charAt(0).toUpperCase() + state.tg.speed.slice(1)];
-      if (state.tg.status === "on") {
-        ovTgBadge.className = "status-badge ok";
-        ovTgBadge.textContent = isRu ? "Активен" : "Active";
-        ovTgMeta.innerHTML = `${isRu ? "Порт" : "Port"}: ${state.tg.port} · ${speedLabel}<br />${isRu ? "Восстановлено" : "Recovered"}: ${state.tg.recovered}`;
-      } else {
-        ovTgBadge.className = "status-badge off";
-        ovTgBadge.textContent = isRu ? "Отключено" : "Disabled";
-        ovTgMeta.innerHTML = isRu ? "Прокси остановлен<br />Нажмите для запуска" : "Proxy stopped<br />Click to start";
-      }
+      ovTgBadge.className = "status-badge " + (state.tg.status === "on" ? "ok" : "off");
+      ovTgBadge.textContent = state.tg.status === "on" ? (isRu ? "Активен" : "Active") : (isRu ? "Отключено" : "Off");
+      document.getElementById("ovTgMeta").textContent = state.tg.status === "on" ? `:${state.tg.port} · ${isRu ? "Восст." : "Rec."}: ${state.tg.recovered}` : (isRu ? "Остановлен" : "Stopped");
 
-      // VPN Power Card
+      // VPN
       const vpnOrb = document.getElementById("vpnPowerOrb");
-      const vpnState = document.getElementById("vpnPowerState");
-      const vpnDetail = document.getElementById("vpnPowerDetail");
       vpnOrb.className = "power-orb " + (state.vpn.status === "on" ? "on" : state.vpn.status === "connecting" ? "connecting" : "");
-      if (state.vpn.status === "on") {
-        vpnState.textContent = isRu ? "Подключено" : "Connected";
-        vpnDetail.textContent = `${srvName} · ${srv.proto} · ${srv.ping} ${isRu ? "мс" : "ms"}`;
-      } else if (state.vpn.status === "connecting") {
-        vpnState.textContent = isRu ? "Подключаю…" : "Connecting…";
-        vpnDetail.textContent = `${srvName} · ${srv.proto}`;
-      } else {
-        vpnState.textContent = isRu ? "Отключено" : "Disconnected";
-        vpnDetail.textContent = isRu ? "Нажмите на кнопку питания для запуска" : "Press power button to connect";
-      }
+      document.getElementById("vpnPowerState").textContent = state.vpn.status === "on" ? (isRu ? "Подключено" : "Connected") : state.vpn.status === "connecting" ? (isRu ? "Подключаю…" : "Connecting…") : (isRu ? "Отключено" : "Disconnected");
+      document.getElementById("vpnPowerDetail").textContent = state.vpn.status === "off" ? (isRu ? "Нажмите для запуска" : "Press to connect") : `${srvName} · ${srv.proto} · ${srv.ping} ${isRu ? "мс" : "ms"}`;
 
-      // VPN Filter & Bench buttons
       const btnVpnFilter = document.getElementById("btnVpnFilter");
-      btnVpnFilter.textContent = state.vpn.filterWorking
-        ? (isRu ? "Показать все" : "Show all")
-        : (isRu ? "Показать рабочие" : "Show working");
+      btnVpnFilter.textContent = state.vpn.filterWorking ? (isRu ? "Показать все" : "Show all") : (isRu ? "Показать рабочие" : "Show working");
       btnVpnFilter.classList.toggle("active-filter", state.vpn.filterWorking);
 
-      // VPN Servers
       const srvList = document.getElementById("vpnServerList");
       srvList.innerHTML = "";
-      state.vpn.servers
-        .filter((s) => !state.vpn.filterWorking || s.ok)
-        .forEach((s) => {
-          const item = document.createElement("button");
-          item.className = "server-item" + (s.id === state.vpn.selectedId ? " selected" : "");
-          const pingClass = !s.ok ? "dead" : s.ping > 90 ? "warn" : "";
-          const pingText = s.ok ? `${s.ping} ${isRu ? "мс" : "ms"}` : (isRu ? "Таймаут" : "Timeout");
-          item.innerHTML = `
-            <div>
-              <div class="server-name">${isRu ? s.ru : s.en}</div>
-              <div class="server-proto">${s.proto}</div>
-            </div>
-            <span class="ping-tag ${pingClass}">${pingText}</span>
-          `;
-          item.addEventListener("click", () => {
-            state.vpn.selectedId = s.id;
-            state.vpn.status = "connecting";
-            addLog(`[vpn] переключение на узел ${s.ru} (${s.proto})`);
-            renderApp();
-            setTimeout(() => {
-              state.vpn.status = "on";
-              renderApp();
-            }, 500);
-          });
-          srvList.appendChild(item);
+      state.vpn.servers.filter((s) => !state.vpn.filterWorking || s.ok).forEach((s) => {
+        const item = document.createElement("button");
+        item.className = "server-item" + (s.id === state.vpn.selectedId ? " selected" : "");
+        item.innerHTML = `<div><div class="server-name">${isRu ? s.ru : s.en}</div><div class="server-proto">${s.proto}</div></div><span class="ping-tag ${!s.ok ? "dead" : s.ping > 90 ? "warn" : ""}">${s.ok ? s.ping + (isRu ? " мс" : " ms") : (isRu ? "Таймаут" : "Timeout")}</span>`;
+        item.addEventListener("click", () => {
+          state.vpn.selectedId = s.id;
+          state.vpn.status = "connecting";
+          addLog(`[vpn] переключение на ${s.ru}`);
+          renderApp();
+          setTimeout(() => { state.vpn.status = "on"; renderApp(); }, 450);
         });
+        srvList.appendChild(item);
+      });
 
-      // VPN Domains
       const vpnDomEl = document.getElementById("vpnDomainChips");
       vpnDomEl.innerHTML = "";
       state.vpn.domains.forEach((d) => {
         const c = document.createElement("button");
         c.className = "chip" + (d.on ? " on" : "");
         c.textContent = d.name;
-        c.addEventListener("click", () => {
-          d.on = !d.on;
-          addLog(`[vpn] домен ${d.name}: ${d.on ? "добавлен в туннель" : "исключен"}`);
-          renderApp();
-        });
+        c.addEventListener("click", () => { d.on = !d.on; addLog(`[vpn] ${d.name}: ${d.on ? "ON" : "OFF"}`); renderApp(); });
         vpnDomEl.appendChild(c);
       });
-
-      // VPN Params
       renderSwitchList("vpnParamsList", state.vpn.params, "vpn");
 
-      // Zapret Power
+      // Zapret
       const zapOrb = document.getElementById("zapretPowerOrb");
-      const zapState = document.getElementById("zapretPowerState");
-      const zapDetail = document.getElementById("zapretPowerDetail");
-      zapOrb.className = "power-orb " + (state.zapret.status === "on" ? "on" : state.zapret.status === "connecting" ? "connecting" : "");
-      zapState.textContent = state.zapret.status === "on"
-        ? (isRu ? "Активен" : "Active")
-        : state.zapret.status === "connecting"
-          ? (isRu ? "Подбор…" : "Testing…")
-          : (isRu ? "Отключено" : "Disabled");
-      zapDetail.textContent = state.zapret.status === "on"
-        ? `${prof.name}   ${isRu ? "Ошибок: 0" : "Errors: 0"}`
-        : (isRu ? "Нажмите для запуска обхода DPI" : "Press to start DPI bypass");
+      zapOrb.className = "power-orb " + (state.zapret.status === "on" ? "on" : "");
+      document.getElementById("zapretPowerState").textContent = state.zapret.status === "on" ? (isRu ? "Активен" : "Active") : (isRu ? "Отключено" : "Disabled");
+      document.getElementById("zapretPowerDetail").textContent = state.zapret.status === "on" ? `${prof.name}   ${isRu ? "Ошибок: 0" : "Errors: 0"}` : (isRu ? "Нажмите для запуска" : "Press to start");
 
       const btnZapFilter = document.getElementById("btnZapretFilter");
-      btnZapFilter.textContent = state.zapret.filterWorking
-        ? (isRu ? "Показать все" : "Show all")
-        : (isRu ? "Показать рабочие" : "Show working");
+      btnZapFilter.textContent = state.zapret.filterWorking ? (isRu ? "Показать все" : "Show all") : (isRu ? "Показать рабочие" : "Show working");
       btnZapFilter.classList.toggle("active-filter", state.zapret.filterWorking);
 
-      // Zapret Profiles
       const profList = document.getElementById("zapretProfileList");
       profList.innerHTML = "";
-      state.zapret.profiles
-        .filter((p) => !state.zapret.filterWorking || p.ok)
-        .forEach((p) => {
-          const item = document.createElement("button");
-          item.className = "server-item" + (p.id === state.zapret.selectedId ? " selected" : "");
-          const tag = p.ok ? `${p.ms} ${isRu ? "мс" : "ms"}` : (isRu ? "Недоступен" : "Blocked");
-          item.innerHTML = `
-            <div>
-              <div class="server-name">${p.name}</div>
-              <div class="server-proto">${isRu ? p.descRu : p.descEn}</div>
-            </div>
-            <span class="ping-tag ${p.ok ? "" : "dead"}">${tag}</span>
-          `;
-          item.addEventListener("click", () => {
-            state.zapret.selectedId = p.id;
-            state.zapret.status = "on";
-            addLog(`[zapret] выбран профиль ${p.name}`);
-            renderApp();
-          });
-          profList.appendChild(item);
-        });
+      state.zapret.profiles.filter((p) => !state.zapret.filterWorking || p.ok).forEach((p) => {
+        const item = document.createElement("button");
+        item.className = "server-item" + (p.id === state.zapret.selectedId ? " selected" : "");
+        item.innerHTML = `<div><div class="server-name">${p.name}</div><div class="server-proto">${isRu ? p.descRu : p.descEn}</div></div><span class="ping-tag ${p.ok ? "" : "dead"}">${p.ok ? p.ms + (isRu ? " мс" : " ms") : (isRu ? "Блок" : "Blocked")}</span>`;
+        item.addEventListener("click", () => { state.zapret.selectedId = p.id; state.zapret.status = "on"; addLog(`[zapret] выбран ${p.name}`); renderApp(); });
+        profList.appendChild(item);
+      });
 
-      // Zapret Domains & Flags
       const zapDom = document.getElementById("zapretDomainChips");
       zapDom.innerHTML = "";
       state.zapret.domains.forEach((d) => {
         const c = document.createElement("button");
         c.className = "chip" + (d.on ? " on" : "");
         c.textContent = d.name;
-        c.addEventListener("click", () => {
-          d.on = !d.on;
-          addLog(`[zapret] хост ${d.name}: ${d.on ? "включен" : "выключен"}`);
-          renderApp();
-        });
+        c.addEventListener("click", () => { d.on = !d.on; renderApp(); });
         zapDom.appendChild(c);
       });
 
@@ -2395,32 +2562,16 @@
         const c = document.createElement("button");
         c.className = "chip" + (f.on ? " on" : "");
         c.textContent = f.name;
-        c.addEventListener("click", () => {
-          f.on = !f.on;
-          addLog(`[zapret] флаг ${f.name}: ${f.on ? "ON" : "OFF"}`);
-          renderApp();
-        });
+        c.addEventListener("click", () => { f.on = !f.on; renderApp(); });
         zapFlags.appendChild(c);
       });
 
       // TgWsProxy
-      const tgOrb = document.getElementById("tgPowerOrb");
-      const tgState = document.getElementById("tgPowerState");
-      const tgDetail = document.getElementById("tgPowerDetail");
-      tgOrb.className = "power-orb " + (state.tg.status === "on" ? "on" : "");
-      tgState.textContent = state.tg.status === "on" ? (isRu ? "Активен" : "Active") : (isRu ? "Отключено" : "Disabled");
-      tgDetail.textContent = state.tg.status === "on"
-        ? `127.0.0.1:${state.tg.port}   ${isRu ? "Восстановлено" : "Recovered"}: ${state.tg.recovered}`
-        : (isRu ? "Прокси остановлен" : "Proxy stopped");
-
-      renderSwitchList("tgSettingsList", [
-        { id: "tgauto", ru: "Автозапуск с обзором", en: "Start with Overview", subRu: "Поднимать мост при открытии приложения", subEn: "Start bridge when app launches", on: state.tg.autoStart }
-      ], "tg");
-
-      // General Settings
+      document.getElementById("tgPowerOrb").className = "power-orb " + (state.tg.status === "on" ? "on" : "");
+      document.getElementById("tgPowerState").textContent = state.tg.status === "on" ? (isRu ? "Активен" : "Active") : (isRu ? "Отключено" : "Disabled");
+      document.getElementById("tgPowerDetail").textContent = state.tg.status === "on" ? `127.0.0.1:${state.tg.port}   ${isRu ? "Восстановлено" : "Recovered"}: ${state.tg.recovered}` : (isRu ? "Остановлен" : "Stopped");
+      renderSwitchList("tgSettingsList", [{ id: "tgauto", ru: "Автозапуск с обзором", en: "Start with Overview", subRu: "Поднимать мост при старте", subEn: "Start bridge on launch", on: state.tg.autoStart }], "tg");
       renderSwitchList("generalSettingsList", state.general, "general");
-
-      // Log Box
       document.getElementById("appLogBox").textContent = state.logs.join("\n");
     }
 
@@ -2431,42 +2582,53 @@
       items.forEach((it) => {
         const row = document.createElement("div");
         row.className = "switch-row";
-        row.innerHTML = `
-          <div>
-            <div class="switch-title">${isRu ? it.ru : it.en}</div>
-            <div class="switch-sub">${isRu ? it.subRu : it.subEn}</div>
-          </div>
-          <button class="toggle-pill ${it.on ? "on" : ""}" aria-label="Toggle"></button>
-        `;
+        row.innerHTML = `<div><div class="switch-title">${isRu ? it.ru : it.en}</div><div class="switch-sub">${isRu ? it.subRu : it.subEn}</div></div><button class="toggle-pill ${it.on ? "on" : ""}" aria-label="Toggle"></button>`;
         row.querySelector(".toggle-pill").addEventListener("click", () => {
           it.on = !it.on;
           if (group === "tg") state.tg.autoStart = it.on;
-          addLog(`[${group}] ${it.ru}: ${it.on ? "включено" : "выключено"}`);
+          addLog(`[${group}] ${it.ru}: ${it.on ? "ON" : "OFF"}`);
           renderApp();
         });
         el.appendChild(row);
       });
     }
 
-    /* =========================================================================
-       4. Event Bindings
-       ========================================================================= */
-    // Sidebar Collapse
-    document.getElementById("sidebarToggle").addEventListener("click", () => {
-      document.getElementById("appSidebar").classList.toggle("collapsed");
-    });
-
-    // Main Tabs
-    function switchTab(tabName) {
+    /* Tab & Chapter Sync (bevel.health scroll morphing + manual override) */
+    function switchTab(tabName, fromUser = false) {
+      if (fromUser) state.manualTabLock = true;
       document.querySelectorAll(".app-nav-item").forEach((b) => b.classList.toggle("active", b.dataset.tab === tabName));
       document.querySelectorAll(".tab-pane").forEach((p) => p.classList.toggle("active", p.id === "pane-" + tabName));
+      document.querySelectorAll(".chapter-card").forEach((c) => c.classList.toggle("active", c.dataset.chapterTab === tabName));
     }
-    document.querySelectorAll(".app-nav-item").forEach((btn) => {
-      btn.addEventListener("click", () => switchTab(btn.dataset.tab));
+
+    document.querySelectorAll(".app-nav-item").forEach((btn) => btn.addEventListener("click", () => switchTab(btn.dataset.tab, true)));
+    document.querySelectorAll("[data-jump]").forEach((card) => card.addEventListener("click", () => switchTab(card.dataset.jump, true)));
+    document.querySelectorAll(".chapter-card").forEach((ch) => {
+      ch.addEventListener("click", () => {
+        state.manualTabLock = false;
+        switchTab(ch.dataset.chapterTab, false);
+      });
     });
-    document.querySelectorAll("[data-jump]").forEach((card) => {
-      card.addEventListener("click", () => switchTab(card.dataset.jump));
-    });
+
+    // Scroll-triggered chapter morphing
+    const chapterObs = new IntersectionObserver((entries) => {
+      if (state.manualTabLock) return;
+      entries.forEach((entry) => {
+        if (entry.isIntersecting) {
+          switchTab(entry.target.dataset.chapterTab, false);
+        }
+      });
+    }, { rootMargin: "-38% 0px -45% 0px", threshold: 0.1 });
+    document.querySelectorAll(".chapter-card").forEach((c) => chapterObs.observe(c));
+
+    // Unlock scroll morphing when user leaves app window and scrolls again
+    let unlockTimer = null;
+    window.addEventListener("scroll", () => {
+      if (state.manualTabLock) {
+        clearTimeout(unlockTimer);
+        unlockTimer = setTimeout(() => { state.manualTabLock = false; }, 1200);
+      }
+    }, { passive: true });
 
     // Subtabs
     document.querySelectorAll(".subtabs").forEach((group) => {
@@ -2475,63 +2637,40 @@
         btn.addEventListener("click", () => {
           buttons.forEach((b) => b.classList.remove("active"));
           btn.classList.add("active");
-          const targetId = "sub-" + btn.dataset.subtab;
           const pane = group.closest(".tab-pane");
-          pane.querySelectorAll(".subpane").forEach((sp) => sp.classList.toggle("active", sp.id === targetId));
+          pane.querySelectorAll(".subpane").forEach((sp) => sp.classList.toggle("active", sp.id === "sub-" + btn.dataset.subtab));
         });
       });
     });
 
-    // Auto Toggle
+    document.getElementById("sidebarToggle").addEventListener("click", () => document.getElementById("appSidebar").classList.toggle("collapsed"));
+
     function toggleAuto() {
       state.auto = !state.auto;
-      if (state.auto) {
-        state.vpn.status = "on";
-        state.zapret.status = "on";
-        state.tg.status = "on";
-        addLog("[auto] режим Автоматически включен");
-      } else {
-        addLog("[auto] переключено в ручной режим");
-      }
+      if (state.auto) { state.vpn.status = "on"; state.zapret.status = "on"; state.tg.status = "on"; }
+      addLog(`[auto] ${state.auto ? "включено" : "ручной режим"}`);
       renderApp();
     }
     document.getElementById("btnAutoToggle").addEventListener("click", toggleAuto);
     document.getElementById("btnAutoLabel").addEventListener("click", toggleAuto);
 
-    // Repair Internet
     document.getElementById("btnRepair").addEventListener("click", () => {
       const el = document.getElementById("repairStatus");
-      const steps = lang === "ru"
-        ? ["Проверка DNS...", "Тест профилей Zapret...", "Готово: все работает"]
-        : ["Checking DNS...", "Testing Zapret profiles...", "Done: all services online"];
-      let idx = 0;
+      const steps = lang === "ru" ? ["Проверка DNS...", "Тест Zapret...", "Готово: все работает"] : ["Checking DNS...", "Testing Zapret...", "Done: all online"];
+      let i = 0;
       el.textContent = steps[0];
-      addLog("[repair] запущена диагностика сети");
-      const t = setInterval(() => {
-        idx++;
-        if (idx < steps.length) {
-          el.textContent = steps[idx];
-        } else {
-          clearInterval(t);
-          state.vpn.status = "on";
-          state.zapret.status = "on";
-          addLog("[repair] сеть восстановлена");
-          renderApp();
-        }
-      }, 550);
+      const iv = setInterval(() => {
+        i++;
+        if (i < steps.length) el.textContent = steps[i];
+        else { clearInterval(iv); state.vpn.status = "on"; state.zapret.status = "on"; addLog("[repair] сеть восстановлена"); renderApp(); }
+      }, 500);
     });
 
-    // VPN Power & Modes & Benchmark
     document.getElementById("vpnPowerOrb").addEventListener("click", () => {
       if (state.vpn.status === "off") {
-        state.vpn.status = "connecting";
-        renderApp();
-        setTimeout(() => { state.vpn.status = "on"; addLog("[vpn] подключено"); renderApp(); }, 550);
-      } else {
-        state.vpn.status = "off";
-        addLog("[vpn] отключено пользователем");
-        renderApp();
-      }
+        state.vpn.status = "connecting"; renderApp();
+        setTimeout(() => { state.vpn.status = "on"; addLog("[vpn] подключено"); renderApp(); }, 480);
+      } else { state.vpn.status = "off"; addLog("[vpn] отключено"); renderApp(); }
     });
 
     document.querySelectorAll("[data-vpn-mode]").forEach((btn) => {
@@ -2539,89 +2678,61 @@
         document.querySelectorAll("[data-vpn-mode]").forEach((b) => b.classList.remove("selected"));
         btn.classList.add("selected");
         state.vpn.mode = btn.dataset.vpnMode;
-        addLog(`[vpn] режим изменен на ${state.vpn.mode}`);
         renderApp();
       });
     });
 
-    document.getElementById("btnVpnFilter").addEventListener("click", () => {
-      state.vpn.filterWorking = !state.vpn.filterWorking;
-      renderApp();
-    });
-
+    document.getElementById("btnVpnFilter").addEventListener("click", () => { state.vpn.filterWorking = !state.vpn.filterWorking; renderApp(); });
     document.getElementById("btnVpnBench").addEventListener("click", () => {
       if (state.vpn.benchmarking) return;
       state.vpn.benchmarking = true;
       const btn = document.getElementById("btnVpnBench");
-      let step = 1;
-      const total = state.vpn.servers.length;
+      let step = 1, total = state.vpn.servers.length;
       btn.textContent = (lang === "ru" ? "Подбор " : "Testing ") + `${step}/${total}`;
-      addLog("[vpn] запуск подбора лучшего сервера");
-      const timer = setInterval(() => {
+      const iv = setInterval(() => {
         step++;
-        if (step <= total) {
-          btn.textContent = (lang === "ru" ? "Подбор " : "Testing ") + `${step}/${total}`;
-        } else {
-          clearInterval(timer);
+        if (step <= total) btn.textContent = (lang === "ru" ? "Подбор " : "Testing ") + `${step}/${total}`;
+        else {
+          clearInterval(iv);
           state.vpn.benchmarking = false;
           state.vpn.selectedId = "fi";
           state.vpn.status = "on";
           btn.textContent = lang === "ru" ? "Подобрать лучший" : "Find best";
-          addLog("[vpn] выбран лучший сервер: Финляндия (34 ms)");
+          addLog("[vpn] лучший сервер: Финляндия (34 ms)");
           renderApp();
         }
-      }, 320);
+      }, 280);
     });
 
-    // Zapret Power & Benchmark
-    document.getElementById("zapretPowerOrb").addEventListener("click", () => {
-      state.zapret.status = state.zapret.status === "on" ? "off" : "on";
-      addLog(`[zapret] ${state.zapret.status === "on" ? "запущен" : "остановлен"}`);
-      renderApp();
-    });
-
-    document.getElementById("btnZapretFilter").addEventListener("click", () => {
-      state.zapret.filterWorking = !state.zapret.filterWorking;
-      renderApp();
-    });
-
+    document.getElementById("zapretPowerOrb").addEventListener("click", () => { state.zapret.status = state.zapret.status === "on" ? "off" : "on"; renderApp(); });
+    document.getElementById("btnZapretFilter").addEventListener("click", () => { state.zapret.filterWorking = !state.zapret.filterWorking; renderApp(); });
     document.getElementById("btnZapretBench").addEventListener("click", () => {
       if (state.zapret.benchmarking) return;
       state.zapret.benchmarking = true;
       const btn = document.getElementById("btnZapretBench");
-      let step = 1;
-      const total = state.zapret.profiles.length;
+      let step = 1, total = state.zapret.profiles.length;
       btn.textContent = (lang === "ru" ? "Подбор " : "Testing ") + `${step}/${total}`;
-      addLog("[zapret] старт подбора стратегии");
-      const timer = setInterval(() => {
+      const iv = setInterval(() => {
         step++;
-        if (step <= total) {
-          btn.textContent = (lang === "ru" ? "Подбор " : "Testing ") + `${step}/${total}`;
-        } else {
-          clearInterval(timer);
+        if (step <= total) btn.textContent = (lang === "ru" ? "Подбор " : "Testing ") + `${step}/${total}`;
+        else {
+          clearInterval(iv);
           state.zapret.benchmarking = false;
           state.zapret.selectedId = "alt11";
           state.zapret.status = "on";
           btn.textContent = lang === "ru" ? "Подобрать лучший" : "Find best";
-          addLog("[zapret] выбран лучший профиль: general (ALT11)");
+          addLog("[zapret] лучший профиль: general (ALT11)");
           renderApp();
         }
-      }, 320);
+      }, 280);
     });
 
-    // TgWsProxy controls
-    document.getElementById("tgPowerOrb").addEventListener("click", () => {
-      state.tg.status = state.tg.status === "on" ? "off" : "on";
-      addLog(`[tgws] ${state.tg.status === "on" ? "активирован" : "остановлен"}`);
-      renderApp();
-    });
-
+    document.getElementById("tgPowerOrb").addEventListener("click", () => { state.tg.status = state.tg.status === "on" ? "off" : "on"; renderApp(); });
     document.querySelectorAll("[data-tg-speed]").forEach((btn) => {
       btn.addEventListener("click", () => {
         document.querySelectorAll("[data-tg-speed]").forEach((b) => b.classList.remove("selected"));
         btn.classList.add("selected");
         state.tg.speed = btn.dataset.tgSpeed;
-        addLog(`[tgws] пресет скорости: ${state.tg.speed}`);
         renderApp();
       });
     });
@@ -2630,51 +2741,32 @@
       const btn = document.getElementById("btnTgCopy");
       navigator.clipboard?.writeText("tg://socks?server=127.0.0.1&port=1080").catch(() => {});
       btn.textContent = lang === "ru" ? "Скопировано!" : "Copied!";
-      setTimeout(() => {
-        btn.textContent = lang === "ru" ? "Скопировать tg://" : "Copy tg://";
-      }, 1500);
+      setTimeout(() => { btn.textContent = lang === "ru" ? "Скопировать tg://" : "Copy tg://"; }, 1400);
     });
 
     document.getElementById("btnTgOpen").addEventListener("click", () => {
-      addLog("[tgws] сформирована ссылка tg://socks?server=127.0.0.1&port=1080");
       const btn = document.getElementById("btnTgOpen");
+      addLog("[tgws] ссылка tg:// готова");
       btn.textContent = lang === "ru" ? "Готово для Telegram" : "Ready for Telegram";
-      setTimeout(() => {
-        btn.textContent = lang === "ru" ? "Добавить в Telegram" : "Add to Telegram";
-      }, 1600);
+      setTimeout(() => { btn.textContent = lang === "ru" ? "Добавить в Telegram" : "Add to Telegram"; }, 1400);
     });
 
-    // Build Command Copy
     document.getElementById("btnCopyBuild").addEventListener("click", () => {
       const btn = document.getElementById("btnCopyBuild");
       navigator.clipboard?.writeText("git clone https://github.com/dyr00l/BLOKIROVKA.git && cargo build --release").catch(() => {});
       btn.textContent = lang === "ru" ? "Скопировано" : "Copied";
-      setTimeout(() => {
-        btn.textContent = i18n[lang].copyBtn;
-      }, 1500);
+      setTimeout(() => { btn.textContent = i18n[lang].copyBtn; }, 1400);
     });
 
-    // Language Switcher
     function applyLang(nextLang) {
       lang = nextLang;
       document.documentElement.lang = nextLang;
       document.querySelectorAll(".lang-btn").forEach((b) => b.classList.toggle("active", b.dataset.lang === nextLang));
-      document.querySelectorAll("[data-i18n]").forEach((el) => {
-        const key = el.dataset.i18n;
-        if (i18n[lang][key]) el.textContent = i18n[lang][key];
-      });
-      document.querySelectorAll("[data-app-i18n]").forEach((el) => {
-        const key = el.dataset.appI18n;
-        if (i18n[lang][key]) el.textContent = i18n[lang][key];
-      });
-      // Dynamic buttons
+      document.querySelectorAll("[data-i18n]").forEach((el) => { if (i18n[lang][el.dataset.i18n]) el.textContent = i18n[lang][el.dataset.i18n]; });
+      document.querySelectorAll("[data-app-i18n]").forEach((el) => { if (i18n[lang][el.dataset.appI18n]) el.textContent = i18n[lang][el.dataset.appI18n]; });
       document.getElementById("btnRepair").textContent = lang === "ru" ? "Починить интернет" : "Fix Internet";
-      document.getElementById("repairHint").textContent = lang === "ru"
-        ? "Проверить маршруты, доступность серверов и профили DPI в один клик"
-        : "Check routes, server availability and DPI profiles in one click";
-      document.getElementById("overviewSubtitle").textContent = lang === "ru"
-        ? "Единый статус модулей и автоматическая защита сети"
-        : "Unified module status and automatic network protection";
+      document.getElementById("repairHint").textContent = lang === "ru" ? "Проверить маршруты, серверы и профили DPI в один клик" : "Check routes, servers and DPI profiles in one click";
+      document.getElementById("overviewSubtitle").textContent = lang === "ru" ? "Единый статус модулей и автоматическая защита сети" : "Unified module status and automatic network protection";
       document.getElementById("sidebarFootText").textContent = lang === "ru" ? "Движок активен" : "Engine active";
       document.getElementById("btnVpnBench").textContent = lang === "ru" ? "Подобрать лучший" : "Find best";
       document.getElementById("btnZapretBench").textContent = lang === "ru" ? "Подобрать лучший" : "Find best";
@@ -2683,10 +2775,7 @@
       renderApp();
     }
 
-    document.querySelectorAll(".lang-btn").forEach((btn) => {
-      btn.addEventListener("click", () => applyLang(btn.dataset.lang));
-    });
-
+    document.querySelectorAll(".lang-btn").forEach((btn) => btn.addEventListener("click", () => applyLang(btn.dataset.lang)));
     applyLang("ru");
   </script>
 </body>
