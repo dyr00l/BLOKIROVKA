@@ -26,7 +26,7 @@ jobs:
       - name: Run tests
         run: cargo test
 
-      - name: Build dist (BLOKIROVKA.exe + BLOKIROVKA-Setup.exe)
+      - name: Build dist (BLOKIROVKA-Setup.exe + BLOKIROVKA-Portable.zip)
         shell: pwsh
         run: .\build.ps1 -Dist -Check
 
@@ -35,8 +35,8 @@ jobs:
         uses: softprops/action-gh-release@v2
         with:
           files: |
-            dist/BLOKIROVKA.exe
             dist/BLOKIROVKA-Setup.exe
+            dist/BLOKIROVKA-Portable.zip
           generate_release_notes: true
 
       - name: Upload workflow artifacts
@@ -44,5 +44,5 @@ jobs:
         with:
           name: BLOKIROVKA-windows-x64
           path: |
-            dist/BLOKIROVKA.exe
             dist/BLOKIROVKA-Setup.exe
+            dist/BLOKIROVKA-Portable.zip

@@ -49,5 +49,23 @@ if ($Dist) {
     }
     Copy-Item (Join-Path $PSScriptRoot "README.md") $distDir -Force
     Copy-Item (Join-Path $PSScriptRoot "docs") $distDir -Recurse -Force
+
+    # Собираем portable-архив BLOKIROVKA-Portable.zip (exe + WinDivert).
+    $portableStage = Join-Path $distDir "portable_tmp"
+    $portableZip = Join-Path $distDir "BLOKIROVKA-Portable.zip"
+    Remove-Item -Recurse -Force $portableStage -ErrorAction SilentlyContinue
+    Remove-Item -Force $portableZip -ErrorAction SilentlyContinue
+    New-Item -ItemType Directory -Force -Path $portableStage | Out-Null
+    Copy-Item $exe (Join-Path $portableStage "BLOKIROVKA.exe") -Force
+    foreach ($name in @("WinDivert.dll", "WinDivert64.sys")) {
+        $src = Join-Path $PSScriptRoot "vendor\windivert\x64\$name"
+        if (Test-Path $src) {
+            Copy-Item $src $portableStage -Force
+        }
+    }
+    Compress-Archive -Path (Join-Path $portableStage "*") -DestinationPath $portableZip -Force
+    Remove-Item -Recurse -Force $portableStage -ErrorAction SilentlyContinue
+    $zipSize = [math]::Round((Get-Item $portableZip).Length / 1MB, 2)
+    Write-Host "== portable: $portableZip ($zipSize МБ)" -ForegroundColor Green
     Write-Host "== dist: $distDir" -ForegroundColor Green
 }
