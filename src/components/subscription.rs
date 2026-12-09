@@ -15,6 +15,7 @@ pub enum Protocol {
     Vmess,
     Trojan,
     Shadowsocks,
+    Hysteria,
     Hysteria2,
     Tuic,
     WireGuard,
@@ -29,6 +30,7 @@ impl Protocol {
             Protocol::Vmess => "vmess",
             Protocol::Trojan => "trojan",
             Protocol::Shadowsocks => "ss",
+            Protocol::Hysteria => "hysteria",
             Protocol::Hysteria2 => "hysteria2",
             Protocol::Tuic => "tuic",
             Protocol::WireGuard => "wireguard",
@@ -100,7 +102,8 @@ fn parse_link_inner(link: &str) -> Result<ParsedServer, String> {
     if let Some(body) = link.strip_prefix("ss://") {
         return parse_ss(body);
     }
-    let url = Url::parse(link).map_err(|e| format!("неверная ссылка: {e}"))?;
+    let normalized = sanitize_port_hopping_url(link);
+    let url = Url::parse(&normalized).map_err(|e| format!("неверная ссылка: {e}"))?;
     let host = url
         .host_str()
         .ok_or_else(|| "нет хоста в ссылке".to_string())?
@@ -130,6 +133,7 @@ fn parse_link_inner(link: &str) -> Result<ParsedServer, String> {
     match url.scheme() {
         "vless" => parse_vless(&url, host, port, name),
         "trojan" => parse_trojan(&url, host, port, name),
+        "hysteria" => parse_hysteria(&url, host, port, name),
         "hysteria2" | "hy2" => parse_hysteria2(&url, host, port, name),
         "tuic" => parse_tuic(&url, host, port, name),
         "wg" | "wireguard" => parse_wireguard_url(&url, host, port, name),
@@ -339,6 +343,105 @@ fn make_ss(name: String, host: String, port: u16, method: &str, password: &str) 
         outbound,
         raw_link: String::new(),
     }
+}
+
+/// Нормализует port-hopping в share-ссылках (`host:443,2000-3000` -> `host:443`),
+/// чтобы `Url::parse` принимал ссылки Hysteria/Hysteria2 с диапазонами портов.
+fn sanitize_port_hopping_url(link: &str) -> String {
+    let Some((scheme, rest)) = link.split_once("://") else {
+        return link.to_string();
+    };
+    if !matches!(scheme, "hysteria" | "hysteria2" | "hy2") {
+        return link.to_string();
+    }
+    let split_idx = rest.find(['?', '/', '#']).unwrap_or(rest.len());
+    let (auth_host, tail) = rest.split_at(split_idx);
+    let (userinfo, hostport) = match auth_host.rsplit_once('@') {
+        Some((u, h)) => (Some(u), h),
+        None => (None, auth_host),
+    };
+    let clean_hostport = if let Some(pos) = hostport.rfind(':') {
+        let (h, p_raw) = hostport.split_at(pos);
+        if h.contains(']') || !h.contains(':') {
+            let p_digits: String = p_raw[1..]
+                .chars()
+                .take_while(|c| c.is_ascii_digit())
+                .collect();
+            if p_digits.is_empty() {
+                hostport.to_string()
+            } else {
+                format!("{h}:{p_digits}")
+            }
+        } else {
+            hostport.to_string()
+        }
+    } else {
+        hostport.to_string()
+    };
+    match userinfo {
+        Some(u) => format!("{scheme}://{u}@{clean_hostport}{tail}"),
+        None => format!("{scheme}://{clean_hostport}{tail}"),
+    }
+}
+
+fn parse_mbps(raw: Option<&String>, default: u64) -> u64 {
+    raw.and_then(|s| {
+        let digits: String = s.chars().take_while(|c| c.is_ascii_digit()).collect();
+        digits.parse::<u64>().ok()
+    })
+    .filter(|&v| v > 0)
+    .unwrap_or(default)
+}
+
+fn parse_hysteria(url: &Url, host: String, port: u16, name: String) -> Result<ParsedServer, String> {
+    let q = query_map(url);
+    let up_mbps = parse_mbps(
+        q.get("upmbps").or_else(|| q.get("up_mbps")).or_else(|| q.get("up")),
+        100,
+    );
+    let down_mbps = parse_mbps(
+        q.get("downmbps").or_else(|| q.get("down_mbps")).or_else(|| q.get("down")),
+        100,
+    );
+    let auth = q
+        .get("auth")
+        .or_else(|| q.get("auth_str"))
+        .cloned()
+        .filter(|s| !s.is_empty())
+        .unwrap_or_else(|| percent_decode(url.username()));
+    let mut ob = Map::new();
+    ob.insert("type".into(), json!("hysteria"));
+    ob.insert("tag".into(), json!("proxy"));
+    ob.insert("server".into(), json!(host));
+    ob.insert("server_port".into(), json!(port));
+    ob.insert("up_mbps".into(), json!(up_mbps));
+    ob.insert("down_mbps".into(), json!(down_mbps));
+    if !auth.is_empty() {
+        ob.insert("auth_str".into(), json!(auth));
+    }
+    let obfs_param = q
+        .get("obfsParam")
+        .or_else(|| q.get("obfs_param"))
+        .filter(|s| !s.is_empty())
+        .cloned();
+    if let Some(obfs) = obfs_param {
+        ob.insert("obfs".into(), json!(obfs));
+    }
+    let mut tls = tls_block(&q, &host, false);
+    if let Some(obj) = tls.as_object_mut() {
+        if !obj.contains_key("alpn") {
+            obj.insert("alpn".into(), json!(["h3"]));
+        }
+    }
+    ob.insert("tls".into(), tls);
+    Ok(ParsedServer {
+        name,
+        protocol: Protocol::Hysteria,
+        host,
+        port,
+        outbound: Value::Object(ob),
+        raw_link: String::new(),
+    })
 }
 
 fn parse_hysteria2(url: &Url, host: String, port: u16, name: String) -> Result<ParsedServer, String> {
@@ -921,5 +1024,20 @@ mod tests {
         assert_eq!(socks.protocol, Protocol::Socks);
         assert_eq!(socks.outbound["type"], "socks");
         assert_eq!(socks.outbound["username"], "user");
+    }
+
+    #[test]
+    fn hysteria_v1_and_port_hopping() {
+        let link = "hysteria://auto.example.com:443,2000-3000?protocol=udp&auth=secret123&peer=sni.example.com&insecure=1&upmbps=150&downmbps=300&obfsParam=obfskey#Автовыбор";
+        let hy = parse_link(link).unwrap();
+        assert_eq!(hy.protocol, Protocol::Hysteria);
+        assert_eq!(hy.port, 443);
+        assert_eq!(hy.outbound["type"], "hysteria");
+        assert_eq!(hy.outbound["auth_str"], "secret123");
+        assert_eq!(hy.outbound["up_mbps"], 150);
+        assert_eq!(hy.outbound["down_mbps"], 300);
+        assert_eq!(hy.outbound["obfs"], "obfskey");
+        assert_eq!(hy.outbound["tls"]["server_name"], "sni.example.com");
+        assert_eq!(hy.outbound["tls"]["insecure"], true);
     }
 }
