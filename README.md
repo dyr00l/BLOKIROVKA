@@ -6,72 +6,82 @@
 
 <br /><br />
 
-<h1>BLOKIROVKA</h1>
-
-<p><strong>VPN, Zapret and Telegram proxy in one lightweight Windows app.</strong></p>
-
 <p>
   <a href="https://github.com/dyr00l/BLOKIROVKA/releases/latest">
-    <img src="https://img.shields.io/github/v/release/dyr00l/BLOKIROVKA?style=for-the-badge&color=74D696&labelColor=101217" alt="Release" />
+    <img src="https://img.shields.io/github/v/release/dyr00l/BLOKIROVKA?style=for-the-badge&color=7EE0A4&labelColor=0F1116&label=%D0%A1%D0%BA%D0%B0%D1%87%D0%B0%D1%82%D1%8C" alt="Скачать" />
   </a>
   <a href="https://dyr00l.github.io/BLOKIROVKA/">
-    <img src="https://img.shields.io/badge/Website-Live_Demo-74D696?style=for-the-badge&labelColor=101217" alt="Website" />
+    <img src="https://img.shields.io/badge/%D0%A1%D0%B0%D0%B9%D1%82-%D0%98%D0%BD%D1%82%D0%B5%D1%80%D0%B0%D0%BA%D1%82%D0%B8%D0%B2%D0%BD%D0%BE%D0%B5_%D0%B4%D0%B5%D0%BC%D0%BE-7EE0A4?style=for-the-badge&labelColor=0F1116" alt="Сайт" />
   </a>
   <a href="https://t.me/BLOKIROVKA_APP">
-    <img src="https://img.shields.io/badge/Telegram-Channel-26A5E4?style=for-the-badge&logo=telegram&logoColor=white&labelColor=101217" alt="Telegram" />
+    <img src="https://img.shields.io/badge/Telegram-%D0%9A%D0%B0%D0%BD%D0%B0%D0%BB-26A5E4?style=for-the-badge&logo=telegram&logoColor=white&labelColor=0F1116" alt="Telegram" />
   </a>
   <a href="https://discord.gg/B86BVyqn6D">
-    <img src="https://img.shields.io/badge/Discord-Community-5865F2?style=for-the-badge&logo=discord&logoColor=white&labelColor=101217" alt="Discord" />
+    <img src="https://img.shields.io/badge/Discord-%D0%A1%D0%B5%D1%80%D0%B2%D0%B5%D1%80-5865F2?style=for-the-badge&logo=discord&logoColor=white&labelColor=0F1116" alt="Discord" />
   </a>
   <a href="LICENSE">
-    <img src="https://img.shields.io/badge/License-MIT-74D696?style=for-the-badge&labelColor=101217" alt="MIT License" />
+    <img src="https://img.shields.io/badge/%D0%9B%D0%B8%D1%86%D0%B5%D0%BD%D0%B7%D0%B8%D1%8F-MIT-7EE0A4?style=for-the-badge&labelColor=0F1116" alt="MIT" />
   </a>
 </p>
 
 <p>
-  <strong>English</strong> · <a href="README.ru.md">Русский</a>
+  <strong>Русский</strong> · <a href="README.en.md">English</a>
 </p>
 
 </div>
 
----
+<br />
 
-## Download
+## Зачем нужна BLOKIROVKA
 
-| Build | Description | Link |
-| :--- | :--- | :--- |
-| **Installer (.exe)** | Standard Windows 10/11 installer with shortcuts and autostart | [Download BLOKIROVKA-Setup.exe](https://github.com/dyr00l/BLOKIROVKA/releases/download/v0.1.2/BLOKIROVKA-Setup.exe) |
-| **Portable (.zip)** | Unpack and run without installation | [Download BLOKIROVKA-Portable.zip](https://github.com/dyr00l/BLOKIROVKA/releases/download/v0.1.2/BLOKIROVKA-Portable.zip) |
+Обычно на Windows приходится держать сразу три разные программы: клиент VPN, папку с `.bat`-скриптами Zapret и отдельный прокси для Telegram. В итоге в панели задач висят чёрные окна `cmd.exe`, VPN перехватывает трафик игр и поднимает пинг до 200+ мс, а фильтры конфликтуют друг с другом и с античитами.
 
-> **Built-in updates:** When a new release comes out, BLOKIROVKA notifies you inside the app. Click **Download**, then **Restart**, and you are updated.
-
----
-
-## What It Does
-
-- **3 in 1:** Replaces separate VPN clients, Zapret scripts and Telegram proxies with a single tray app.
-- **One-click Auto mode:** Press **Auto** and let BLOKIROVKA pick the working profile and route automatically.
-- **Smart server & profile picker:** Built-in **Find best** tests servers and DPI profiles for you in seconds.
-- **Game mode:** Pauses background checks during fullscreen games so your ping stays flat while Discord keeps working.
-- **Zero consoles:** No black `.bat` windows, minimal RAM usage, open source.
-
----
-
-## Interface
+**BLOKIROVKA** объединяет всё это в одном нативном приложении в системном трее:
 
 <div align="center">
-  <img src="docs/screenshots/showcase.png" alt="BLOKIROVKA Interface" width="100%" />
+  <img src="docs/screenshots/features.png" alt="Возможности BLOKIROVKA" width="100%" />
 </div>
 
+<br />
+
+## Установка
+
+Скачай последний релиз для **Windows 10 / 11 (x64)** со страницы [Releases](https://github.com/dyr00l/BLOKIROVKA/releases/latest):
+
+| Сборка | Для кого подходит | Ссылка |
+| :--- | :--- | :--- |
+| **Установщик (.exe)** | Привычный мастер установки Windows с выбором ярлыка и автозапуска без лишних запросов UAC | [Скачать BLOKIROVKA-Setup.exe](https://github.com/dyr00l/BLOKIROVKA/releases/latest/download/BLOKIROVKA-Setup.exe) |
+| **Портативная (.zip)** | Архив без установки: распакуй в любую папку и запускай | [Скачать BLOKIROVKA-Portable.zip](https://github.com/dyr00l/BLOKIROVKA/releases/latest/download/BLOKIROVKA-Portable.zip) |
+
+При каждом входе приложение само проверяет выход новых версий. Когда выходит обновление, прямо в окне появляется кнопка **«Загрузить»**, а затем **«Перезагрузить»**.
+
+<br />
+
+## Интерфейс приложения
+
+Попробовать живой интерфейс прямо в браузере можно на сайте **[dyr00l.github.io/BLOKIROVKA](https://dyr00l.github.io/BLOKIROVKA/)**.
+
 <p align="center">
-  Want to click around before installing? Try the <a href="https://dyr00l.github.io/BLOKIROVKA/"><strong>live interactive demo on the website</strong></a>.
+  <img src="docs/screenshots/card-overview.png" alt="Главный экран BLOKIROVKA" width="100%" />
 </p>
 
----
+<p align="center">
+  <img src="docs/screenshots/card-vpn.png" alt="Раздел VPN в BLOKIROVKA" width="100%" />
+</p>
 
-## Build from Source
+<p align="center">
+  <img src="docs/screenshots/card-zapret.png" alt="Раздел Zapret в BLOKIROVKA" width="100%" />
+</p>
 
-Requires Rust (GNU toolchain, `x86_64-pc-windows-gnu`):
+<p align="center">
+  <img src="docs/screenshots/card-tgws.png" alt="Раздел TgWsProxy в BLOKIROVKA" width="100%" />
+</p>
+
+<br />
+
+## Сборка из исходников
+
+Проект написан на Rust (используется GNU-тулчейн `x86_64-pc-windows-gnu`):
 
 ```powershell
 git clone https://github.com/dyr00l/BLOKIROVKA.git
@@ -79,11 +89,29 @@ cd BLOKIROVKA
 cargo build --release
 ```
 
----
+Для полной сборки релизного пакета вместе с установщиком `BLOKIROVKA-Setup.exe` и архивом `BLOKIROVKA-Portable.zip`:
+
+```powershell
+.\build.ps1 -Check -Dist
+```
+
+<br />
+
+## Источники и благодарности
+
+BLOKIROVKA развивается благодаря открытым разработкам сообщества:
+
+- **[Flowseal / zapret-discord-youtube](https://github.com/Flowseal/zapret-discord-youtube)** и **[bol-van / zapret](https://github.com/bol-van/zapret)**: профили, стратегии и списки обхода DPI для YouTube, Discord и голосовых каналов.
+- **[Flowseal / tg-ws-proxy](https://github.com/Flowseal/tg-ws-proxy)**: идея и архитектура локального WebSocket-прокси для стабильной работы Telegram.
+- **[SagerNet / sing-box](https://github.com/SagerNet/sing-box)**: сетевое ядро маршрутизации VPN (VLESS, VMess, Trojan, Shadowsocks, WireGuard, Hysteria2).
+- **[basil00 / WinDivert](https://github.com/basil00/WinDivert)**: драйвер перехвата сетевых пакетов на уровне ядра Windows (LGPL-3.0).
+- **[emilk / egui](https://github.com/emilk/egui)**, **[Lucide Icons](https://lucide.dev/)** и **[Inter](https://rsms.me/inter/)**: нативный графический интерфейс, иконки и типографика.
+
+<br />
 
 <div align="center">
-  <a href="https://dyr00l.github.io/BLOKIROVKA/">Website</a> ·
+  <a href="https://dyr00l.github.io/BLOKIROVKA/">Официальный сайт</a> ·
   <a href="https://t.me/BLOKIROVKA_APP">Telegram</a> ·
   <a href="https://discord.gg/B86BVyqn6D">Discord</a> ·
-  <a href="https://github.com/dyr00l/BLOKIROVKA/releases">Releases</a>
+  <a href="https://github.com/dyr00l/BLOKIROVKA/releases">Все релизы</a>
 </div>

@@ -406,35 +406,37 @@ pub fn is_newer_semver(latest: &str, current: &str) -> bool {
     }
 }
 
-/// Проверяет последний релиз `dyr00l/BLOKIROVKA` на GitHub.
-pub async fn check_app_update(current_version: &str) -> Option<AppUpdateRelease> {
+/// Проверяет последний релиз `dyr00l/BLOKIROVKA` на GitHub с различением ошибки сети и актуальной версии.
+pub async fn check_app_update_result(
+    current_version: &str,
+) -> anyhow::Result<Option<AppUpdateRelease>> {
     let client = reqwest::Client::builder()
-        .user_agent("BLOKIROVKA/0.1")
-        .timeout(std::time::Duration::from_secs(15))
-        .build()
-        .ok()?;
+        .user_agent(concat!("BLOKIROVKA/", env!("CARGO_PKG_VERSION")))
+        .timeout(std::time::Duration::from_secs(12))
+        .build()?;
     let release: GhRelease = client
         .get("https://api.github.com/repos/dyr00l/BLOKIROVKA/releases/latest")
         .header("Accept", "application/vnd.github+json")
         .send()
-        .await
-        .ok()?
-        .error_for_status()
-        .ok()?
+        .await?
+        .error_for_status()?
         .json()
-        .await
-        .ok()?;
+        .await?;
 
     if !is_newer_semver(&release.tag_name, current_version) {
-        return None;
+        return Ok(None);
     }
 
-    let asset = release.assets.iter().find(|a| {
-        let lower = a.name.to_ascii_lowercase();
-        lower.contains("portable") && lower.ends_with(".zip")
-    })?;
+    let asset = release
+        .assets
+        .iter()
+        .find(|a| {
+            let lower = a.name.to_ascii_lowercase();
+            lower.contains("portable") && lower.ends_with(".zip")
+        })
+        .ok_or_else(|| anyhow::anyhow!("в релизе нет архива Portable.zip"))?;
 
-    Some(AppUpdateRelease {
+    Ok(Some(AppUpdateRelease {
         version: release.tag_name.trim_start_matches(['v', 'V']).to_string(),
         download_url: asset.browser_download_url.clone(),
         sha256: asset
@@ -442,7 +444,12 @@ pub async fn check_app_update(current_version: &str) -> Option<AppUpdateRelease>
             .as_deref()
             .and_then(|d| d.strip_prefix("sha256:"))
             .map(str::to_string),
-    })
+    }))
+}
+
+/// Проверяет последний релиз `dyr00l/BLOKIROVKA` на GitHub.
+pub async fn check_app_update(current_version: &str) -> Option<AppUpdateRelease> {
+    check_app_update_result(current_version).await.ok().flatten()
 }
 
 /// Скачивает `BLOKIROVKA-Portable.zip`, проверяет SHA-256 и извлекает `blokirovka.exe`.

@@ -59,12 +59,21 @@ fn embed_icon() {
         .display()
         .to_string()
         .replace('\\', "/");
+    let pkg_ver = std::env::var("CARGO_PKG_VERSION").unwrap_or_else(|_| "0.2.0".into());
+    let mut nums = pkg_ver
+        .split('.')
+        .map(|s| s.parse::<u16>().unwrap_or(0));
+    let maj = nums.next().unwrap_or(0);
+    let min = nums.next().unwrap_or(2);
+    let pat = nums.next().unwrap_or(0);
+    let comma_ver = format!("{maj},{min},{pat},0");
+    let dot_ver = format!("{maj}.{min}.{pat}.0");
     let rc = out_dir.join("blokirovka.rc");
     let rc_body = format!(
         "IDI_ICON1 ICON \"{icon_path}\"\n\
          1 VERSIONINFO\n\
-         FILEVERSION 0,1,2,0\n\
-         PRODUCTVERSION 0,1,2,0\n\
+         FILEVERSION {comma_ver}\n\
+         PRODUCTVERSION {comma_ver}\n\
          FILEFLAGSMASK 0x3fL\n\
          FILEFLAGS 0x0L\n\
          FILEOS 0x40004L\n\
@@ -77,11 +86,11 @@ fn embed_icon() {
              BEGIN\n\
                VALUE \"CompanyName\", \"BLOKIROVKA\"\n\
                VALUE \"FileDescription\", \"BLOKIROVKA\"\n\
-               VALUE \"FileVersion\", \"0.1.2.0\"\n\
+               VALUE \"FileVersion\", \"{dot_ver}\"\n\
                VALUE \"InternalName\", \"BLOKIROVKA\"\n\
                VALUE \"OriginalFilename\", \"BLOKIROVKA.exe\"\n\
                VALUE \"ProductName\", \"BLOKIROVKA\"\n\
-               VALUE \"ProductVersion\", \"0.1.2.0\"\n\
+               VALUE \"ProductVersion\", \"{dot_ver}\"\n\
              END\n\
            END\n\
            BLOCK \"VarFileInfo\"\n\

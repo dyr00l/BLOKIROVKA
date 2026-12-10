@@ -23,3 +23,7 @@ click-test.png
 /vendor/tg-ws-proxy-plus/target
 /vendor/eframe/target
 /vendor/windivert/target
+
+# Локальные заметки разработки
+/AGENTS.md
+/docs/HANDOFF.md
