@@ -840,7 +840,7 @@ body.warping #lockAura { opacity: 0 !important; }
    PINNED STAGES 3..7 (ZERO DEAD PAUSE + VISIBLE EARLY LIFT-OFF!)
    ========================================================= */
 .pin-track { position: relative; height: 205vh; z-index: 15; pointer-events: none; }
-#compare { margin-top: -18vh; }
+#compare { margin-top: -58vh; }
 .pin-track + .pin-track { margin-top: -72vh; }
 .pin-track.dl-track { height: 185vh; }
 .pin-sticky {
@@ -1549,7 +1549,7 @@ body.warping #lockAura { opacity: 0 !important; }
       if (!tut) return 0;
       var tTop = tut.getBoundingClientRect().top + window.scrollY;
       var tSpan = Math.max(0, tut.offsetHeight - window.innerHeight);
-      var frac = secId === 'vpn' ? 0.123 : secId === 'zapret' ? 0.310 : 0.496;
+      var frac = secId === 'vpn' ? 0.015 : secId === 'zapret' ? 0.205 : 0.390;
       return tTop + tSpan * frac;
     }
     var el = document.getElementById(secId);
@@ -1933,7 +1933,7 @@ body.warping #lockAura { opacity: 0 !important; }
     stages.forEach(function (it, j) {
       var uIn = uArr[j];
       var uOut = j < 4 ? uArr[j + 1] : 0;
-      var visIn = smooth((uIn - 0.48) / 0.40);
+      var visIn = smooth((uIn - 0.36) / 0.36);
       var visOut = 1 - smooth((uOut - 0.16) / 0.46);
       var vis = (sY >= flightStartY) ? (visIn * visOut) : 0;
       it.stage.style.opacity = vis.toFixed(3);
@@ -2623,7 +2623,7 @@ body.warping #lockAura { opacity: 0 !important; }
         var tiltY = Math.sin(tutSlideFrac * Math.PI) * -6;
         belt.style.transform = 'translate3d(' + Math.round(-slidePos * stride) + 'px,0,0) rotateY(' + tiltY.toFixed(2) + 'deg)';
 
-        var outro = smooth((p - 0.915) / 0.082);
+        var outro = smooth((p - 0.915) / 0.070);
         if (outro > 0.001) {
           stageWrap.style.opacity = Math.max(0, 1 - outro).toFixed(3);
           stageWrap.style.transform = 'perspective(1400px) rotateX(' + (outro * 10).toFixed(1) + 'deg) scale(' + (1 - outro * 0.12).toFixed(3) + ') translateY(' + Math.round(-outro * 210) + 'px)';
