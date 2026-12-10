@@ -59,22 +59,44 @@
 
 ## Интерфейс приложения
 
-Попробовать живой интерфейс прямо в браузере можно на сайте **[dyr00l.github.io/BLOKIROVKA](https://dyr00l.github.io/BLOKIROVKA/)**.
+### Главный экран
+
+Единая панель управления всеми тремя службами и режим **Автоматически**: программа сама определяет, какие сервисы не открываются напрямую, и включает нужный модуль.
 
 <p align="center">
-  <img src="docs/screenshots/card-overview.png" alt="Главный экран BLOKIROVKA" width="100%" />
+  <a href="https://dyr00l.github.io/BLOKIROVKA/#overview">
+    <img src="docs/screenshots/card-overview.png" alt="Главный экран BLOKIROVKA" width="100%" />
+  </a>
 </p>
 
-<p align="center">
-  <img src="docs/screenshots/card-vpn.png" alt="Раздел VPN в BLOKIROVKA" width="100%" />
-</p>
+### VPN
+
+Точечный VPN на базе `sing-box` (VLESS, Hysteria2, WireGuard, Shadowsocks, Trojan): добавляйте подписки из буфера обмена, подбирайте самый быстрый узел по реальному отклику и не трогайте игры и российские сайты.
 
 <p align="center">
-  <img src="docs/screenshots/card-zapret.png" alt="Раздел Zapret в BLOKIROVKA" width="100%" />
+  <a href="https://dyr00l.github.io/BLOKIROVKA/#vpn">
+    <img src="docs/screenshots/card-vpn.png" alt="Раздел VPN в BLOKIROVKA" width="100%" />
+  </a>
 </p>
 
+### Zapret
+
+Встроенный обход DPI для YouTube и Discord без чёрных окон консоли `cmd.exe`: умный подбор рабочего профиля, список доменов и защита от конфликтов с античитами.
+
 <p align="center">
-  <img src="docs/screenshots/card-tgws.png" alt="Раздел TgWsProxy в BLOKIROVKA" width="100%" />
+  <a href="https://dyr00l.github.io/BLOKIROVKA/#zapret">
+    <img src="docs/screenshots/card-zapret.png" alt="Раздел Zapret в BLOKIROVKA" width="100%" />
+  </a>
+</p>
+
+### TgWsProxy
+
+Локальный WebSocket-прокси для стабильной работы Telegram Desktop, звонков, кружков и быстрой загрузки медиа с настройкой подключения в один клик.
+
+<p align="center">
+  <a href="https://dyr00l.github.io/BLOKIROVKA/#tgws">
+    <img src="docs/screenshots/card-tgws.png" alt="Раздел TgWsProxy в BLOKIROVKA" width="100%" />
+  </a>
 </p>
 
 <br />
