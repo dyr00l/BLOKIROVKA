@@ -475,7 +475,6 @@ body.warping #lockAura { opacity: 0 !important; }
   overflow: hidden;
   transition: opacity 0.2s;
 }
-.bwin-icon-slot.pre-hide { opacity: 0; }
 .bwin-icon-slot img { width: 20px; height: 20px; display: block; transition: opacity 0.16s; }
 .bwin.lock-empty .bwin-icon-slot img { opacity: 0; }
 
@@ -841,7 +840,7 @@ body.warping #lockAura { opacity: 0 !important; }
    PINNED STAGES 3..7 (ZERO DEAD PAUSE + VISIBLE EARLY LIFT-OFF!)
    ========================================================= */
 .pin-track { position: relative; height: 205vh; z-index: 15; pointer-events: none; }
-#compare { margin-top: -85vh; }
+#compare { margin-top: -32vh; }
 .pin-track + .pin-track { margin-top: -72vh; }
 .pin-track.dl-track { height: 185vh; }
 .pin-sticky {
@@ -1825,8 +1824,8 @@ body.warping #lockAura { opacity: 0 !important; }
     var ic0Raw = rectCenter($('#bwinIcon0'));
     var dock0Pinned = { x: ic0Raw.x, y: ic0Raw.y - tutStickyTop, w: ic0Raw.w };
 
-    // Item 3: 3D lock reappears on the 5th (last) window at pApp >= 0.89 and launches at pApp = 0.90 BEFORE mockup tilts at 0.945!
-    var flightStartY = tutAbs + tutSpan * 0.90;
+    // Item 3: 3D lock reappears on the 5th (last) window at pApp >= 0.895 and launches at pApp = 0.905; mockup lifts off right after (0.915..0.975)
+    var flightStartY = tutAbs + tutSpan * 0.905;
 
     // Item 5: Exact pinned position of every stage tile so flights never stop mid-screen
     stages.forEach(function (it) {
@@ -1862,7 +1861,6 @@ body.warping #lockAura { opacity: 0 !important; }
     var sx = av.x, sy = av.y, tilePx = av.w, rotY = 0, rotX = 0, rotZ = 0, aura = 0, floatAmp = 0, targetOp = 1;
     var immediateSnapPose = false;
     var hideAppIconIdx = -1;
-    var preHideIcon0 = false;
 
     if (sY >= flightStartY) {
       // Continuous flight chain: #bwinIcon4 -> #compare -> #auto -> #smartpick -> #gamemode -> #download
@@ -1893,7 +1891,6 @@ body.warping #lockAura { opacity: 0 !important; }
       // Stage 1: Hero -> emit cards -> absorb back
       tutWrap.style.opacity = '0';
       tutWrap.style.transform = 'none';
-      preHideIcon0 = true;
       if (pHero < 0.24) {
         var f1 = arcFlight(av, { x: spotHero.x, y: spotHero.y, w: bigHeroSz }, pHero / 0.24, -60, 24, 0, Math.PI * 2);
         sx = f1.x; sy = f1.y; tilePx = f1.size; rotY = f1.rotY; rotX = f1.rotX; rotZ = f1.rotZ;
@@ -1919,7 +1916,6 @@ body.warping #lockAura { opacity: 0 !important; }
       var mockVis = smooth((kLand - 0.25) / 0.65);
       tutWrap.style.opacity = mockVis.toFixed(3);
       tutWrap.style.transform = 'none';
-      preHideIcon0 = kLand < 0.85;
       hideAppIconIdx = 0;
       targetOp = 1;
       if (curLock.op < 0.05) immediateSnapPose = true;
@@ -1927,11 +1923,11 @@ body.warping #lockAura { opacity: 0 !important; }
       // Item 3: Inside #tutorial!
       // For pApp < 0.888: 3D model is completely hidden, static logo.png sits cleanly inside every window!
       // At pApp >= 0.888 (last moment on 5th window, BEFORE any tilt!): 3D model reappears in #bwinIcon4 ready to fly out!
-      if (pApp < 0.945) {
+      if (pApp < 0.915) {
         tutWrap.style.opacity = '1';
         tutWrap.style.transform = 'none';
       }
-      if (pApp >= 0.888 && tutSlidePos >= 3.98) {
+      if (pApp >= 0.895 && tutSlidePos >= 3.98) {
         sx = dock4.x; sy = dock4.y; tilePx = dock4.w;
         rotY = Math.PI * 4; rotX = 0; rotZ = 0; aura = 0; floatAmp = 0;
         targetOp = 1;
@@ -1958,8 +1954,6 @@ body.warping #lockAura { opacity: 0 !important; }
       }
     });
 
-    var ic0 = $('#bwinIcon0');
-    if (ic0) ic0.classList.toggle('pre-hide', preHideIcon0);
     for (var wi = 0; wi < 5; wi++) {
       var wEl = $('#bwin' + wi);
       if (wEl) wEl.classList.toggle('lock-empty', wi === hideAppIconIdx);
@@ -2641,10 +2635,10 @@ body.warping #lockAura { opacity: 0 !important; }
         var tiltY = Math.sin(tutSlideFrac * Math.PI) * -6;
         belt.style.transform = 'translate3d(' + Math.round(-slidePos * stride) + 'px,0,0) rotateY(' + tiltY.toFixed(2) + 'deg)';
 
-        var outro = smooth((p - 0.945) / 0.055);
+        var outro = smooth((p - 0.915) / 0.060);
         if (outro > 0.001) {
-          stageWrap.style.opacity = (1 - outro * 0.94).toFixed(3);
-          stageWrap.style.transform = 'perspective(1400px) rotateX(' + (outro * 12).toFixed(1) + 'deg) scale(' + (1 - outro * 0.1).toFixed(3) + ') translateY(' + Math.round(-outro * 28) + 'px)';
+          stageWrap.style.opacity = Math.max(0, 1 - outro).toFixed(3);
+          stageWrap.style.transform = 'perspective(1400px) rotateX(' + (outro * 10).toFixed(1) + 'deg) scale(' + (1 - outro * 0.12).toFixed(3) + ') translateY(' + Math.round(-outro * 210) + 'px)';
         }
 
         activeTutSlide = activeIdx;
