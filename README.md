@@ -39,7 +39,9 @@
 **BLOKIROVKA** объединяет всё это в одном нативном приложении в системном трее:
 
 <div align="center">
-  <img src="docs/screenshots/features.png" alt="Возможности BLOKIROVKA" width="100%" />
+  <a href="https://dyr00l.github.io/BLOKIROVKA/#compare">
+    <img src="docs/screenshots/features.png" alt="Возможности BLOKIROVKA" width="100%" />
+  </a>
 </div>
 
 <br />
