@@ -352,6 +352,8 @@ pub enum Command {
     Install(download::Component),
     /// Обновить пакет Zapret (Flowseal) с GitHub Releases.
     UpdateZapret,
+    /// Проверить наличие новой версии приложения BLOKIROVKA.
+    CheckAppUpdate { manual: bool },
     /// Скачать обновление самого приложения BLOKIROVKA.
     DownloadAppUpdate,
     /// Перезапуститься с новым exe после скачивания обновления.

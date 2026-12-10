@@ -626,6 +626,7 @@ impl eframe::App for App {
             if visible {
                 self.frame_styled = false;
                 self.last_input_at = Instant::now();
+                self.handle.send(Command::CheckAppUpdate { manual: false });
             }
             visible
         };

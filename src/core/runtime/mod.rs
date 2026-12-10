@@ -240,6 +240,13 @@ pub struct Engine {
     zapret_update_rx: UnboundedReceiver<String>,
     app_update: Option<AppUpdateState>,
     app_update_check: Option<Instant>,
+    app_update_retry_at: Option<Instant>,
+    app_update_retries: u8,
+    app_update_checking: bool,
+    app_update_check_tx:
+        UnboundedSender<(bool, Result<Option<download::AppUpdateRelease>, String>)>,
+    app_update_check_rx:
+        UnboundedReceiver<(bool, Result<Option<download::AppUpdateRelease>, String>)>,
     app_update_tx: UnboundedSender<AppUpdateState>,
     app_update_rx: UnboundedReceiver<AppUpdateState>,
     flowseal_auto_install: Option<Instant>,
@@ -477,6 +484,8 @@ impl Engine {
         let (tg_probe_tx, tg_probe_rx) = unbounded_channel();
         let (dpi_verify_tx, dpi_verify_rx) = unbounded_channel();
         let (zapret_update_tx, zapret_update_rx) = unbounded_channel::<String>();
+        let (app_update_check_tx, app_update_check_rx) =
+            unbounded_channel::<(bool, Result<Option<download::AppUpdateRelease>, String>)>();
         let (app_update_tx, app_update_rx) = unbounded_channel::<AppUpdateState>();
         if let Ok(exe) = std::env::current_exe() {
             let _ = std::fs::remove_file(exe.with_extension("prev.exe"));
@@ -726,6 +735,11 @@ impl Engine {
             zapret_update_tx,
             app_update: None,
             app_update_check: None,
+            app_update_retry_at: None,
+            app_update_retries: 0,
+            app_update_checking: false,
+            app_update_check_tx,
+            app_update_check_rx,
             app_update_tx,
             app_update_rx,
             flowseal_auto_install: None,
@@ -1037,6 +1051,8 @@ impl Engine {
     }
 
     async fn run(mut self, mut cmd_rx: tokio::sync::mpsc::UnboundedReceiver<Command>) {
+        // Проверяем наличие обновлений сразу при входе в приложение.
+        self.check_app_update(false);
         // Первый снимок публикуем сразу: сеть и настройки видны до первых проб.
         self.publish();
         let mut ticker = tokio::time::interval(Duration::from_millis(350));
@@ -1152,15 +1168,73 @@ impl Engine {
                 self.zapret_update = Some(version);
             }
         }
-        // Обновление самого приложения BLOKIROVKA: проверка раз в 6 часов.
-        if self.app_update.is_none()
-            && self
-                .app_update_check
-                .map(|t| t.elapsed() >= Duration::from_secs(6 * 3600))
-                .unwrap_or(true)
-        {
-            self.app_update_check = Some(Instant::now());
-            self.check_app_update();
+        // Обновление самого приложения BLOKIROVKA: при старте (с повтором при ошибке сети) и раз в 6 часов.
+        let due_periodic = self
+            .app_update_check
+            .map(|t| t.elapsed() >= Duration::from_secs(6 * 3600))
+            .unwrap_or(true);
+        let due_retry = self
+            .app_update_retry_at
+            .map(|t| Instant::now() >= t)
+            .unwrap_or(false);
+        if self.app_update.is_none() && !self.app_update_checking && (due_periodic || due_retry) {
+            self.app_update_retry_at = None;
+            self.check_app_update(false);
+        }
+        while let Ok((manual, res)) = self.app_update_check_rx.try_recv() {
+            self.app_update_checking = false;
+            match res {
+                Ok(Some(rel)) => {
+                    self.app_update_retries = 0;
+                    self.app_update_retry_at = None;
+                    self.app_update_check = Some(Instant::now());
+                    if self.app_update.is_none() || manual {
+                        self.log(
+                            LogLevel::Info,
+                            "core",
+                            format!("доступно обновление BLOKIROVKA v{}", rel.version),
+                        );
+                    }
+                    self.app_update = Some(AppUpdateState::Available {
+                        version: rel.version,
+                        download_url: rel.download_url,
+                        sha256: rel.sha256,
+                    });
+                    self.publish();
+                }
+                Ok(None) => {
+                    self.app_update_retries = 0;
+                    self.app_update_retry_at = None;
+                    self.app_update_check = Some(Instant::now());
+                    if manual {
+                        self.log(
+                            LogLevel::Info,
+                            "core",
+                            format!(
+                                "установлена актуальная версия BLOKIROVKA v{}",
+                                env!("CARGO_PKG_VERSION")
+                            ),
+                        );
+                        self.publish();
+                    }
+                }
+                Err(err) => {
+                    if manual {
+                        self.log(
+                            LogLevel::Warn,
+                            "core",
+                            format!("не удалось проверить обновления: {err}"),
+                        );
+                        self.publish();
+                    } else if self.app_update_retries < 4 {
+                        self.app_update_retries += 1;
+                        self.app_update_retry_at =
+                            Some(Instant::now() + Duration::from_secs(8));
+                    } else {
+                        self.app_update_check = Some(Instant::now());
+                    }
+                }
+            }
         }
         while let Ok(next) = self.app_update_rx.try_recv() {
             if let AppUpdateState::Available { ref version, .. } = next {
@@ -1173,6 +1247,7 @@ impl Engine {
                 }
             }
             self.app_update = Some(next);
+            self.publish();
         }
         // Чужой VPN рядом: раз в 2 с смотрим, чей адаптер держит маршрут
         // по умолчанию. Свой TUN пропускаем - он и должен его держать.
@@ -1654,6 +1729,17 @@ impl Engine {
                 // его бинарник не был занят.
                 self.stop_dpi().await;
                 self.spawn_install(download::Component::Flowseal);
+            }
+            Command::CheckAppUpdate { manual } => {
+                if manual
+                    || (self.app_update.is_none()
+                        && self
+                            .app_update_check
+                            .map(|t| t.elapsed() >= Duration::from_secs(120))
+                            .unwrap_or(true))
+                {
+                    self.check_app_update(manual);
+                }
             }
             Command::DownloadAppUpdate => {
                 self.start_app_update_download();
@@ -3174,16 +3260,22 @@ impl Engine {
     }
 
     /// Сверяет версию BLOKIROVKA с последним релизом на GitHub.
-    fn check_app_update(&mut self) {
-        let tx = self.app_update_tx.clone();
+    fn check_app_update(&mut self, manual: bool) {
+        if self.app_update_checking {
+            return;
+        }
+        self.app_update_checking = true;
+        if !manual {
+            self.app_update_check = Some(Instant::now());
+        }
+        let tx = self.app_update_check_tx.clone();
+        let ui_ctx = self.ctx.clone();
         tokio::spawn(async move {
-            if let Some(rel) = download::check_app_update(env!("CARGO_PKG_VERSION")).await {
-                let _ = tx.send(AppUpdateState::Available {
-                    version: rel.version,
-                    download_url: rel.download_url,
-                    sha256: rel.sha256,
-                });
-            }
+            let res = download::check_app_update_result(env!("CARGO_PKG_VERSION"))
+                .await
+                .map_err(|e| format!("{e:#}"));
+            let _ = tx.send((manual, res));
+            ui_ctx.request_repaint();
         });
     }
 

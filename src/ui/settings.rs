@@ -5,7 +5,7 @@ use eframe::egui;
 use super::widgets::*;
 use super::UiCtx;
 use crate::components::download::Component;
-use crate::core::runtime::Command;
+use crate::core::runtime::{AppUpdateState, Command};
 use crate::theme;
 
 pub fn show(ui: &mut egui::Ui, ctx: &mut UiCtx) {
@@ -320,6 +320,80 @@ fn params_tab(ui: &mut egui::Ui, ctx: &mut UiCtx) {
             }
             small(ui, format!("конфиг: {}", paths.config.display()));
         }
+    });
+    ui.add_space(10.0);
+
+    // 5. О приложении и версия.
+    let app_upd = s.app_update.clone();
+    card(ui, |ui| {
+        ui.horizontal(|ui| {
+            let dot_col = match &app_upd {
+                Some(AppUpdateState::Available { .. })
+                | Some(AppUpdateState::Downloading { .. }) => theme::warn(),
+                Some(AppUpdateState::ReadyToRestart { .. }) => theme::accent(),
+                Some(AppUpdateState::Failed { .. }) => theme::danger(),
+                None => theme::ok(),
+            };
+            status_dot(ui, dot_col);
+            ui.add_space(6.0);
+            ui.vertical(|ui| {
+                ui.spacing_mut().item_spacing.y = 2.0;
+                ui.label(
+                    egui::RichText::new(format!("BLOKIROVKA v{}", env!("CARGO_PKG_VERSION")))
+                        .font(theme::semibold(14.5))
+                        .color(theme::text()),
+                );
+                match &app_upd {
+                    Some(AppUpdateState::Available { version, .. }) => {
+                        small(ui, format!("доступна новая версия v{version}"));
+                    }
+                    Some(AppUpdateState::Downloading { version, pct }) => {
+                        small(ui, format!("загружаю обновление v{version}… {pct}%"));
+                    }
+                    Some(AppUpdateState::ReadyToRestart { version, .. }) => {
+                        small(ui, format!("обновление v{version} готово к установке"));
+                    }
+                    Some(AppUpdateState::Failed { version, error, .. }) => {
+                        small(ui, format!("ошибка загрузки v{version}: {error}"));
+                    }
+                    None => {
+                        small(ui, "текущая установленная версия");
+                    }
+                }
+            });
+            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                match &app_upd {
+                    Some(AppUpdateState::Available { .. }) => {
+                        if action_button(ui, "Загрузить", theme::accent(), true) {
+                            ctx.send(Command::DownloadAppUpdate);
+                            ctx.toast("Загружаю обновление…");
+                        }
+                    }
+                    Some(AppUpdateState::Downloading { pct, .. }) => {
+                        let bar = egui::ProgressBar::new(*pct as f32 / 100.0)
+                            .desired_width(110.0)
+                            .fill(theme::accent());
+                        ui.add(bar);
+                    }
+                    Some(AppUpdateState::ReadyToRestart { .. }) => {
+                        if action_button(ui, "Перезагрузить", theme::accent(), true) {
+                            ctx.send(Command::RestartForAppUpdate);
+                        }
+                    }
+                    Some(AppUpdateState::Failed { .. }) => {
+                        if action_button(ui, "Повторить", theme::warn(), true) {
+                            ctx.send(Command::DownloadAppUpdate);
+                        }
+                    }
+                    None => {
+                        if action_button(ui, "Проверить обновления", theme::text_dim(), false) {
+                            ctx.send(Command::CheckAppUpdate { manual: true });
+                            ctx.toast("Проверяю наличие обновлений…");
+                        }
+                    }
+                }
+            });
+        });
     });
 
     if do_restart {
