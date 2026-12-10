@@ -840,7 +840,7 @@ body.warping #lockAura { opacity: 0 !important; }
    PINNED STAGES 3..7 (ZERO DEAD PAUSE + VISIBLE EARLY LIFT-OFF!)
    ========================================================= */
 .pin-track { position: relative; height: 205vh; z-index: 15; pointer-events: none; }
-#compare { margin-top: -32vh; }
+#compare { margin-top: -18vh; }
 .pin-track + .pin-track { margin-top: -72vh; }
 .pin-track.dl-track { height: 185vh; }
 .pin-sticky {
@@ -1055,18 +1055,6 @@ body.warping #lockAura { opacity: 0 !important; }
    STAGE 7 (#download): DOWNLOAD + FOOTER
    ========================================================= */
 .dl-win { border-radius: 26px; background: #0E1015; overflow: hidden; box-shadow: 0 36px 90px rgba(0, 0, 0, 0.65); }
-.dl-bar {
-  height: 40px;
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  padding-left: 18px;
-  font-size: 12.5px;
-  font-weight: 700;
-  letter-spacing: 0.06em;
-  color: #cfd4de;
-  background: #0A0C10;
-}
 .dl-body { display: grid; grid-template-columns: 0.82fr 1.18fr; gap: clamp(22px, 4.5vw, 54px); padding: clamp(22px, 4vw, 46px); }
 #dlLockTile { width: 128px; height: 128px; border-radius: 28px; background: var(--tile); box-shadow: 0 24px 64px rgba(0, 0, 0, 0.6); margin-bottom: 18px; }
 .dl-left h3 { font-size: clamp(26px, 3.4vw, 42px); font-weight: 800; letter-spacing: -0.04em; line-height: 1.05; }
@@ -1352,7 +1340,7 @@ body.warping #lockAura { opacity: 0 !important; }
           <div class="arow-pipe"><div class="arow-line"><i></i></div><span>внутри программы</span></div>
           <div class="arow-morph">
             <div class="morph-state morph-before">Долгая загрузка медиа...</div>
-            <div class="morph-state morph-after"><b>Поднимает TgWsProxy</b><span>без разрывов</span></div>
+            <div class="morph-state morph-after"><b>Поднимает TgWsProxy</b><span>стабильная связь</span></div>
           </div>
         </div>
         <div class="arow tx-reveal tx-d4" id="arow3">
@@ -1360,7 +1348,7 @@ body.warping #lockAura { opacity: 0 !important; }
           <div class="arow-pipe"><div class="arow-line"><i></i></div><span>мимо туннелей</span></div>
           <div class="arow-morph">
             <div class="morph-state morph-before">Проверка приложения...</div>
-            <div class="morph-state morph-after"><b>Пускает напрямую</b><span>родной пинг 28 мс</span></div>
+            <div class="morph-state morph-after"><b>Пускает напрямую</b><span>родной пинг</span></div>
           </div>
         </div>
       </div>
@@ -1420,7 +1408,7 @@ body.warping #lockAura { opacity: 0 !important; }
               <b>Полноэкранная игра (Fortnite / CS2)</b>
               <small>соединение с игровым сервером</small>
             </div>
-            <span class="gm-pill" id="gmPill0">Напрямую · 28 мс</span>
+            <span class="gm-pill" id="gmPill0">Напрямую · родной пинг</span>
           </div>
 
           <div class="gm-row" id="gmRow1">
@@ -1464,14 +1452,6 @@ body.warping #lockAura { opacity: 0 !important; }
   <div class="pin-sticky">
     <div class="lock-stage" id="dlStage">
       <div class="dl-win">
-        <div class="dl-bar">
-          <span>BLOKIROVKA Setup</span>
-          <div class="bwin-cb">
-            <button type="button" aria-label="Свернуть"><svg viewBox="0 0 10 10"><path d="M0 5h10" stroke="currentColor"/></svg></button>
-            <button type="button" aria-label="Развернуть"><svg viewBox="0 0 10 10"><rect x="0.5" y="0.5" width="9" height="9" fill="none" stroke="currentColor"/></svg></button>
-            <button type="button" aria-label="Закрыть"><svg viewBox="0 0 10 10"><path d="M0 0l10 10M10 0L0 10" stroke="currentColor"/></svg></button>
-          </div>
-        </div>
         <div class="dl-body">
           <div class="dl-left">
             <div id="dlLockTile" aria-label="BLOKIROVKA"></div>
@@ -1564,6 +1544,14 @@ body.warping #lockAura { opacity: 0 !important; }
   // Exact settled scrollY inside each section's stationary dwell plateau (lock already docked, zero spinning!)
   function getSectionSettledY(secId) {
     if (!secId || secId === 'overview' || secId === 'top') return 0;
+    if (secId === 'vpn' || secId === 'zapret' || secId === 'tgws') {
+      var tut = document.getElementById('tutorial');
+      if (!tut) return 0;
+      var tTop = tut.getBoundingClientRect().top + window.scrollY;
+      var tSpan = Math.max(0, tut.offsetHeight - window.innerHeight);
+      var frac = secId === 'vpn' ? 0.123 : secId === 'zapret' ? 0.310 : 0.496;
+      return tTop + tSpan * frac;
+    }
     var el = document.getElementById(secId);
     if (!el) return 0;
     var top = el.getBoundingClientRect().top + window.scrollY;
@@ -1878,8 +1866,8 @@ body.warping #lockAura { opacity: 0 !important; }
         }
       }
       if (!pose) {
-        var T4 = stages[4].T;
-        pose = { x: T4.x, y: T4.y, size: T4.w, rotY: Math.PI * 14, rotX: 0, rotZ: 0, settled: true };
+        var dlLive = rectCenter($('#dlLockTile'));
+        pose = { x: dlLive.x, y: dlLive.y, size: dlLive.w, rotY: Math.PI * 14, rotX: 0, rotZ: 0, settled: true };
       }
       sx = pose.x; sy = pose.y; tilePx = pose.size; rotY = pose.rotY; rotX = pose.rotX; rotZ = pose.rotZ;
       aura = pose.settled ? 0.25 : 0.45;
@@ -2635,7 +2623,7 @@ body.warping #lockAura { opacity: 0 !important; }
         var tiltY = Math.sin(tutSlideFrac * Math.PI) * -6;
         belt.style.transform = 'translate3d(' + Math.round(-slidePos * stride) + 'px,0,0) rotateY(' + tiltY.toFixed(2) + 'deg)';
 
-        var outro = smooth((p - 0.915) / 0.060);
+        var outro = smooth((p - 0.915) / 0.082);
         if (outro > 0.001) {
           stageWrap.style.opacity = Math.max(0, 1 - outro).toFixed(3);
           stageWrap.style.transform = 'perspective(1400px) rotateX(' + (outro * 10).toFixed(1) + 'deg) scale(' + (1 - outro * 0.12).toFixed(3) + ') translateY(' + Math.round(-outro * 210) + 'px)';
@@ -2733,7 +2721,7 @@ body.warping #lockAura { opacity: 0 !important; }
 
   if (window.location.hash && window.location.hash.length > 1) {
     var initialSec = window.location.hash.slice(1);
-    if (document.getElementById(initialSec)) {
+    if (document.getElementById(initialSec) || initialSec === 'vpn' || initialSec === 'zapret' || initialSec === 'tgws') {
       setTimeout(function () {
         var y = Math.round(getSectionSettledY(initialSec));
         snapLockFrames = 8;
