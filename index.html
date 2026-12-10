@@ -69,12 +69,10 @@ svg { display: block; }
 
 /* Item 8: Cinematic Glass Warp Transition when switching BLOKIROVKA / Скачать / section hashes */
 #pageWrap {
-  transition: transform 0.34s var(--ease), filter 0.34s var(--ease), opacity 0.28s var(--ease);
-  transform-origin: center 50vh;
+  transition: filter 0.30s var(--ease), opacity 0.26s var(--ease);
 }
 body.warping #pageWrap {
-  transform: scale(0.955);
-  filter: blur(14px);
+  filter: blur(12px);
   opacity: 0;
 }
 #warpFlash {
@@ -88,17 +86,6 @@ body.warping #pageWrap {
 }
 body.warping #warpFlash { opacity: 1; }
 
-/* Item 3 & 16: ColorOS 17 / iOS Dynamic Island dark window-capsule metaballs inside the lock body! */
-#metaballSvg {
-  position: fixed;
-  inset: 0;
-  width: 100vw;
-  height: 100vh;
-  z-index: 44;
-  pointer-events: none;
-  opacity: 0;
-}
-
 /* Global 3D Lock Canvas */
 #lockCanvas {
   position: fixed;
@@ -108,9 +95,9 @@ body.warping #warpFlash { opacity: 1; }
   z-index: 50;
   pointer-events: none;
   filter: drop-shadow(0 18px 28px rgba(0, 0, 0, 0.78)) drop-shadow(0 5px 10px rgba(0, 0, 0, 0.5));
-  transition: opacity 0.18s linear;
 }
-body.warping #lockCanvas { opacity: 0 !important; }
+body.warping #lockCanvas { opacity: 0 !important; transition: opacity 0.22s var(--ease); }
+body.warping #lockAura { opacity: 0 !important; }
 
 #lockAura {
   position: fixed;
@@ -209,24 +196,27 @@ body.warping #lockCanvas { opacity: 0 !important; }
 /* Universal Animated Text Reveal (Item 18) */
 .tx-reveal {
   opacity: 0;
-  transform: translate3d(0, 20px, 0);
-  filter: blur(6px);
-  transition: opacity 0.55s var(--ease), transform 0.55s var(--ease), filter 0.55s var(--ease);
+  transform: translate3d(0, 28px, 0);
+  filter: blur(8px);
+  transition: opacity 0.72s var(--ease), transform 0.72s var(--ease), filter 0.72s var(--ease);
 }
 .stage-vis .tx-reveal {
   opacity: 1;
   transform: translate3d(0, 0, 0);
   filter: blur(0);
 }
-.stage-vis .tx-d1 { transition-delay: 0.07s; }
-.stage-vis .tx-d2 { transition-delay: 0.14s; }
-.stage-vis .tx-d3 { transition-delay: 0.21s; }
-.stage-vis .tx-d4 { transition-delay: 0.28s; }
+.stage-vis .tx-d1 { transition-delay: 0.08s; }
+.stage-vis .tx-d2 { transition-delay: 0.16s; }
+.stage-vis .tx-d3 { transition-delay: 0.24s; }
+.stage-vis .tx-d4 { transition-delay: 0.32s; }
+.stage-vis .tx-d5 { transition-delay: 0.40s; }
+.stage-vis .tx-d6 { transition-delay: 0.48s; }
+.stage-vis .tx-d7 { transition-delay: 0.56s; }
 
 /* =========================================================
    STAGE 1: HERO + DYNAMIC ISLAND DARK WINDOW CAPSULES
    ========================================================= */
-#overview { position: relative; height: 320vh; }
+#overview { position: relative; height: 300vh; }
 .sticky-view { position: sticky; top: 0; height: 100vh; height: 100svh; width: 100%; overflow: hidden; }
 .hero-top-glow {
   position: absolute;
@@ -369,7 +359,7 @@ body.warping #lockCanvas { opacity: 0 !important; }
 /* =========================================================
    STAGE 2: SLOW, DELIBERATE, BLUR-FOCUSED APP TUTORIAL (#tutorial)
    ========================================================= */
-#tutorial { position: relative; height: 1180vh; z-index: 20; margin-top: -26vh; }
+#tutorial { position: relative; height: 1060vh; z-index: 20; margin-top: -48vh; }
 .tut-sticky {
   position: sticky;
   top: 0;
@@ -850,9 +840,10 @@ body.warping #lockCanvas { opacity: 0 !important; }
 /* =========================================================
    PINNED STAGES 3..7 (ZERO DEAD PAUSE + VISIBLE EARLY LIFT-OFF!)
    ========================================================= */
-.pin-track { position: relative; height: 245vh; z-index: 15; }
-#compare { margin-top: -18vh; }
-.pin-track.dl-track { height: 190vh; }
+.pin-track { position: relative; height: 205vh; z-index: 15; pointer-events: none; }
+#compare { margin-top: -85vh; }
+.pin-track + .pin-track { margin-top: -72vh; }
+.pin-track.dl-track { height: 185vh; }
 .pin-sticky {
   position: sticky;
   top: 0;
@@ -867,8 +858,11 @@ body.warping #lockCanvas { opacity: 0 !important; }
 }
 .lock-stage {
   opacity: 0;
-  transform: translate3d(0, 26px, 0) scale(0.96);
-  will-change: transform, opacity;
+  pointer-events: none;
+  will-change: opacity;
+}
+.lock-stage.stage-vis {
+  pointer-events: auto;
 }
 
 /* =========================================================
@@ -1171,29 +1165,6 @@ body.warping #lockCanvas { opacity: 0 !important; }
 <div id="warpFlash"></div>
 <div id="lockAura"></div>
 
-<!-- Item 3 & 16: Dark Window-Capsule Metaballs (#11141B) emerging straight out of the 3D lock's body! -->
-<svg id="metaballSvg">
-  <defs>
-    <filter id="gooeyFilter" x="-30%" y="-30%" width="160%" height="160%" color-interpolation-filters="sRGB">
-      <feGaussianBlur in="SourceGraphic" stdDeviation="16" result="blur" />
-      <feColorMatrix in="blur" mode="matrix" values="
-        1 0 0 0 0
-        0 1 0 0 0
-        0 0 1 0 0
-        0 0 0 25 -10" result="goo" />
-    </filter>
-  </defs>
-  <g filter="url(#gooeyFilter)" fill="#11141B">
-    <ellipse id="mbCore" cx="-300" cy="-300" rx="44" ry="26" />
-    <ellipse id="mbDrop0" cx="-300" cy="-300" rx="0" ry="0" />
-    <ellipse id="mbDrop1" cx="-300" cy="-300" rx="0" ry="0" />
-    <ellipse id="mbDrop2" cx="-300" cy="-300" rx="0" ry="0" />
-    <ellipse id="mbBridge0" cx="-300" cy="-300" rx="0" ry="0" />
-    <ellipse id="mbBridge1" cx="-300" cy="-300" rx="0" ry="0" />
-    <ellipse id="mbBridge2" cx="-300" cy="-300" rx="0" ry="0" />
-  </g>
-</svg>
-
 <canvas id="lockCanvas"></canvas>
 
 <header class="hdr">
@@ -1295,47 +1266,47 @@ body.warping #lockCanvas { opacity: 0 !important; }
       </div>
 
       <div class="ed-compare">
-        <div class="ed-col left tx-reveal tx-d2">
-          <div class="ed-head">
+        <div class="ed-col left">
+          <div class="ed-head tx-reveal tx-d2">
             <div>
               <span class="ed-head-kicker">Раздельный набор</span>
               <b>Три программы по отдельности</b>
             </div>
           </div>
           <div class="ed-list">
-            <div class="ed-item">
+            <div class="ed-item tx-reveal tx-d3">
               <b>Чёрные окна на рабочем столе</b>
               <p>Скрипт general.bat держит открытую консоль cmd.exe. Закрыл её случайно, и сразу пропали Discord с YouTube.</p>
             </div>
-            <div class="ed-item">
+            <div class="ed-item tx-reveal tx-d4">
               <b>Высокий пинг и разрывы в катке</b>
               <p>Обычный клиент VPN заворачивает в туннель весь компьютер, из-за чего в играх растёт задержка и рвётся связь.</p>
             </div>
-            <div class="ed-item">
+            <div class="ed-item tx-reveal tx-d5">
               <b>Конфликты маршрутов и античитов</b>
               <p>VPN мешает работе Zapret, античит блокирует драйвер, а российские сайты и банки перестают открываться.</p>
             </div>
           </div>
         </div>
 
-        <div class="ed-col right tx-reveal tx-d3">
+        <div class="ed-col right">
           <div class="ed-head">
             <div id="cmpLockTile" aria-label="BLOKIROVKA"></div>
-            <div>
+            <div class="tx-reveal tx-d2">
               <span class="ed-head-kicker">Всё согласовано</span>
               <b>BLOKIROVKA</b>
             </div>
           </div>
           <div class="ed-list">
-            <div class="ed-item">
+            <div class="ed-item tx-reveal tx-d4">
               <b>Один аккуратный значок в трее</b>
               <p>Обход DPI и прокси Telegram работают прямо внутри приложения без консолей, а ядро VPN запускается тихо в фоне.</p>
             </div>
-            <div class="ed-item">
+            <div class="ed-item tx-reveal tx-d5">
               <b>Родной пинг в любой игре</b>
               <p>Сама видит запуск полноэкранной игры, пускает её трафик напрямую мимо VPN и ставит проверки сети на паузу.</p>
             </div>
-            <div class="ed-item">
+            <div class="ed-item tx-reveal tx-d6">
               <b>Дружат между собой и с системой</b>
               <p>Движок сам разводит домены между Zapret и VPN, предупреждает о запущенном античите и не трогает локальные сайты.</p>
             </div>
@@ -1587,19 +1558,23 @@ body.warping #lockCanvas { opacity: 0 !important; }
   gsap.ticker.add(function (t) { lenis.raf(t * 1000); });
   gsap.ticker.lagSmoothing(0);
 
-  var snapLockNow = true;
+  var snapLockFrames = 6;
   var tabSwitching = false;
+  var holdStageVis = false;
 
-  // Compute exact settled scrollY for any section ID (#overview, #tutorial, #compare, #auto, #smartpick, #gamemode, #download)
+  // Exact settled scrollY inside each section's stationary dwell plateau (lock already docked, zero spinning!)
   function getSectionSettledY(secId) {
     if (!secId || secId === 'overview' || secId === 'top') return 0;
     var el = document.getElementById(secId);
     if (!el) return 0;
     var top = el.getBoundingClientRect().top + window.scrollY;
     var span = Math.max(0, el.offsetHeight - window.innerHeight);
-    if (secId === 'tutorial') return top + span * 0.04;
-    if (secId === 'download') return top + span * 0.65;
-    return top + span * 0.46; // right in the settled dwell plateau!
+    if (secId === 'tutorial') return top + span * 0.025;
+    if (secId === 'auto') return top + span * 0.50;
+    if (secId === 'smartpick') return top + span * 0.55;
+    if (secId === 'gamemode') return top + span * 0.44;
+    if (secId === 'download') return top + span * 0.48;
+    return top + span * 0.34;
   }
 
   function warpToSection(secId, pushHash) {
@@ -1607,20 +1582,28 @@ body.warping #lockCanvas { opacity: 0 !important; }
     tabSwitching = true;
     document.body.classList.add('warping');
     setTimeout(function () {
+      // Reset stage-vis briefly while hidden so destination text/window plays its crisp entrance animation on arrival
+      holdStageVis = true;
+      $$('.lock-stage').forEach(function (st) { st.classList.remove('stage-vis'); });
       var y = Math.round(getSectionSettledY(secId));
-      snapLockNow = true;
-      lenis.scrollTo(y, { immediate: true, force: true });
+      snapLockFrames = 8;
+      lenis.stop();
       window.scrollTo(0, y);
+      lenis.scrollTo(y, { immediate: true, force: true });
+      lenis.start();
       ScrollTrigger.update();
       if (pushHash) {
-        var h = (secId === 'overview' || secId === 'top') ? '#overview' : ('#' + secId);
+        var h = (secId === 'overview' || secId === 'top') ? window.location.pathname : ('#' + secId);
         try { history.replaceState(null, '', h); } catch (_) {}
       }
       requestAnimationFrame(function () {
-        document.body.classList.remove('warping');
-        setTimeout(function () { tabSwitching = false; }, 340);
+        requestAnimationFrame(function () {
+          holdStageVis = false;
+          document.body.classList.remove('warping');
+          setTimeout(function () { tabSwitching = false; }, 320);
+        });
       });
-    }, 260);
+    }, 230);
   }
 
   $$('[data-jump-sec]').forEach(function (a) {
@@ -1762,7 +1745,6 @@ body.warping #lockCanvas { opacity: 0 !important; }
     renderer.setSize(W, H, false);
     camera.aspect = W / H;
     camera.updateProjectionMatrix();
-    $('#metaballSvg').setAttribute('viewBox', '0 0 ' + W + ' ' + H);
     fitTutorial();
   }
 
@@ -1772,6 +1754,8 @@ body.warping #lockCanvas { opacity: 0 !important; }
   var lockAura = $('#lockAura');
   var activeTutSlide = 0;
   var tutSlideFrac = 0;
+  var tutSlidePos = 0;
+  var dock4cap = null;
   var heroAbsorbPulse = 0;
 
   // Live damped lock state (Item 2: never teleports harshly even on fast wheel spin!)
@@ -1818,30 +1802,97 @@ body.warping #lockCanvas { opacity: 0 !important; }
     var rApp = $('#tutorial').getBoundingClientRect();
     var pApp = sectionProgress($('#tutorial'));
 
-    var tracks = [
-      { tr: $('#compare'), stage: $('#cmpStage'), tile: $('#cmpLockTile'), curve: 130, swell: 76, r0: Math.PI * 4, r1: Math.PI * 6 },
-      { tr: $('#auto'), stage: $('#autoStage'), tile: $('#autoLockTile'), curve: -135, swell: 72, r0: Math.PI * 6, r1: Math.PI * 8 },
-      { tr: $('#smartpick'), stage: $('#pickStage'), tile: $('#pickLockTile'), curve: 125, swell: 68, r0: Math.PI * 8, r1: Math.PI * 10 },
-      { tr: $('#gamemode'), stage: $('#gameStage'), tile: $('#gameLockTile'), curve: -125, swell: 68, r0: Math.PI * 10, r1: Math.PI * 12 },
-      { tr: $('#download'), stage: $('#dlStage'), tile: $('#dlLockTile'), curve: 110, swell: 62, r0: Math.PI * 12, r1: Math.PI * 14 }
+    var stages = [
+      { tr: $('#compare'), sticky: $('#compare .pin-sticky'), stage: $('#cmpStage'), tile: $('#cmpLockTile') },
+      { tr: $('#auto'), sticky: $('#auto .pin-sticky'), stage: $('#autoStage'), tile: $('#autoLockTile') },
+      { tr: $('#smartpick'), sticky: $('#smartpick .pin-sticky'), stage: $('#pickStage'), tile: $('#pickLockTile') },
+      { tr: $('#gamemode'), sticky: $('#gamemode .pin-sticky'), stage: $('#gameStage'), tile: $('#gameLockTile') },
+      { tr: $('#download'), sticky: $('#download .pin-sticky'), stage: $('#dlStage'), tile: $('#dlLockTile') }
     ];
 
+    var sY = window.scrollY;
     var av = rectCenter($('#avSquircle'));
     var spotHero = rectCenter($('#heroLockSpot'));
-    var activeIconEl = $('#bwinIcon' + activeTutSlide) || $('#bwinIcon0');
-    var dockTut = activeIconEl ? rectCenter(activeIconEl) : spotHero;
-
-    var sx = av.x, sy = av.y, tilePx = av.w, rotY = 0, rotX = 0, rotZ = 0, aura = 0, floatAmp = 0, targetOp = 1;
-    var hideAppIconIdx = -1;
-    var preHideIcon0 = false;
-    var tutWrap = $('#tutStageWrap');
-    var rCmpTop = tracks[0].tr.getBoundingClientRect().top;
-
     var bigHeroSz = isMob() ? Math.min(W * 0.42, 165) : Math.min(H * 0.54, W * 0.38, 410);
 
-    if (pHero < 0.76 && rApp.top > H * 0.25) {
-      // STAGE 1: HERO -> EMIT -> SUCK BACK IN
+    var tutWrap = $('#tutStageWrap');
+    var tutSticky = $('#tutorial .tut-sticky');
+    var tutStickyTop = tutSticky ? tutSticky.getBoundingClientRect().top : Math.max(0, rApp.top);
+    var tutAbs = rApp.top + sY;
+    var tutSpan = Math.max(1, $('#tutorial').offsetHeight - H);
+
+    // Item 2: Pinned screen coordinate of #bwinIcon0 (never dips below the mockup while #tutorial scrolls up!)
+    var ic0Raw = rectCenter($('#bwinIcon0'));
+    var dock0Pinned = { x: ic0Raw.x, y: ic0Raw.y - tutStickyTop, w: ic0Raw.w };
+
+    // Item 3: 3D lock reappears on the 5th (last) window at pApp >= 0.89 and launches at pApp = 0.90 BEFORE mockup tilts at 0.945!
+    var flightStartY = tutAbs + tutSpan * 0.90;
+
+    // Item 5: Exact pinned position of every stage tile so flights never stop mid-screen
+    stages.forEach(function (it) {
+      var r = it.tr.getBoundingClientRect();
+      var stTop = it.sticky.getBoundingClientRect().top;
+      var tr = it.tile.getBoundingClientRect();
+      it.absTop = r.top + sY;
+      it.span = Math.max(1, r.height - H);
+      it.T = { x: tr.left + tr.width / 2, y: (tr.top - stTop) + tr.height / 2, w: tr.width };
+    });
+
+    if (tutSlidePos >= 3.98 && pApp < 0.91) {
+      var d4Live = rectCenter($('#bwinIcon4'));
+      dock4cap = { x: d4Live.x, y: d4Live.y - tutStickyTop, w: d4Live.w };
+    }
+    var dock4 = dock4cap || dock0Pinned;
+
+    var segs = [
+      { from: dock4, to: stages[0].T, s: flightStartY, e: stages[0].absTop + stages[0].span * 0.06, curve: 115, swell: 54 }
+    ];
+    for (var q0 = 0; q0 < 4; q0++) {
+      segs.push({
+        from: stages[q0].T,
+        to: stages[q0 + 1].T,
+        s: stages[q0].absTop + stages[q0].span * 0.62,
+        e: stages[q0 + 1].absTop + stages[q0 + 1].span * 0.06,
+        curve: (q0 % 2 === 0 ? -1 : 1) * 120,
+        swell: 58
+      });
+    }
+    var uArr = segs.map(function (sg) { return clamp01((sY - sg.s) / Math.max(1, sg.e - sg.s)); });
+
+    var sx = av.x, sy = av.y, tilePx = av.w, rotY = 0, rotX = 0, rotZ = 0, aura = 0, floatAmp = 0, targetOp = 1;
+    var immediateSnapPose = false;
+    var hideAppIconIdx = -1;
+    var preHideIcon0 = false;
+
+    if (sY >= flightStartY) {
+      // Continuous flight chain: #bwinIcon4 -> #compare -> #auto -> #smartpick -> #gamemode -> #download
+      var pose = null;
+      for (var q = 0; q < segs.length; q++) {
+        var sg = segs[q];
+        if (sY <= sg.e) {
+          var rs = Math.PI * (4 + 2 * q), re = Math.PI * (6 + 2 * q);
+          if (sY < sg.s) {
+            pose = { x: sg.from.x, y: sg.from.y, size: sg.from.w, rotY: rs, rotX: 0, rotZ: 0, settled: true };
+          } else {
+            pose = arcFlight(sg.from, sg.to, uArr[q], sg.curve, sg.swell, rs, re);
+          }
+          break;
+        }
+      }
+      if (!pose) {
+        var T4 = stages[4].T;
+        pose = { x: T4.x, y: T4.y, size: T4.w, rotY: Math.PI * 14, rotX: 0, rotZ: 0, settled: true };
+      }
+      sx = pose.x; sy = pose.y; tilePx = pose.size; rotY = pose.rotY; rotX = pose.rotX; rotZ = pose.rotZ;
+      aura = pose.settled ? 0.25 : 0.45;
+      floatAmp = pose.settled ? 0 : 0.28;
+      targetOp = 1;
+      if (curLock.op < 0.05) immediateSnapPose = true;
+      hideAppIconIdx = 4;
+    } else if (pHero < 0.76) {
+      // Stage 1: Hero -> emit cards -> absorb back
       tutWrap.style.opacity = '0';
+      tutWrap.style.transform = 'none';
       preHideIcon0 = true;
       if (pHero < 0.24) {
         var f1 = arcFlight(av, { x: spotHero.x, y: spotHero.y, w: bigHeroSz }, pHero / 0.24, -60, 24, 0, Math.PI * 2);
@@ -1855,110 +1906,81 @@ body.warping #lockCanvas { opacity: 0 !important; }
         rotX = 0.05 * (1 - kHold);
         aura = 1; floatAmp = 1;
       }
-      tracks.forEach(function (it) { it.stage.style.opacity = '0'; it.stage.classList.remove('stage-vis'); });
-    } else if (pApp < 0.93 && rCmpTop > H * 0.65) {
-      // STAGE 2: DIRECT GLIDE INTO TUTORIAL MOCKUP + BLUR-AWARE DOCK!
-      if (rApp.top > 0) {
-        var kLand = clamp01(1 - (rApp.top / (H * 0.72)));
-        var dock0 = rectCenter($('#bwinIcon0'));
-        var fLand = arcFlight({ x: spotHero.x, y: spotHero.y, w: bigHeroSz }, dock0, kLand, 88, 32, Math.PI * 2 + 0.30, Math.PI * 4);
-        sx = fLand.x; sy = fLand.y; tilePx = fLand.size;
-        rotY = fLand.rotY; rotX = fLand.rotX; rotZ = fLand.rotZ;
-        aura = 1 - smooth(kLand); floatAmp = 1 - smooth(kLand);
+      targetOp = 1;
+    } else if (rApp.top > 0) {
+      // Item 2: Direct upward-left arc straight into pinned #bwinIcon0 (never dips below the window!)
+      var approachSpan = Math.max(1, tutAbs - ($('#overview').offsetHeight - H) * 0.76);
+      var kLand = clamp01(1 - (rApp.top / approachSpan));
+      var fLand = arcFlight({ x: spotHero.x, y: spotHero.y, w: bigHeroSz }, dock0Pinned, kLand, -54, 24, Math.PI * 2 + 0.30, Math.PI * 4);
+      sx = fLand.x; sy = fLand.y; tilePx = fLand.size;
+      rotY = fLand.rotY; rotX = fLand.rotX; rotZ = fLand.rotZ;
+      aura = 1 - smooth(kLand); floatAmp = 1 - smooth(kLand);
 
-        var mockVis = smooth((kLand - 0.40) / 0.50);
-        tutWrap.style.opacity = mockVis.toFixed(3);
-        tutWrap.style.transform = 'translate3d(0,' + Math.round((1 - mockVis) * 34) + 'px,0) scale(' + lerp(0.95, 1, mockVis).toFixed(3) + ')';
-        preHideIcon0 = kLand < 0.86;
-        hideAppIconIdx = 0;
-      } else {
-        tutWrap.style.opacity = '1';
-        preHideIcon0 = false;
-        sx = dockTut.x; sy = dockTut.y; tilePx = dockTut.w;
-        rotY = Math.PI * 4; aura = 0; floatAmp = 0;
-        // Item 11: When horizontal tabs are sliding & blurring (tutSlideFrac > 0.03), fade 3D lock and let the window's own icon blur naturally with the window!
-        var slideBlurFade = Math.sin(tutSlideFrac * Math.PI);
-        targetOp = 1 - slideBlurFade * 0.95;
-        hideAppIconIdx = slideBlurFade > 0.18 ? -1 : activeTutSlide;
-      }
-      tracks.forEach(function (it) { it.stage.style.opacity = '0'; it.stage.classList.remove('stage-vis'); });
+      var mockVis = smooth((kLand - 0.25) / 0.65);
+      tutWrap.style.opacity = mockVis.toFixed(3);
+      tutWrap.style.transform = 'none';
+      preHideIcon0 = kLand < 0.85;
+      hideAppIconIdx = 0;
+      targetOp = 1;
+      if (curLock.op < 0.05) immediateSnapPose = true;
     } else {
-      // STAGES 3..7: ITEM 4 & ITEM 5 - DIRECT CONTINUOUS FLIGHT + EARLY VISIBLE LIFT-OFF WHILE STILL PINNED!
-      hideAppIconIdx = 4;
-      // Find which pinned track owns the lock right now:
-      // Notice: while track[idx] has pTr > 0.72 (last 28% of its pinned screen!), the lock ALREADY lifts off visibly toward a mid-screen launch point (W*0.5, H*0.64), then curves straight into track[idx+1].tile!
-      var activeT = 0;
-      for (var idx = 0; idx < tracks.length; idx++) {
-        if (tracks[idx].tr.getBoundingClientRect().top <= H * 0.82) activeT = idx;
+      // Item 3: Inside #tutorial!
+      // For pApp < 0.888: 3D model is completely hidden, static logo.png sits cleanly inside every window!
+      // At pApp >= 0.888 (last moment on 5th window, BEFORE any tilt!): 3D model reappears in #bwinIcon4 ready to fly out!
+      if (pApp < 0.945) {
+        tutWrap.style.opacity = '1';
+        tutWrap.style.transform = 'none';
       }
-
-      var cur = tracks[activeT];
-      var rTr = cur.tr.getBoundingClientRect();
-      var pTr = sectionProgress(cur.tr);
-
-      // Origin point for entering activeT:
-      var entryOrigin = activeT === 0
-        ? rectCenter($('#bwinIcon4'))
-        : { x: W * 0.5, y: H * 0.62, w: 96 };
-      var destTile = rectCenter(cur.tile);
-
-      // Phase A: Arriving into cur.tile (as track enters viewport -> pTr = 0.18)
-      var arriveK = rTr.top > 0
-        ? clamp01((H * 0.82 - rTr.top) / (H * 0.82)) * 0.68
-        : 0.68 + clamp01(pTr / 0.18) * 0.32;
-
-      if (activeT < tracks.length - 1 && rTr.top <= 0 && pTr > 0.72) {
-        // Phase C (ITEM 5!): EARLY VISIBLE LIFT-OFF while cur.stage is STILL PINNED right in front of your eyes!
-        var liftK = clamp01((pTr - 0.72) / 0.28);
-        var launchPt = { x: W * 0.5, y: H * 0.62, w: 96 };
-        var fOut = arcFlight(destTile, launchPt, liftK, cur.curve * 0.6, 36, cur.r1, cur.r1 + Math.PI);
-        sx = fOut.x; sy = fOut.y; tilePx = fOut.size;
-        rotY = fOut.rotY; rotX = fOut.rotX; rotZ = fOut.rotZ;
-        aura = 0.45; floatAmp = 0.4;
+      if (pApp >= 0.888 && tutSlidePos >= 3.98) {
+        sx = dock4.x; sy = dock4.y; tilePx = dock4.w;
+        rotY = Math.PI * 4; rotX = 0; rotZ = 0; aura = 0; floatAmp = 0;
+        targetOp = 1;
+        hideAppIconIdx = 4;
+        if (curLock.op < 0.05) immediateSnapPose = true;
       } else {
-        // Phase A & B: Arriving along curved arc & resting inside destTile
-        var rStart = activeT === 0 ? Math.PI * 4 : (cur.r0 + Math.PI);
-        var fIn = arcFlight(entryOrigin, destTile, arriveK, cur.curve, cur.swell, rStart, cur.r1);
-        sx = fIn.x; sy = fIn.y; tilePx = fIn.size;
-        rotY = fIn.rotY; rotX = fIn.rotX; rotZ = fIn.rotZ;
-        aura = activeT === 4 ? 0.55 : 0.26;
-        floatAmp = (1 - smooth(arriveK)) * 0.45;
+        sx = dock0Pinned.x; sy = dock0Pinned.y; tilePx = dock0Pinned.w;
+        rotY = Math.PI * 4; rotX = 0; rotZ = 0; aura = 0; floatAmp = 0;
+        targetOp = 0;
+        hideAppIconIdx = -1;
       }
-
-      tracks.forEach(function (item, j) {
-        var vis = 0;
-        if (j === activeT) {
-          var inVis = smooth((arriveK - 0.46) / 0.44);
-          var outFade = (j < tracks.length - 1 && rTr.top <= 0 && pTr > 0.76)
-            ? (1 - smooth((pTr - 0.76) / 0.24) * 0.82)
-            : 1;
-          vis = inVis * outFade;
-        } else if (j < activeT) {
-          vis = 0.15;
-        }
-        item.stage.style.opacity = vis.toFixed(3);
-        item.stage.style.transform = 'translate3d(0,' + Math.round((1 - smooth((arriveK - 0.46) / 0.44)) * 22) + 'px,0) scale(' + lerp(0.96, 1, vis).toFixed(3) + ')';
-        item.stage.classList.toggle('stage-vis', j === activeT && arriveK > 0.52);
-      });
     }
+
+    // Stage visibility tied smoothly to lock arrival & departure
+    stages.forEach(function (it, j) {
+      var uIn = uArr[j];
+      var uOut = j < 4 ? uArr[j + 1] : 0;
+      var visIn = smooth((uIn - 0.48) / 0.40);
+      var visOut = 1 - smooth((uOut - 0.16) / 0.46);
+      var vis = (sY >= flightStartY) ? (visIn * visOut) : 0;
+      it.stage.style.opacity = vis.toFixed(3);
+      if (!holdStageVis) {
+        it.stage.classList.toggle('stage-vis', visIn > 0.45 && visOut > 0.45 && sY >= flightStartY);
+      }
+    });
 
     var ic0 = $('#bwinIcon0');
     if (ic0) ic0.classList.toggle('pre-hide', preHideIcon0);
     for (var wi = 0; wi < 5; wi++) {
       var wEl = $('#bwin' + wi);
-      if (wEl) wEl.classList.toggle('lock-empty', wi === hideAppIconIdx || (wi === 4 && (pApp >= 0.93 || rCmpTop <= H * 0.65)));
+      if (wEl) wEl.classList.toggle('lock-empty', wi === hideAppIconIdx);
     }
 
-    // Item 2: Apply silky exponential damping so the 3D lock NEVER moves jerkily!
-    if (!curLock.init || snapLockNow) {
+    if (!curLock.init || snapLockFrames > 0 || immediateSnapPose) {
       curLock.x = sx; curLock.y = sy; curLock.size = tilePx;
       curLock.rotY = rotY; curLock.rotX = rotX; curLock.rotZ = rotZ;
       curLock.aura = aura; curLock.op = targetOp;
       curLock.init = true;
-      snapLockNow = false;
+      if (snapLockFrames > 0) snapLockFrames--;
+    } else if (targetOp === 0) {
+      // Instant clean handoff to static icon image once landed in #bwin0
+      curLock.x = sx; curLock.y = sy; curLock.size = tilePx;
+      curLock.rotY = rotY; curLock.rotX = 0; curLock.rotZ = 0;
+      curLock.aura = 0; curLock.op = 0;
     } else {
-      var dampPos = 1 - Math.exp(-dt * 7.2);
-      var dampRot = 1 - Math.exp(-dt * 6.4);
+      // Tighten damping near #bwin0 landing so it seats immediately without lag
+      var landBoost = (rApp.top > 0 && rApp.top < 0.18 * H) ? 2.4 : 1.0;
+      var dampPos = 1 - Math.exp(-dt * 8.2 * landBoost);
+      var dampRot = 1 - Math.exp(-dt * 7.4 * landBoost);
       curLock.x += (sx - curLock.x) * dampPos;
       curLock.y += (sy - curLock.y) * dampPos;
       curLock.size += (tilePx - curLock.size) * dampPos;
@@ -1966,7 +1988,7 @@ body.warping #lockCanvas { opacity: 0 !important; }
       curLock.rotX += (rotX - curLock.rotX) * dampRot;
       curLock.rotZ += (rotZ - curLock.rotZ) * dampRot;
       curLock.aura += (aura - curLock.aura) * dampPos;
-      curLock.op += (targetOp - curLock.op) * (1 - Math.exp(-dt * 12.0));
+      curLock.op = targetOp;
     }
 
     canvas.style.opacity = curLock.op.toFixed(3);
@@ -1986,31 +2008,20 @@ body.warping #lockCanvas { opacity: 0 !important; }
     lockAura.style.opacity = (curLock.aura * curLock.op).toFixed(3);
     lockAura.style.transform = 'translate3d(' + curLock.x.toFixed(1) + 'px,' + curLock.y.toFixed(1) + 'px,0) scale(' + (curLock.size / 250).toFixed(3) + ')';
 
-    updateMetaballs(pHero);
+    updateHeroCards(pHero);
     renderer.render(scene, camera);
   }
 
   /* =========================================================
-     4. COLOROS 17 / IOS DYNAMIC ISLAND DARK WINDOW CAPSULE DETACHMENT!
+     4. CLEAN CARD EMERGENCE & RETURN (NO BLOB CIRCLES)
      ========================================================= */
   var emitCards = [$('#emit0'), $('#emit1'), $('#emit2')];
   var emitHead = $('#emitHead');
-  var mbSvg = $('#metaballSvg');
-  var mbCore = $('#mbCore');
 
-  function updateMetaballs(p) {
-    // Anchor sits directly inside the 3D lock's BODY (ly_body = curLock.y + curLock.size * 0.168), NEVER above the lock!
+  function updateHeroCards(p) {
     var lx = curLock.x;
-    var ly = curLock.y + curLock.size * 0.168;
+    var ly = curLock.y + curLock.size * 0.14;
 
-    mbCore.setAttribute('cx', lx.toFixed(1));
-    mbCore.setAttribute('cy', ly.toFixed(1));
-    mbCore.setAttribute('rx', (curLock.size * 0.22).toFixed(1));
-    mbCore.setAttribute('ry', (curLock.size * 0.13).toFixed(1));
-
-    var maxVisc = 0;
-
-    // Heading emerges cleanly from lock body
     var hIn = smooth((p - 0.18) / 0.14);
     var hOut = smooth((p - 0.58) / 0.15);
     var hPull = clamp01((1 - hIn) + hOut);
@@ -2022,16 +2033,13 @@ body.warping #lockCanvas { opacity: 0 !important; }
     emitHead.dataset.tx = hDx;
     emitHead.dataset.ty = hDy;
     emitHead.style.opacity = clamp01(1 - Math.pow(hPull, 1.35) * 1.2).toFixed(3);
-    emitHead.style.filter = hPull > 0.03 ? ('blur(' + (hPull * 8).toFixed(1) + 'px)') : 'none';
-    emitHead.style.transform = 'translate3d(' + Math.round(hDx) + 'px,' + Math.round(hDy) + 'px,0) scale(' + lerp(1, 0.2, hPull).toFixed(3) + ')';
+    emitHead.style.filter = hPull > 0.03 ? ('blur(' + (hPull * 7).toFixed(1) + 'px)') : 'none';
+    emitHead.style.transform = 'translate3d(' + Math.round(hDx) + 'px,' + Math.round(hDy) + 'px,0) scale(' + lerp(1, 0.35, hPull).toFixed(3) + ')';
 
-    // 3 Window Cards detach as dark #11141B fluid capsules directly from the lock body!
     emitCards.forEach(function (el, i) {
-      var cIn = smooth((p - (0.22 + i * 0.055)) / 0.16);
-      var cSuck = smooth((p - (0.59 + i * 0.038)) / 0.16);
+      var cIn = smooth((p - (0.22 + i * 0.055)) / 0.15);
+      var cSuck = smooth((p - (0.59 + i * 0.038)) / 0.15);
       var pull = clamp01((1 - cIn) + cSuck);
-      var visc = Math.sin(pull * Math.PI);
-      maxVisc = Math.max(maxVisc, visc);
 
       var r = el.getBoundingClientRect();
       var curTx = parseFloat(el.dataset.tx || '0');
@@ -2043,46 +2051,16 @@ body.warping #lockCanvas { opacity: 0 !important; }
 
       var tx = dx * Math.pow(pull, 1.12);
       var ty = dy * Math.pow(pull, 1.12);
-      var sx = lerp(1, 0.16, pull) + visc * 0.32;
-      var sy = lerp(1, 0.14, pull) - visc * 0.18;
-      var blurPx = pull > 0.03 ? (Math.pow(pull, 1.35) * 8) : 0;
-      var op = clamp01(1 - Math.pow(pull, 1.45) * 1.16);
+      var sc = lerp(1, 0.28, pull);
+      var blurPx = pull > 0.03 ? (Math.pow(pull, 1.35) * 7) : 0;
+      var op = clamp01(1 - Math.pow(pull, 1.4) * 1.18);
 
       el.dataset.tx = tx;
       el.dataset.ty = ty;
       el.style.opacity = op.toFixed(3);
       el.style.filter = blurPx > 0.15 ? ('blur(' + blurPx.toFixed(1) + 'px)') : 'none';
-      el.style.transform = 'translate3d(' + Math.round(tx) + 'px,' + Math.round(ty) + 'px,0) scale(' + Math.max(0.08, sx).toFixed(3) + ',' + Math.max(0.08, sy).toFixed(3) + ')';
-
-      var drop = $('#mbDrop' + i);
-      var bridge = $('#mbBridge' + i);
-      if (visc > 0.04 && p > 0.16 && p < 0.84) {
-        var curX = (natLeft + 44) + tx;
-        var curY = natCenterY + ty;
-        var midX = lerp(lx, curX, 0.45);
-        var midY = lerp(ly, curY, 0.45);
-        var ang = Math.atan2(curY - ly, curX - lx) * 180 / Math.PI;
-        var dist = Math.hypot(curX - lx, curY - ly);
-        var neck = Math.max(0, 1 - dist / 320) * visc;
-
-        drop.setAttribute('cx', curX.toFixed(1));
-        drop.setAttribute('cy', curY.toFixed(1));
-        drop.setAttribute('rx', (52 * visc).toFixed(1));
-        drop.setAttribute('ry', (26 * visc).toFixed(1));
-        drop.setAttribute('transform', 'rotate(' + ang.toFixed(1) + ' ' + curX.toFixed(1) + ' ' + curY.toFixed(1) + ')');
-
-        bridge.setAttribute('cx', midX.toFixed(1));
-        bridge.setAttribute('cy', midY.toFixed(1));
-        bridge.setAttribute('rx', (Math.min(120, dist * 0.5) * (0.35 + neck)).toFixed(1));
-        bridge.setAttribute('ry', (22 * neck).toFixed(1));
-        bridge.setAttribute('transform', 'rotate(' + ang.toFixed(1) + ' ' + midX.toFixed(1) + ' ' + midY.toFixed(1) + ')');
-      } else {
-        drop.setAttribute('rx', '0'); drop.setAttribute('ry', '0');
-        bridge.setAttribute('rx', '0'); bridge.setAttribute('ry', '0');
-      }
+      el.style.transform = 'translate3d(' + Math.round(tx) + 'px,' + Math.round(ty) + 'px,0) scale(' + Math.max(0.15, sc).toFixed(3) + ')';
     });
-
-    mbSvg.style.opacity = (p > 0.16 && p < 0.84) ? clamp01(maxVisc * 1.35).toFixed(3) : '0';
   }
 
   function setupHeroScrub() {
@@ -2625,7 +2603,7 @@ body.warping #lockCanvas { opacity: 0 !important; }
       scrub: 0.55,
       onUpdate: function (self) {
         var p = self.progress;
-        var pMain = Math.min(1, p / 0.93) * 0.944;
+        var pMain = Math.min(1, p / 0.88) * 0.944;
         var slidePos = 0, activeIdx = 0;
 
         for (var i = 0; i < 5; i++) {
@@ -2659,12 +2637,13 @@ body.warping #lockCanvas { opacity: 0 !important; }
         var fit = parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--afit')) || 1;
         var stride = (920 + 120) * fit;
         tutSlideFrac = slidePos - Math.floor(slidePos);
+        tutSlidePos = slidePos;
         var tiltY = Math.sin(tutSlideFrac * Math.PI) * -6;
         belt.style.transform = 'translate3d(' + Math.round(-slidePos * stride) + 'px,0,0) rotateY(' + tiltY.toFixed(2) + 'deg)';
 
-        var outro = smooth((p - 0.93) / 0.07);
+        var outro = smooth((p - 0.945) / 0.055);
         if (outro > 0.001) {
-          stageWrap.style.opacity = (1 - outro * 0.9).toFixed(3);
+          stageWrap.style.opacity = (1 - outro * 0.94).toFixed(3);
           stageWrap.style.transform = 'perspective(1400px) rotateX(' + (outro * 12).toFixed(1) + 'deg) scale(' + (1 - outro * 0.1).toFixed(3) + ') translateY(' + Math.round(-outro * 28) + 'px)';
         }
 
@@ -2684,7 +2663,7 @@ body.warping #lockCanvas { opacity: 0 !important; }
     onUpdate: function (self) {
       var p = self.progress;
       for (var i = 0; i < 4; i++) {
-        $('#arow' + i).classList.toggle('on', p >= (0.18 + i * 0.12));
+        $('#arow' + i).classList.toggle('on', p >= (0.10 + i * 0.11));
       }
     }
   });
@@ -2739,10 +2718,10 @@ body.warping #lockCanvas { opacity: 0 !important; }
     scrub: 0.45,
     onUpdate: function (self) {
       var p = self.progress;
-      $('#gmRow0').classList.toggle('active', p >= 0.18);
-      $('#gmRow1').classList.toggle('active', p >= 0.30);
-      $('#gmRow2').classList.toggle('active', p >= 0.42);
-      $('#gmBarGood').style.width = p >= 0.24 ? '14%' : '0%';
+      $('#gmRow0').classList.toggle('active', p >= 0.12);
+      $('#gmRow1').classList.toggle('active', p >= 0.24);
+      $('#gmRow2').classList.toggle('active', p >= 0.36);
+      $('#gmBarGood').style.width = p >= 0.18 ? '14%' : '0%';
     }
   });
 
@@ -2763,7 +2742,7 @@ body.warping #lockCanvas { opacity: 0 !important; }
     if (document.getElementById(initialSec)) {
       setTimeout(function () {
         var y = Math.round(getSectionSettledY(initialSec));
-        snapLockNow = true;
+        snapLockFrames = 8;
         lenis.scrollTo(y, { immediate: true, force: true });
         window.scrollTo(0, y);
         ScrollTrigger.update();
