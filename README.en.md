@@ -58,22 +58,44 @@ Get the latest **Windows 10 / 11 (x64)** build from [Releases](https://github.co
 
 ## App Interface
 
-You can also try the interactive UI preview directly in your browser at **[dyr00l.github.io/BLOKIROVKA](https://dyr00l.github.io/BLOKIROVKA/)**.
+### Overview
+
+Unified control panel for all three modules with **Auto Mode**: BLOKIROVKA automatically detects what needs bypass and activates only the required service.
 
 <p align="center">
-  <img src="docs/screenshots/card-overview.png" alt="BLOKIROVKA Overview" width="100%" />
+  <a href="https://dyr00l.github.io/BLOKIROVKA/#overview">
+    <img src="docs/screenshots/card-overview.png" alt="BLOKIROVKA Overview" width="100%" />
+  </a>
 </p>
 
-<p align="center">
-  <img src="docs/screenshots/card-vpn.png" alt="BLOKIROVKA VPN" width="100%" />
-</p>
+### VPN
+
+Split-tunnel VPN powered by `sing-box` (VLESS, Hysteria2, WireGuard, Shadowsocks, Trojan) with one-click clipboard import, smart node benchmarking, and direct routing for games.
 
 <p align="center">
-  <img src="docs/screenshots/card-zapret.png" alt="BLOKIROVKA Zapret" width="100%" />
+  <a href="https://dyr00l.github.io/BLOKIROVKA/#vpn">
+    <img src="docs/screenshots/card-vpn.png" alt="BLOKIROVKA VPN" width="100%" />
+  </a>
 </p>
 
+### Zapret
+
+Built-in DPI bypass for YouTube and Discord without `cmd.exe` console windows, featuring automated profile benchmarking and anti-cheat conflict detection.
+
 <p align="center">
-  <img src="docs/screenshots/card-tgws.png" alt="BLOKIROVKA TgWsProxy" width="100%" />
+  <a href="https://dyr00l.github.io/BLOKIROVKA/#zapret">
+    <img src="docs/screenshots/card-zapret.png" alt="BLOKIROVKA Zapret" width="100%" />
+  </a>
+</p>
+
+### TgWsProxy
+
+Local WebSocket proxy for Telegram Desktop calls, media, and fast file transfers with one-click client configuration.
+
+<p align="center">
+  <a href="https://dyr00l.github.io/BLOKIROVKA/#tgws">
+    <img src="docs/screenshots/card-tgws.png" alt="BLOKIROVKA TgWsProxy" width="100%" />
+  </a>
 </p>
 
 <br />
