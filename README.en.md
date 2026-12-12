@@ -1,12 +1,6 @@
 <div align="center">
 
 <a href="https://dyr00l.github.io/BLOKIROVKA/?lang=en">
-  <img src="assets/logo.png" alt="BLOKIROVKA" width="84" />
-</a>
-
-<br /><br />
-
-<a href="https://dyr00l.github.io/BLOKIROVKA/?lang=en">
   <img src="docs/screenshots/en/banner.png" alt="BLOKIROVKA" width="100%" />
 </a>
 
