@@ -1306,12 +1306,18 @@ body.simple-mode .roadmap-sec {
   color: var(--dim);
 }
 .rm-list li.is-done {
-  opacity: 0.45;
+  text-decoration: none;
 }
 .rm-list li.is-done span {
+  opacity: 0.45;
   text-decoration: line-through;
 }
+.rm-list li.is-done .ic {
+  opacity: 0.55;
+}
 .rm-list .ic {
+  display: block;
+  text-decoration: none;
   font-size: 14px;
   color: var(--mut);
   flex-shrink: 0;
@@ -1431,6 +1437,41 @@ body.simple-mode .roadmap-sec {
   color: var(--g);
   opacity: 1;
 }
+.roadmap-sec .rm-bar,
+.roadmap-sec .foot-bar {
+  opacity: 0;
+  transform: translate3d(0, 24px, 0);
+  filter: blur(6px);
+  transition: opacity 0.72s var(--ease), transform 0.72s var(--ease), filter 0.72s var(--ease);
+}
+.roadmap-sec .rm-box,
+.roadmap-sec .rm-track {
+  opacity: 0;
+  transform: translate3d(0, 14px, 0);
+  transition: opacity 0.6s var(--ease), transform 0.6s var(--ease), border-color 0.25s var(--ease), background 0.25s var(--ease);
+}
+.roadmap-sec.rm-vis .rm-bar,
+.roadmap-sec.rm-vis .foot-bar,
+body.simple-mode .roadmap-sec .rm-bar,
+body.simple-mode .roadmap-sec .foot-bar {
+  opacity: 1;
+  transform: translate3d(0, 0, 0);
+  filter: blur(0);
+}
+.roadmap-sec.rm-vis .foot-bar { transition-delay: 0.14s; }
+.roadmap-sec.rm-vis .rm-box,
+.roadmap-sec.rm-vis .rm-track,
+body.simple-mode .roadmap-sec .rm-box,
+body.simple-mode .roadmap-sec .rm-track {
+  opacity: 1;
+  transform: translate3d(0, 0, 0);
+}
+.roadmap-sec.rm-vis .rm-box:nth-child(1) { transition-delay: 0.06s; }
+.roadmap-sec.rm-vis .rm-box:nth-child(2) { transition-delay: 0.12s; }
+.roadmap-sec.rm-vis .rm-box:nth-child(3) { transition-delay: 0.18s; }
+.roadmap-sec.rm-vis .rm-box:nth-child(4) { transition-delay: 0.24s; }
+.roadmap-sec.rm-vis .rm-track { transition-delay: 0.28s; }
+
 @media (max-width: 860px), (max-height: 760px) {
   .roadmap-sec { margin-top: 0; }
 }
@@ -3515,7 +3556,8 @@ function setSimpleTutSlide(idx) {
   }
 }
 
-function applySimpleMode(on) {
+function applySimpleMode(on, keepScroll) {
+  var keepSec = (window.scrollY < 80) ? 'overview' : (lastHashId || 'overview');
   simpleMode = !!on;
   try { localStorage.setItem('blok_simple', simpleMode ? '1' : '0'); } catch (_) {}
   document.body.classList.toggle('simple-mode', simpleMode);
@@ -3534,10 +3576,27 @@ function applySimpleMode(on) {
     $('#gmBarGood').style.width = '14%';
     $$('.lock-stage').forEach(function (st) { st.classList.add('stage-vis'); });
     setSimpleTutSlide(simpleTutIdx);
+    if (keepScroll) {
+      var targetY = 0;
+      if (keepSec !== 'overview') {
+        var el = document.getElementById(keepSec);
+        if (el) targetY = Math.max(0, Math.round(el.getBoundingClientRect().top + window.scrollY - 78));
+      }
+      snapLockFrames = 8;
+      lenis.scrollTo(targetY, { immediate: true, force: true });
+      window.scrollTo(0, targetY);
+    }
   } else {
     onResize();
     measureGeo();
     ScrollTrigger.refresh();
+    if (keepScroll) {
+      var target3d = (keepSec === 'overview') ? 0 : Math.round(getSectionSettledY(keepSec));
+      snapLockFrames = 8;
+      lenis.scrollTo(target3d, { immediate: true, force: true });
+      window.scrollTo(0, target3d);
+      ScrollTrigger.update();
+    }
   }
 }
 
@@ -3545,7 +3604,7 @@ $('#btnLang').addEventListener('click', function () {
   applyLang(curLang === 'ru' ? 'en' : 'ru');
 });
 $('#btnSimple').addEventListener('click', function () {
-  applySimpleMode(!simpleMode);
+  applySimpleMode(!simpleMode, true);
 });
 $$('#simpleTutTabs .simple-tab').forEach(function (b) {
   b.addEventListener('click', function () {
@@ -3673,6 +3732,21 @@ function applyRoadmapProgress(releaseTexts) {
       .catch(function () {});
   }
 })();
+
+var rmSec = $('#roadmap');
+if (rmSec) {
+  if ('IntersectionObserver' in window) {
+    var rmObs = new IntersectionObserver(function (entries) {
+      entries.forEach(function (en) {
+        if (en.isIntersecting) rmSec.classList.add('rm-vis');
+        else if (en.boundingClientRect.top > window.innerHeight * 0.92) rmSec.classList.remove('rm-vis');
+      });
+    }, { threshold: 0.08 });
+    rmObs.observe(rmSec);
+  } else {
+    rmSec.classList.add('rm-vis');
+  }
+}
 
 applyLang(curLang);
 try {
