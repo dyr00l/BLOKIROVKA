@@ -1192,7 +1192,7 @@ body.warping #lockAura { opacity: 0 !important; }
     <div class="hero-top-glow"></div>
 
     <div class="hero-center" id="heroCenter">
-      <div id="avSquircle" aria-label="BLOKIROVKA"></div>
+      <div id="avSquircle" role="img" aria-label="BLOKIROVKA"></div>
       <h1 class="hero-title" id="heroTitle"><span class="hw"><span class="hch">B</span></span><span class="hw"><span class="hch">L</span></span><span class="hw"><span class="hch">O</span></span><span class="hw"><span class="hch">K</span></span><span class="hw"><span class="hch">I</span></span><span class="hw"><span class="hch">R</span></span><span class="hw"><span class="hch">O</span></span><span class="hw"><span class="hch">V</span></span><span class="hw"><span class="hch">K</span></span><span class="hw"><span class="hch">A</span></span></h1>
       <p id="heroSub">VPN, Zapret и TgWsProxy в одном приложении <b>с открытым кодом</b> для Windows</p>
       <a href="#download" id="heroCta" data-jump-sec="download">
@@ -1286,7 +1286,7 @@ body.warping #lockAura { opacity: 0 !important; }
 
         <div class="ed-col right">
           <div class="ed-head">
-            <div id="cmpLockTile" aria-label="BLOKIROVKA"></div>
+            <div id="cmpLockTile" role="img" aria-label="BLOKIROVKA"></div>
             <div class="tx-reveal tx-d2">
               <span class="ed-head-kicker">Всё согласовано</span>
               <b>BLOKIROVKA</b>
@@ -1462,7 +1462,7 @@ body.warping #lockAura { opacity: 0 !important; }
       <div class="dl-win">
         <div class="dl-body">
           <div class="dl-left">
-            <div id="dlLockTile" aria-label="BLOKIROVKA"></div>
+            <div id="dlLockTile" role="img" aria-label="BLOKIROVKA"></div>
             <h3 class="tx-reveal">Скачать<br>BLOKIROVKA</h3>
             <p class="tx-reveal tx-d1">Windows 10 и 11 (x64). Обновления проверяются сразу при входе: нажал «Загрузить», затем «Перезагрузить».</p>
           </div>
@@ -1801,57 +1801,96 @@ window.addEventListener('DOMContentLoaded', function () {
   }
 
   var prevTime = performance.now();
-  function renderLockFrame(now) {
-    requestAnimationFrame(renderLockFrame);
-    var dt = Math.min(0.06, Math.max(0.001, (now - prevTime) / 1000));
-    prevTime = now;
-    var t = now * 0.001;
+  var cachedGeo = null;
+  var lastScrollCheck = -1;
+  var lastLockOp = -1;
 
-    syncActiveSectionHash();
-
-    var pHero = sectionProgress($('#overview'));
-    var rApp = $('#tutorial').getBoundingClientRect();
-    var pApp = sectionProgress($('#tutorial'));
-
-    var stages = [
+  function measureGeo() {
+    var sY = window.scrollY;
+    function absRect(el) {
+      var r = el.getBoundingClientRect();
+      return { x: r.left + r.width / 2, top: r.top + sY, y: r.top + sY + r.height / 2, w: r.width, h: r.height };
+    }
+    var tutEl = $('#tutorial');
+    var tutR = tutEl.getBoundingClientRect();
+    var tutSticky = $('#tutorial .tut-sticky');
+    var tutStickyTop = tutSticky ? tutSticky.getBoundingClientRect().top : Math.max(0, tutR.top);
+    var ic0R = $('#bwinIcon0').getBoundingClientRect();
+    var ovEl = $('#overview');
+    var ovR = ovEl.getBoundingClientRect();
+    var ovStickyTop = Math.max(0, ovR.top) + Math.min(0, ovR.top + ovR.height - H);
+    function stickyScreenRect(el, stTop) {
+      var r = el.getBoundingClientRect();
+      return { x: r.left + r.width / 2, y: (r.top - stTop) + r.height / 2, w: r.width, h: r.height };
+    }
+    var stList = [
       { tr: $('#compare'), sticky: $('#compare .pin-sticky'), stage: $('#cmpStage'), tile: $('#cmpLockTile') },
       { tr: $('#auto'), sticky: $('#auto .pin-sticky'), stage: $('#autoStage'), tile: $('#autoLockTile') },
       { tr: $('#smartpick'), sticky: $('#smartpick .pin-sticky'), stage: $('#pickStage'), tile: $('#pickLockTile') },
       { tr: $('#gamemode'), sticky: $('#gamemode .pin-sticky'), stage: $('#gameStage'), tile: $('#gameLockTile') },
       { tr: $('#download'), sticky: $('#download .pin-sticky'), stage: $('#dlStage'), tile: $('#dlLockTile') }
-    ];
-
-    var sY = window.scrollY;
-    var av = rectCenter($('#avSquircle'));
-    var spotHero = rectCenter($('#heroLockSpot'));
-    var bigHeroSz = isMob() ? Math.min(W * 0.42, 165) : Math.min(H * 0.54, W * 0.38, 410);
-
-    var tutWrap = $('#tutStageWrap');
-    var tutSticky = $('#tutorial .tut-sticky');
-    var tutStickyTop = tutSticky ? tutSticky.getBoundingClientRect().top : Math.max(0, rApp.top);
-    var tutAbs = rApp.top + sY;
-    var tutSpan = Math.max(1, $('#tutorial').offsetHeight - H);
-
-    // Item 2: Pinned screen coordinate of #bwinIcon0 (never dips below the mockup while #tutorial scrolls up!)
-    var ic0Raw = rectCenter($('#bwinIcon0'));
-    var dock0Pinned = { x: ic0Raw.x, y: ic0Raw.y - tutStickyTop, w: ic0Raw.w };
-
-    // Item 3: 3D lock reappears on the 5th (last) window at pApp >= 0.895 and launches at pApp = 0.905; mockup lifts off right after (0.915..0.975)
-    var flightStartY = tutAbs + tutSpan * 0.905;
-
-    // Item 5: Exact pinned position of every stage tile so flights never stop mid-screen
-    stages.forEach(function (it) {
+    ].map(function (it) {
       var r = it.tr.getBoundingClientRect();
       var stTop = it.sticky.getBoundingClientRect().top;
       var tr = it.tile.getBoundingClientRect();
-      it.absTop = r.top + sY;
-      it.span = Math.max(1, r.height - H);
-      it.T = { x: tr.left + tr.width / 2, y: (tr.top - stTop) + tr.height / 2, w: tr.width };
+      return {
+        tr: it.tr,
+        stage: it.stage,
+        tile: it.tile,
+        absTop: r.top + sY,
+        span: Math.max(1, r.height - H),
+        T: { x: tr.left + tr.width / 2, y: (tr.top - stTop) + tr.height / 2, w: tr.width }
+      };
     });
+    cachedGeo = {
+      ovSpan: Math.max(1, ovEl.offsetHeight - H),
+      tutAbs: tutR.top + sY,
+      tutSpan: Math.max(1, tutEl.offsetHeight - H),
+      av: stickyScreenRect($('#avSquircle'), ovStickyTop),
+      spotHero: stickyScreenRect($('#heroLockSpot'), ovStickyTop),
+      dock0Pinned: { x: ic0R.left + ic0R.width / 2, y: (ic0R.top - tutStickyTop) + ic0R.height / 2, w: ic0R.width },
+      stages: stList
+    };
+  }
 
-    if (tutSlidePos >= 3.98 && pApp < 0.91) {
+  var prevHeroCardP = -1;
+  var firstRenderDone = false;
+  function renderLockFrame(now) {
+    requestAnimationFrame(renderLockFrame);
+    if (!cachedGeo) measureGeo();
+    var dt = Math.min(0.06, Math.max(0.001, (now - prevTime) / 1000));
+    prevTime = now;
+    var t = now * 0.001;
+    var sY = window.scrollY;
+
+    if (firstRenderDone && sY < 1 && Math.abs(lastScrollCheck - sY) < 0.5 && curLock.init && Math.abs(curLock.x - cachedGeo.av.x) < 0.2 && Math.abs(curLock.y - cachedGeo.av.y) < 0.2) {
+      return;
+    }
+
+    if (Math.abs(sY - lastScrollCheck) > 0.5) {
+      lastScrollCheck = sY;
+      syncActiveSectionHash();
+    }
+
+    var pHero = clamp01(sY / cachedGeo.ovSpan);
+    var rAppTop = cachedGeo.tutAbs - sY;
+    var pApp = clamp01(-rAppTop / cachedGeo.tutSpan);
+    var stages = cachedGeo.stages;
+
+    var av = cachedGeo.av;
+    var spotHero = cachedGeo.spotHero;
+    var bigHeroSz = isMob() ? Math.min(W * 0.42, 165) : Math.min(H * 0.54, W * 0.38, 410);
+
+    var tutWrap = $('#tutStageWrap');
+    var tutAbs = cachedGeo.tutAbs;
+    var tutSpan = cachedGeo.tutSpan;
+    var dock0Pinned = cachedGeo.dock0Pinned;
+    var flightStartY = tutAbs + tutSpan * 0.905;
+
+    if (tutSlidePos >= 3.98 && pApp < 0.91 && !dock4cap) {
       var d4Live = rectCenter($('#bwinIcon4'));
-      dock4cap = { x: d4Live.x, y: d4Live.y - tutStickyTop, w: d4Live.w };
+      var tutStickyTopNow = Math.max(0, rAppTop);
+      dock4cap = { x: d4Live.x, y: d4Live.y - tutStickyTopNow, w: d4Live.w };
     }
     var dock4 = dock4cap || dock0Pinned;
 
@@ -1890,8 +1929,9 @@ window.addEventListener('DOMContentLoaded', function () {
         }
       }
       if (!pose) {
-        var dlLive = rectCenter($('#dlLockTile'));
-        pose = { x: dlLive.x, y: dlLive.y, size: dlLive.w, rotY: Math.PI * 14, rotX: 0, rotZ: 0, settled: true };
+        var T4 = stages[4].T;
+        var dlOutOff = Math.min(0, (stages[4].absTop + stages[4].span) - sY);
+        pose = { x: T4.x, y: T4.y + dlOutOff, size: T4.w, rotY: Math.PI * 14, rotX: 0, rotZ: 0, settled: true };
       }
       sx = pose.x; sy = pose.y; tilePx = pose.size; rotY = pose.rotY; rotX = pose.rotX; rotZ = pose.rotZ;
       aura = pose.settled ? 0.25 : 0.45;
@@ -1916,10 +1956,10 @@ window.addEventListener('DOMContentLoaded', function () {
         aura = 1; floatAmp = 1;
       }
       targetOp = 1;
-    } else if (rApp.top > 0) {
+    } else if (rAppTop > 0) {
       // Item 2: Direct upward-left arc straight into pinned #bwinIcon0 (never dips below the window!)
-      var approachSpan = Math.max(1, tutAbs - ($('#overview').offsetHeight - H) * 0.76);
-      var kLand = clamp01(1 - (rApp.top / approachSpan));
+      var approachSpan = Math.max(1, tutAbs - cachedGeo.ovSpan * 0.76);
+      var kLand = clamp01(1 - (rAppTop / approachSpan));
       var fLand = arcFlight({ x: spotHero.x, y: spotHero.y, w: bigHeroSz }, dock0Pinned, kLand, -54, 24, Math.PI * 2 + 0.30, Math.PI * 4);
       sx = fLand.x; sy = fLand.y; tilePx = fLand.size;
       rotY = fLand.rotY; rotX = fLand.rotX; rotZ = fLand.rotZ;
@@ -1984,7 +2024,7 @@ window.addEventListener('DOMContentLoaded', function () {
       curLock.aura = 0; curLock.op = 0;
     } else {
       // Tighten damping near #bwin0 landing so it seats immediately without lag
-      var landBoost = (rApp.top > 0 && rApp.top < 0.18 * H) ? 2.4 : 1.0;
+      var landBoost = (rAppTop > 0 && rAppTop < 0.18 * H) ? 2.4 : 1.0;
       var dampPos = 1 - Math.exp(-dt * 8.2 * landBoost);
       var dampRot = 1 - Math.exp(-dt * 7.4 * landBoost);
       curLock.x += (sx - curLock.x) * dampPos;
@@ -2014,8 +2054,12 @@ window.addEventListener('DOMContentLoaded', function () {
     lockAura.style.opacity = (curLock.aura * curLock.op).toFixed(3);
     lockAura.style.transform = 'translate3d(' + curLock.x.toFixed(1) + 'px,' + curLock.y.toFixed(1) + 'px,0) scale(' + (curLock.size / 250).toFixed(3) + ')';
 
-    updateHeroCards(pHero);
+    if (Math.abs(pHero - prevHeroCardP) > 0.0005 || prevHeroCardP < 0) {
+      prevHeroCardP = pHero;
+      updateHeroCards(pHero);
+    }
     renderer.render(scene, camera);
+    firstRenderDone = true;
   }
 
   /* =========================================================
@@ -2736,9 +2780,11 @@ window.addEventListener('DOMContentLoaded', function () {
      ========================================================= */
   window.addEventListener('resize', function () {
     onResize();
+    measureGeo();
     ScrollTrigger.refresh();
   });
   onResize();
+  measureGeo();
   setupHeroScrub();
   setupTutorialScrub();
   requestAnimationFrame(renderLockFrame);
