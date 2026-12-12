@@ -53,7 +53,7 @@
   --line2: rgba(255, 255, 255, 0.14);
   --txt: #F2F4F8;
   --dim: #8E96A6;
-  --mut: #5C6373;
+  --mut: #868E9E;
   --g: #7EE0A4;
   --gbg: #15231D;
   --gline: rgba(126, 224, 164, 0.38);
@@ -502,7 +502,6 @@ body.warping #lockAura { opacity: 0 !important; }
   padding: 10px 8px 12px;
   gap: 6px;
   flex-shrink: 0;
-  transition: width 0.28s var(--ease);
   overflow: hidden;
 }
 .brail .sp { flex: 1; }
@@ -1542,1265 +1541,1094 @@ body.warping #lockAura { opacity: 0 !important; }
 
 <script>
 window.addEventListener('DOMContentLoaded', function () {
-  'use strict';
-  var $ = function (s, r) { return (r || document).querySelector(s); };
-  var $$ = function (s, r) { return Array.prototype.slice.call((r || document).querySelectorAll(s)); };
-  gsap.registerPlugin(ScrollTrigger);
-
-  /* =========================================================
-     1. LENIS + GLASS WARP TAB SWITCH + SEMANTIC SECTION HASHES
-     ========================================================= */
-  var lenis = new Lenis({
-    duration: 1.32,
-    easing: function (t) { return Math.min(1, 1.001 - Math.pow(2, -10 * t)); },
-    smoothWheel: true
-  });
-  lenis.on('scroll', ScrollTrigger.update);
-  gsap.ticker.add(function (t) { lenis.raf(t * 1000); });
-  gsap.ticker.lagSmoothing(0);
-
-  var snapLockFrames = 6;
-  var tabSwitching = false;
-  var holdStageVis = false;
-
-  // Exact settled scrollY inside each section's stationary dwell plateau (lock already docked, zero spinning!)
-  function getSectionSettledY(secId) {
-    if (!secId || secId === 'overview' || secId === 'top') return 0;
-    if (secId === 'vpn' || secId === 'zapret' || secId === 'tgws') {
-      var tut = document.getElementById('tutorial');
-      if (!tut) return 0;
-      var tTop = tut.getBoundingClientRect().top + window.scrollY;
-      var tSpan = Math.max(0, tut.offsetHeight - window.innerHeight);
-      var frac = secId === 'vpn' ? 0.015 : secId === 'zapret' ? 0.205 : 0.390;
-      return tTop + tSpan * frac;
-    }
-    var el = document.getElementById(secId);
-    if (!el) return 0;
-    var top = el.getBoundingClientRect().top + window.scrollY;
-    var span = Math.max(0, el.offsetHeight - window.innerHeight);
-    if (secId === 'tutorial') return top + span * 0.025;
-    if (secId === 'auto') return top + span * 0.50;
-    if (secId === 'smartpick') return top + span * 0.55;
-    if (secId === 'gamemode') return top + span * 0.44;
-    if (secId === 'download') return top + span * 0.48;
-    return top + span * 0.34;
-  }
-
-  function warpToSection(secId, pushHash) {
-    if (tabSwitching) return;
-    tabSwitching = true;
-    document.body.classList.add('warping');
-    setTimeout(function () {
-      // Reset stage-vis briefly while hidden so destination text/window plays its crisp entrance animation on arrival
-      holdStageVis = true;
-      $$('.lock-stage').forEach(function (st) { st.classList.remove('stage-vis'); });
-      var y = Math.round(getSectionSettledY(secId));
-      snapLockFrames = 8;
-      lenis.stop();
-      window.scrollTo(0, y);
-      lenis.scrollTo(y, { immediate: true, force: true });
-      lenis.start();
-      ScrollTrigger.update();
-      if (pushHash) {
-        var h = (secId === 'overview' || secId === 'top') ? window.location.pathname : ('#' + secId);
-        try { history.replaceState(null, '', h); } catch (_) {}
-      }
-      requestAnimationFrame(function () {
-        requestAnimationFrame(function () {
-          holdStageVis = false;
-          document.body.classList.remove('warping');
-          setTimeout(function () { tabSwitching = false; }, 320);
-        });
-      });
-    }, 230);
-  }
-
-  $$('[data-jump-sec]').forEach(function (a) {
-    a.addEventListener('click', function (e) {
-      e.preventDefault();
-      warpToSection(a.dataset.jumpSec, true);
-    });
-  });
-
-  $('#brandTop').addEventListener('click', function (e) {
-    e.preventDefault();
-    if (window.scrollY < 40) return;
-    warpToSection('overview', true);
-  });
-
-  // Update active nav highlight & URL hash cleanly as user scrolls
-  var SEC_IDS = ['overview', 'tutorial', 'compare', 'auto', 'smartpick', 'gamemode', 'download'];
-  var lastHashId = 'overview';
-  function syncActiveSectionHash() {
-    if (tabSwitching) return;
-    var best = 'overview';
-    for (var i = 0; i < SEC_IDS.length; i++) {
-      var el = document.getElementById(SEC_IDS[i]);
-      if (el && el.getBoundingClientRect().top <= window.innerHeight * 0.45) {
-        best = SEC_IDS[i];
-      }
-    }
-    $$('.hdr-link').forEach(function (l) { l.classList.toggle('on', l.dataset.jumpSec === best); });
-    if (best !== lastHashId) {
-      lastHashId = best;
-      try {
-        history.replaceState(null, '', best === 'overview' ? window.location.pathname : ('#' + best));
-      } catch (_) {}
-    }
-  }
-
-  var hTitle = $('#heroTitle');
-  if (hTitle && !hTitle.children.length) {
-    'BLOKIROVKA'.split('').forEach(function (ch) {
-      var w = document.createElement('span');
-      w.className = 'hw';
-      var s = document.createElement('span');
-      s.className = 'hch';
-      s.textContent = ch;
-      w.appendChild(s);
-      hTitle.appendChild(w);
-    });
-  }
-
-  /* =========================================================
-     2. THREE.JS 1:1 WHITE LOCK
-     ========================================================= */
-  var canvas = $('#lockCanvas');
-  var renderer = new THREE.WebGLRenderer({ canvas: canvas, antialias: true, alpha: true });
-  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
-  renderer.toneMapping = THREE.ACESFilmicToneMapping;
-  renderer.toneMappingExposure = 1.06;
-
-  var scene = new THREE.Scene();
-  var camera = new THREE.PerspectiveCamera(26, window.innerWidth / window.innerHeight, 0.1, 100);
-  camera.position.set(0, 0, 12);
-
-  scene.add(new THREE.AmbientLight(0xdbe2f0, 1.15));
-  var keyLight = new THREE.DirectionalLight(0xffffff, 2.35);
-  keyLight.position.set(4.2, 6.5, 8.5);
-  scene.add(keyLight);
-
-  var rimGreen = new THREE.DirectionalLight(0x7ee0a4, 1.65);
-  rimGreen.position.set(-6.5, 2.5, -3.5);
-  scene.add(rimGreen);
-
-  var bottomShade = new THREE.DirectionalLight(0x64748b, 0.55);
-  bottomShade.position.set(0, -6, 3);
-  scene.add(bottomShade);
-
-  var lockGroup = new THREE.Group();
-  scene.add(lockGroup);
-
-  var lockMat = new THREE.MeshStandardMaterial({ color: 0xf4f6fa, roughness: 0.28, metalness: 0.08 });
-
-  function roundedRectShape(w, h, r) {
-    var s = new THREE.Shape();
-    var hw = w / 2 - r, hh = h / 2 - r;
-    var corners = [
-      [ hw, -hh, -Math.PI / 2, 0],
-      [ hw,  hh, 0, Math.PI / 2],
-      [-hw,  hh, Math.PI / 2, Math.PI],
-      [-hw, -hh, Math.PI, Math.PI * 1.5]
-    ];
-    var first = true;
-    for (var c = 0; c < 4; c++) {
-      var cx = corners[c][0], cy = corners[c][1], a0 = corners[c][2], a1 = corners[c][3];
-      for (var k = 0; k <= 16; k++) {
-        if (c > 0 && k === 0) continue;
-        var a = a0 + (a1 - a0) * (k / 16);
-        var px = cx + r * Math.cos(a), py = cy + r * Math.sin(a);
-        if (first) { s.moveTo(px, py); first = false; } else { s.lineTo(px, py); }
-      }
-    }
-    s.closePath();
-    return s;
-  }
-
-  var bev = 0.045;
-  var bodyShape = roundedRectShape(2.000 - bev * 2, 1.156 - bev * 2, 0.360 - bev);
-  var circleHole = new THREE.Path();
-  circleHole.absarc(0, 0, 0.1875 + bev, 0, Math.PI * 2, true);
-  bodyShape.holes.push(circleHole);
-
-  var bodyGeo = new THREE.ExtrudeGeometry(bodyShape, {
-    depth: 0.48, bevelEnabled: true, bevelThickness: 0.06, bevelSize: bev, bevelSegments: 8, curveSegments: 40
-  });
-  bodyGeo.center();
-  var bodyMesh = new THREE.Mesh(bodyGeo, lockMat);
-  bodyMesh.position.set(0, -0.672, 0);
-  lockGroup.add(bodyMesh);
-
-  var shackleCurve = new THREE.CatmullRomCurve3([
-    new THREE.Vector3(-0.688, -0.260, 0),
-    new THREE.Vector3(-0.697, -0.094, 0),
-    new THREE.Vector3(-0.697,  0.078, 0),
-    new THREE.Vector3(-0.666,  0.234, 0),
-    new THREE.Vector3(-0.578,  0.422, 0),
-    new THREE.Vector3(-0.406,  0.584, 0),
-    new THREE.Vector3( 0.000,  0.694, 0),
-    new THREE.Vector3( 0.313,  0.625, 0),
-    new THREE.Vector3( 0.441,  0.509, 0)
-  ]);
-  var tubeR = 0.164;
-  lockGroup.add(new THREE.Mesh(new THREE.TubeGeometry(shackleCurve, 96, tubeR, 28, false), lockMat));
-  var tipCap = new THREE.Mesh(new THREE.SphereGeometry(tubeR, 24, 24), lockMat);
-  tipCap.position.set(0.441, 0.509, 0);
-  lockGroup.add(tipCap);
-
-  var W = window.innerWidth, H = window.innerHeight;
-  function isMob() { return W <= 860; }
-
-  function onResize() {
-    W = window.innerWidth;
-    H = window.innerHeight;
-    renderer.setSize(W, H, false);
-    camera.aspect = W / H;
-    camera.updateProjectionMatrix();
-    fitTutorial();
-  }
-
-  /* =========================================================
-     3. SILKY DAMPED 3D LOCK FLIGHT + EARLY VISIBLE LIFT-OFF!
-     ========================================================= */
-  var lockAura = $('#lockAura');
-  var activeTutSlide = 0;
-  var tutSlideFrac = 0;
-  var tutSlidePos = 0;
-  var dock4cap = null;
-  var heroAbsorbPulse = 0;
-
-  // Live damped lock state (Item 2: never teleports harshly even on fast wheel spin!)
-  var curLock = { x: 0, y: 0, size: 110, rotY: 0, rotX: 0, rotZ: 0, aura: 0, op: 1, init: false };
-
-  function rectCenter(el) {
-    var r = el.getBoundingClientRect();
-    return { x: r.left + r.width / 2, y: r.top + r.height / 2, w: r.width, h: r.height };
-  }
-  function clamp01(v) { return v < 0 ? 0 : v > 1 ? 1 : v; }
-  function smooth(t) { t = clamp01(t); return t * t * (3 - 2 * t); }
-  function lerp(a, b, t) { return a + (b - a) * t; }
-  function sectionProgress(el) {
-    var r = el.getBoundingClientRect();
-    var span = Math.max(1, el.offsetHeight - H);
-    return clamp01(-r.top / span);
-  }
-
-  function arcFlight(from, to, k, curvePx, swellPx, rotStart, rotEnd) {
-    var e = smooth(k);
-    var arc = Math.sin(e * Math.PI);
-    var c = isMob() ? curvePx * 0.35 : curvePx;
-    var sw = isMob() ? swellPx * 0.45 : swellPx;
-    return {
-      x: lerp(from.x, to.x, e) + c * arc,
-      y: lerp(from.y, to.y, e) - Math.abs(c) * 0.14 * arc,
-      size: lerp(from.w, to.w, e) + sw * arc,
-      rotY: lerp(rotStart, rotEnd, e),
-      rotX: 0.18 * arc,
-      rotZ: (c > 0 ? -0.14 : 0.14) * arc
-    };
-  }
-
-  var prevTime = performance.now();
-  var cachedGeo = null;
-  var lastScrollCheck = -1;
-  var lastLockOp = -1;
-
-  function measureGeo() {
-    var sY = window.scrollY;
-    function absRect(el) {
-      var r = el.getBoundingClientRect();
-      return { x: r.left + r.width / 2, top: r.top + sY, y: r.top + sY + r.height / 2, w: r.width, h: r.height };
-    }
-    var tutEl = $('#tutorial');
-    var tutR = tutEl.getBoundingClientRect();
-    var tutSticky = $('#tutorial .tut-sticky');
-    var tutStickyTop = tutSticky ? tutSticky.getBoundingClientRect().top : Math.max(0, tutR.top);
-    var ic0R = $('#bwinIcon0').getBoundingClientRect();
-    var ovEl = $('#overview');
-    var ovR = ovEl.getBoundingClientRect();
-    var ovStickyTop = Math.max(0, ovR.top) + Math.min(0, ovR.top + ovR.height - H);
-    function stickyScreenRect(el, stTop) {
-      var r = el.getBoundingClientRect();
-      return { x: r.left + r.width / 2, y: (r.top - stTop) + r.height / 2, w: r.width, h: r.height };
-    }
-    var stList = [
-      { tr: $('#compare'), sticky: $('#compare .pin-sticky'), stage: $('#cmpStage'), tile: $('#cmpLockTile') },
-      { tr: $('#auto'), sticky: $('#auto .pin-sticky'), stage: $('#autoStage'), tile: $('#autoLockTile') },
-      { tr: $('#smartpick'), sticky: $('#smartpick .pin-sticky'), stage: $('#pickStage'), tile: $('#pickLockTile') },
-      { tr: $('#gamemode'), sticky: $('#gamemode .pin-sticky'), stage: $('#gameStage'), tile: $('#gameLockTile') },
-      { tr: $('#download'), sticky: $('#download .pin-sticky'), stage: $('#dlStage'), tile: $('#dlLockTile') }
-    ].map(function (it) {
-      var r = it.tr.getBoundingClientRect();
-      var stTop = it.sticky.getBoundingClientRect().top;
-      var tr = it.tile.getBoundingClientRect();
-      return {
-        tr: it.tr,
-        stage: it.stage,
-        tile: it.tile,
-        absTop: r.top + sY,
-        span: Math.max(1, r.height - H),
-        T: { x: tr.left + tr.width / 2, y: (tr.top - stTop) + tr.height / 2, w: tr.width }
-      };
-    });
-    cachedGeo = {
-      ovSpan: Math.max(1, ovEl.offsetHeight - H),
-      tutAbs: tutR.top + sY,
-      tutSpan: Math.max(1, tutEl.offsetHeight - H),
-      av: stickyScreenRect($('#avSquircle'), ovStickyTop),
-      spotHero: stickyScreenRect($('#heroLockSpot'), ovStickyTop),
-      dock0Pinned: { x: ic0R.left + ic0R.width / 2, y: (ic0R.top - tutStickyTop) + ic0R.height / 2, w: ic0R.width },
-      stages: stList
-    };
-  }
-
-  var prevHeroCardP = -1;
-  var firstRenderDone = false;
-  function renderLockFrame(now) {
-    requestAnimationFrame(renderLockFrame);
-    if (!cachedGeo) measureGeo();
-    var dt = Math.min(0.06, Math.max(0.001, (now - prevTime) / 1000));
-    prevTime = now;
-    var t = now * 0.001;
-    var sY = window.scrollY;
-
-    if (firstRenderDone && sY < 1 && Math.abs(lastScrollCheck - sY) < 0.5 && curLock.init && Math.abs(curLock.x - cachedGeo.av.x) < 0.2 && Math.abs(curLock.y - cachedGeo.av.y) < 0.2) {
-      return;
-    }
-
-    if (Math.abs(sY - lastScrollCheck) > 0.5) {
-      lastScrollCheck = sY;
-      syncActiveSectionHash();
-    }
-
-    var pHero = clamp01(sY / cachedGeo.ovSpan);
-    var rAppTop = cachedGeo.tutAbs - sY;
-    var pApp = clamp01(-rAppTop / cachedGeo.tutSpan);
-    var stages = cachedGeo.stages;
-
-    var av = cachedGeo.av;
-    var spotHero = cachedGeo.spotHero;
-    var bigHeroSz = isMob() ? Math.min(W * 0.42, 165) : Math.min(H * 0.54, W * 0.38, 410);
-
-    var tutWrap = $('#tutStageWrap');
-    var tutAbs = cachedGeo.tutAbs;
-    var tutSpan = cachedGeo.tutSpan;
-    var dock0Pinned = cachedGeo.dock0Pinned;
-    var flightStartY = tutAbs + tutSpan * 0.905;
-
-    if (tutSlidePos >= 3.98 && pApp < 0.91 && !dock4cap) {
-      var d4Live = rectCenter($('#bwinIcon4'));
-      var tutStickyTopNow = Math.max(0, rAppTop);
-      dock4cap = { x: d4Live.x, y: d4Live.y - tutStickyTopNow, w: d4Live.w };
-    }
-    var dock4 = dock4cap || dock0Pinned;
-
-    var segs = [
-      { from: dock4, to: stages[0].T, s: flightStartY, e: stages[0].absTop + stages[0].span * 0.06, curve: 115, swell: 54 }
-    ];
-    for (var q0 = 0; q0 < 4; q0++) {
-      segs.push({
-        from: stages[q0].T,
-        to: stages[q0 + 1].T,
-        s: stages[q0].absTop + stages[q0].span * 0.62,
-        e: stages[q0 + 1].absTop + stages[q0 + 1].span * 0.06,
-        curve: (q0 % 2 === 0 ? -1 : 1) * 120,
-        swell: 58
-      });
-    }
-    var uArr = segs.map(function (sg) { return clamp01((sY - sg.s) / Math.max(1, sg.e - sg.s)); });
-
-    var sx = av.x, sy = av.y, tilePx = av.w, rotY = 0, rotX = 0, rotZ = 0, aura = 0, floatAmp = 0, targetOp = 1;
-    var immediateSnapPose = false;
-    var hideAppIconIdx = -1;
-
-    if (sY >= flightStartY) {
-      // Continuous flight chain: #bwinIcon4 -> #compare -> #auto -> #smartpick -> #gamemode -> #download
-      var pose = null;
-      for (var q = 0; q < segs.length; q++) {
-        var sg = segs[q];
-        if (sY <= sg.e) {
-          var rs = Math.PI * (4 + 2 * q), re = Math.PI * (6 + 2 * q);
-          if (sY < sg.s) {
-            pose = { x: sg.from.x, y: sg.from.y, size: sg.from.w, rotY: rs, rotX: 0, rotZ: 0, settled: true };
-          } else {
-            pose = arcFlight(sg.from, sg.to, uArr[q], sg.curve, sg.swell, rs, re);
-          }
-          break;
-        }
-      }
-      if (!pose) {
-        var T4 = stages[4].T;
-        var dlOutOff = Math.min(0, (stages[4].absTop + stages[4].span) - sY);
-        pose = { x: T4.x, y: T4.y + dlOutOff, size: T4.w, rotY: Math.PI * 14, rotX: 0, rotZ: 0, settled: true };
-      }
-      sx = pose.x; sy = pose.y; tilePx = pose.size; rotY = pose.rotY; rotX = pose.rotX; rotZ = pose.rotZ;
-      aura = pose.settled ? 0.25 : 0.45;
-      floatAmp = pose.settled ? 0 : 0.28;
-      targetOp = 1;
-      if (curLock.op < 0.05) immediateSnapPose = true;
-      hideAppIconIdx = 4;
-    } else if (pHero < 0.76) {
-      // Stage 1: Hero -> emit cards -> absorb back
-      tutWrap.style.opacity = '0';
-      tutWrap.style.transform = 'none';
-      if (pHero < 0.24) {
-        var f1 = arcFlight(av, { x: spotHero.x, y: spotHero.y, w: bigHeroSz }, pHero / 0.24, -60, 24, 0, Math.PI * 2);
-        sx = f1.x; sy = f1.y; tilePx = f1.size; rotY = f1.rotY; rotX = f1.rotX; rotZ = f1.rotZ;
-        aura = smooth(pHero / 0.24); floatAmp = aura;
-      } else {
-        var kHold = (pHero - 0.24) / 0.52;
-        sx = spotHero.x; sy = spotHero.y;
-        tilePx = bigHeroSz * (1 + heroAbsorbPulse * 0.13);
-        rotY = Math.PI * 2 + kHold * 0.30;
-        rotX = 0.05 * (1 - kHold);
-        aura = 1; floatAmp = 1;
-      }
-      targetOp = 1;
-    } else if (rAppTop > 0) {
-      // Item 2: Direct upward-left arc straight into pinned #bwinIcon0 (never dips below the window!)
-      var approachSpan = Math.max(1, tutAbs - cachedGeo.ovSpan * 0.76);
-      var kLand = clamp01(1 - (rAppTop / approachSpan));
-      var fLand = arcFlight({ x: spotHero.x, y: spotHero.y, w: bigHeroSz }, dock0Pinned, kLand, -54, 24, Math.PI * 2 + 0.30, Math.PI * 4);
-      sx = fLand.x; sy = fLand.y; tilePx = fLand.size;
-      rotY = fLand.rotY; rotX = fLand.rotX; rotZ = fLand.rotZ;
-      aura = 1 - smooth(kLand); floatAmp = 1 - smooth(kLand);
-
-      var mockVis = smooth((kLand - 0.25) / 0.65);
-      tutWrap.style.opacity = mockVis.toFixed(3);
-      tutWrap.style.transform = 'none';
-      hideAppIconIdx = 0;
-      targetOp = 1;
-      if (curLock.op < 0.05) immediateSnapPose = true;
-    } else {
-      // Item 3: Inside #tutorial!
-      // For pApp < 0.888: 3D model is completely hidden, static logo.png sits cleanly inside every window!
-      // At pApp >= 0.888 (last moment on 5th window, BEFORE any tilt!): 3D model reappears in #bwinIcon4 ready to fly out!
-      if (pApp < 0.915) {
-        tutWrap.style.opacity = '1';
-        tutWrap.style.transform = 'none';
-      }
-      if (pApp >= 0.895 && tutSlidePos >= 3.98) {
-        sx = dock4.x; sy = dock4.y; tilePx = dock4.w;
-        rotY = Math.PI * 4; rotX = 0; rotZ = 0; aura = 0; floatAmp = 0;
-        targetOp = 1;
-        hideAppIconIdx = 4;
-        if (curLock.op < 0.05) immediateSnapPose = true;
-      } else {
-        sx = dock0Pinned.x; sy = dock0Pinned.y; tilePx = dock0Pinned.w;
-        rotY = Math.PI * 4; rotX = 0; rotZ = 0; aura = 0; floatAmp = 0;
-        targetOp = 0;
-        hideAppIconIdx = -1;
-      }
-    }
-
-    // Stage visibility tied smoothly to lock arrival & departure
-    stages.forEach(function (it, j) {
-      var uIn = uArr[j];
-      var uOut = j < 4 ? uArr[j + 1] : 0;
-      var visIn = smooth((uIn - 0.36) / 0.36);
-      var visOut = 1 - smooth((uOut - 0.16) / 0.46);
-      var vis = (sY >= flightStartY) ? (visIn * visOut) : 0;
-      it.stage.style.opacity = vis.toFixed(3);
-      if (!holdStageVis) {
-        it.stage.classList.toggle('stage-vis', visIn > 0.45 && visOut > 0.45 && sY >= flightStartY);
-      }
-    });
-
-    for (var wi = 0; wi < 5; wi++) {
-      var wEl = $('#bwin' + wi);
-      if (wEl) wEl.classList.toggle('lock-empty', wi === hideAppIconIdx);
-    }
-
-    if (!curLock.init || snapLockFrames > 0 || immediateSnapPose) {
-      curLock.x = sx; curLock.y = sy; curLock.size = tilePx;
-      curLock.rotY = rotY; curLock.rotX = rotX; curLock.rotZ = rotZ;
-      curLock.aura = aura; curLock.op = targetOp;
-      curLock.init = true;
-      if (snapLockFrames > 0) snapLockFrames--;
-    } else if (targetOp === 0) {
-      // Instant clean handoff to static icon image once landed in #bwin0
-      curLock.x = sx; curLock.y = sy; curLock.size = tilePx;
-      curLock.rotY = rotY; curLock.rotX = 0; curLock.rotZ = 0;
-      curLock.aura = 0; curLock.op = 0;
-    } else {
-      // Tighten damping near #bwin0 landing so it seats immediately without lag
-      var landBoost = (rAppTop > 0 && rAppTop < 0.18 * H) ? 2.4 : 1.0;
-      var dampPos = 1 - Math.exp(-dt * 8.2 * landBoost);
-      var dampRot = 1 - Math.exp(-dt * 7.4 * landBoost);
-      curLock.x += (sx - curLock.x) * dampPos;
-      curLock.y += (sy - curLock.y) * dampPos;
-      curLock.size += (tilePx - curLock.size) * dampPos;
-      curLock.rotY += (rotY - curLock.rotY) * dampRot;
-      curLock.rotX += (rotX - curLock.rotX) * dampRot;
-      curLock.rotZ += (rotZ - curLock.rotZ) * dampRot;
-      curLock.aura += (aura - curLock.aura) * dampPos;
-      curLock.op = targetOp;
-    }
-
-    canvas.style.opacity = curLock.op.toFixed(3);
-
-    var worldPerPx = 2 * Math.tan((camera.fov * Math.PI) / 360) * camera.position.z / H;
-    var sc = (curLock.size * worldPerPx) / 4.0;
-    var bob = Math.sin(t * 1.7) * 4.5 * floatAmp;
-
-    lockGroup.scale.setScalar(sc);
-    lockGroup.position.set((curLock.x - W / 2) * worldPerPx, -(curLock.y + bob - H / 2) * worldPerPx, 0);
-    lockGroup.rotation.set(
-      curLock.rotX + Math.sin(t * 0.9) * 0.03 * floatAmp,
-      curLock.rotY + Math.sin(t * 0.7) * 0.04 * floatAmp,
-      curLock.rotZ
-    );
-
-    lockAura.style.opacity = (curLock.aura * curLock.op).toFixed(3);
-    lockAura.style.transform = 'translate3d(' + curLock.x.toFixed(1) + 'px,' + curLock.y.toFixed(1) + 'px,0) scale(' + (curLock.size / 250).toFixed(3) + ')';
-
-    if (Math.abs(pHero - prevHeroCardP) > 0.0005 || prevHeroCardP < 0) {
-      prevHeroCardP = pHero;
-      updateHeroCards(pHero);
-    }
-    renderer.render(scene, camera);
-    firstRenderDone = true;
-  }
-
-  /* =========================================================
-     4. CLEAN CARD EMERGENCE & RETURN (NO BLOB CIRCLES)
-     ========================================================= */
-  var emitCards = [$('#emit0'), $('#emit1'), $('#emit2')];
-  var emitHead = $('#emitHead');
-
-  function updateHeroCards(p) {
-    var lx = curLock.x;
-    var ly = curLock.y + curLock.size * 0.14;
-
-    var hIn = smooth((p - 0.18) / 0.14);
-    var hOut = smooth((p - 0.58) / 0.15);
-    var hPull = clamp01((1 - hIn) + hOut);
-    var hr = emitHead.getBoundingClientRect();
-    var hTx0 = parseFloat(emitHead.dataset.tx || '0');
-    var hTy0 = parseFloat(emitHead.dataset.ty || '0');
-    var hDx = (lx - (hr.left - hTx0 + 30)) * Math.pow(hPull, 1.15);
-    var hDy = (ly - (hr.top - hTy0 + hr.height * 0.5)) * Math.pow(hPull, 1.15);
-    emitHead.dataset.tx = hDx;
-    emitHead.dataset.ty = hDy;
-    emitHead.style.opacity = clamp01(1 - Math.pow(hPull, 1.35) * 1.2).toFixed(3);
-    emitHead.style.filter = hPull > 0.03 ? ('blur(' + (hPull * 7).toFixed(1) + 'px)') : 'none';
-    emitHead.style.transform = 'translate3d(' + Math.round(hDx) + 'px,' + Math.round(hDy) + 'px,0) scale(' + lerp(1, 0.35, hPull).toFixed(3) + ')';
-
-    emitCards.forEach(function (el, i) {
-      var cIn = smooth((p - (0.22 + i * 0.055)) / 0.15);
-      var cSuck = smooth((p - (0.59 + i * 0.038)) / 0.15);
-      var pull = clamp01((1 - cIn) + cSuck);
-
-      var r = el.getBoundingClientRect();
-      var curTx = parseFloat(el.dataset.tx || '0');
-      var curTy = parseFloat(el.dataset.ty || '0');
-      var natLeft = r.left - curTx;
-      var natCenterY = r.top - curTy + r.height * 0.5;
-      var dx = lx - (natLeft + 36);
-      var dy = ly - natCenterY;
-
-      var tx = dx * Math.pow(pull, 1.12);
-      var ty = dy * Math.pow(pull, 1.12);
-      var sc = lerp(1, 0.28, pull);
-      var blurPx = pull > 0.03 ? (Math.pow(pull, 1.35) * 7) : 0;
-      var op = clamp01(1 - Math.pow(pull, 1.4) * 1.18);
-
-      el.dataset.tx = tx;
-      el.dataset.ty = ty;
-      el.style.opacity = op.toFixed(3);
-      el.style.filter = blurPx > 0.15 ? ('blur(' + blurPx.toFixed(1) + 'px)') : 'none';
-      el.style.transform = 'translate3d(' + Math.round(tx) + 'px,' + Math.round(ty) + 'px,0) scale(' + Math.max(0.15, sc).toFixed(3) + ')';
-    });
-  }
-
-  function setupHeroScrub() {
-    ScrollTrigger.create({
-      trigger: '#overview',
-      start: 'top top',
-      end: 'bottom bottom',
-      scrub: 0.45,
-      onUpdate: function (self) {
-        var p = self.progress;
-        var eExit = smooth(p / 0.16);
-        $$('.hch').forEach(function (ch, idx) {
-          var lp = clamp01((p - idx * 0.005) / 0.12);
-          ch.style.transform = 'translateY(' + (-118 * smooth(lp)).toFixed(1) + '%)';
-        });
-        $('#avSquircle').style.opacity = (1 - clamp01(p / 0.09)).toFixed(3);
-        $('#avSquircle').style.transform = 'scale(' + (1 - 0.18 * clamp01(p / 0.09)).toFixed(3) + ')';
-        $('#heroSub').style.opacity = (1 - eExit).toFixed(3);
-        $('#heroSub').style.transform = 'translateY(' + Math.round(-34 * eExit) + 'px)';
-        $('#heroCta').style.opacity = (1 - eExit).toFixed(3);
-        $('#heroCta').style.transform = 'translateY(' + Math.round(-34 * eExit) + 'px)';
-        $('#heroCta').style.pointerEvents = p > 0.07 ? 'none' : 'auto';
-        $('#scrollCue').style.opacity = (1 - clamp01(p / 0.05)).toFixed(3);
-        heroAbsorbPulse = Math.sin(clamp01((p - 0.58) / 0.22) * Math.PI);
-      }
-    });
-  }
-
-  /* =========================================================
-     5. TUTORIAL WINDOWS WITH DYNAMIC LIVE ELEMENT HIT-TESTING
-        & GLOBAL COLLAPSE ACROSS ALL WINDOWS (ITEMS 10, 11, 13, 14)
-     ========================================================= */
-  var ICONS = {
-    compass: '<circle cx="12" cy="12" r="10"/><polygon points="16.24 7.76 14.12 14.12 7.76 16.24 9.88 9.88 16.24 7.76"/>',
-    globe: '<circle cx="12" cy="12" r="10"/><path d="M12 2a14.5 14.5 0 0 0 0 20 14.5 14.5 0 0 0 0-20"/><path d="M2 12h20"/>',
-    shield: '<path d="M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z"/>',
-    link: '<path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/>',
-    settings: '<circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.6.85 1 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/>',
-    power: '<path d="M12 2v10"/><path d="M18.4 6.6a9 9 0 1 1-12.77.04"/>',
-    check: '<polyline points="20 6 9 17 4 12"/>',
-    wrench: '<path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z"/>',
-    zap: '<polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/>',
-    plus: '<path d="M12 5v14M5 12h14"/>',
-    copy: '<rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/>',
-    paste: '<rect x="8" y="2" width="8" height="4" rx="1"/><path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2"/>',
-    rocket: '<path d="M4.5 16.5c-1.5 1.26-2 5-2 5s3.74-.5 5-2c.71-.84.7-2.13-.09-2.91a2.18 2.18 0 0 0-2.91-.09z"/><path d="m12 15-3-3a22 22 0 0 1 2-3.95A12.88 12.88 0 0 1 22 2c0 2.72-.78 7.5-6 11a22.35 22.35 0 0 1-4 2z"/>',
-    chevL: '<polyline points="15 18 9 12 15 6"/>',
-    refresh: '<path d="M21 12a9 9 0 1 1-9-9c2.52 0 4.93 1 6.74 2.74L21 8"/><path d="M21 3v5h-5"/>'
-  };
-  function ic(n) { return '<svg class="ic" viewBox="0 0 24 24">' + ICONS[n] + '</svg>'; }
-
-  var WIN11_CURSOR =
-    '<svg class="arrow" viewBox="0 0 28 28" width="26" height="26">' +
-      '<path d="M4 2.6v19.2c0 .7.85 1.05 1.35.55l4.35-4.35h6.7c.7 0 1.05-.85.55-1.35L5.35 2.05C4.85 1.55 4 1.9 4 2.6Z" fill="#FFFFFF" stroke="#14161A" stroke-width="1.35" stroke-linejoin="round"/>' +
-    '</svg>' +
-    '<svg class="hand" viewBox="0 0 28 28" width="26" height="26">' +
-      '<path d="M11 3.5a1.8 1.8 0 0 1 3.6 0v6.2h.9a1.7 1.7 0 0 1 3.4.3v.6h.8a1.7 1.7 0 0 1 3.3.6v5.2c0 4.2-2.7 7.1-6.9 7.1h-2.3c-2.8 0-4.9-1.6-6.2-4.2l-2-3.9a1.8 1.8 0 0 1 2.9-2l2.5 2V3.5Z" fill="#FFFFFF" stroke="#14161A" stroke-width="1.35" stroke-linejoin="round"/>' +
-    '</svg>';
-
-  var FLG = {
-    fi: '<svg class="flg" viewBox="0 0 22 15"><rect width="22" height="15" fill="#f8fafc"/><rect x="6" width="3.4" height="15" fill="#1d4ed8"/><rect y="5.8" width="22" height="3.4" fill="#1d4ed8"/></svg>',
-    fr: '<svg class="flg" viewBox="0 0 22 15"><rect width="7.3" height="15" fill="#1d4ed8"/><rect x="7.3" width="7.4" height="15" fill="#f8fafc"/><rect x="14.7" width="7.3" height="15" fill="#dc2626"/></svg>',
-    de: '<svg class="flg" viewBox="0 0 22 15"><rect width="22" height="5" fill="#111827"/><rect y="5" width="22" height="5" fill="#dc2626"/><rect y="10" width="22" height="5" fill="#facc15"/></svg>',
-    it: '<svg class="flg" viewBox="0 0 22 15"><rect width="7.3" height="15" fill="#16a34a"/><rect x="7.3" width="7.4" height="15" fill="#f8fafc"/><rect x="14.7" width="7.3" height="15" fill="#dc2626"/></svg>',
-    us: '<svg class="flg" viewBox="0 0 22 15"><rect width="22" height="15" fill="#dc2626"/><rect y="2.5" width="22" height="2" fill="#f8fafc"/><rect y="6.5" width="22" height="2" fill="#f8fafc"/><rect y="10.5" width="22" height="2" fill="#f8fafc"/><rect width="10" height="8" fill="#1e3a8a"/></svg>'
-  };
-
-  function winShell(activeNav, innerHtml, idx) {
-    var navs = [['ov', 'compass', 'Обзор'], ['vpn', 'globe', 'VPN'], ['zap', 'shield', 'Zapret'], ['tg', 'link', 'TgWsProxy']];
-    var rail = navs.map(function (n) {
-      return '<div class="brb' + (n[0] === activeNav ? ' on' : '') + '">' + ic(n[1]) + '<span>' + n[2] + '</span></div>';
-    }).join('') +
-    '<div class="sp"></div>' +
-    '<div class="brb">' + ic('settings') + '<span>Настройки</span></div>' +
-    '<div class="brb collapse-btn" data-collapse="all" title="Свернуть или развернуть меню">' + ic('chevL') + '<span>Свернуть</span></div>';
-
-    return '<div class="w-slot" id="wslot' + idx + '"><div class="w-scale"><div class="bwin" id="bwin' + idx + '">' +
-      '<div class="bwin-tb"><div class="bwin-tbl"><div class="bwin-icon-slot" id="bwinIcon' + idx + '"><img src="logo.png" alt=""/></div><span>BLOKIROVKA</span></div>' +
-      '<div class="bwin-cb">' +
-        '<button type="button" data-collapse="all" title="Свернуть меню"><svg viewBox="0 0 10 10"><path d="M0 5h10" stroke="currentColor"/></svg></button>' +
-        '<button type="button" data-max="' + idx + '" title="Развернуть окно"><svg viewBox="0 0 10 10"><rect x="0.5" y="0.5" width="9" height="9" fill="none" stroke="currentColor"/></svg></button>' +
-        '<button type="button" title="Закрыть"><svg viewBox="0 0 10 10"><path d="M0 0l10 10M10 0L0 10" stroke="currentColor"/></svg></button>' +
-      '</div></div>' +
-      '<div class="bwin-body"><div class="brail">' + rail + '</div><div class="bmain" id="bmain' + idx + '"><div class="tab-anim">' + innerHtml + '</div>' +
-      '<div class="scur" id="scur' + idx + '"><div class="scur-ring" id="sring' + idx + '"></div>' + WIN11_CURSOR + '</div>' +
-      '</div></div></div></div></div>';
-  }
-
-  var w0 = winShell('vpn',
-    '<div class="bmain-aura" id="w0Aura"></div>' +
-    '<div class="b-h1">VPN</div><div class="b-sub"><span id="w0Goals">Целей: 0</span><span id="w0Traf">Трафик: 0 В</span></div>' +
-    '<div class="b-tabs"><span class="on">Подключение</span><span>Маршруты</span><span>Параметры</span></div>' +
-    '<div class="b-power">' +
-      '<div class="b-pbtn" id="w0Pwr"><div class="b-pring" id="w0Ring"></div>' + ic('power') + '</div>' +
-      '<div class="b-pst"><b id="w0St">Отключено</b><small id="w0Sub"></small></div>' +
-      '<div class="b-pacts">' +
-        '<div class="plus-tip" id="w0Tip">Добавить подписку</div>' +
-        '<div class="clip-popup" id="w0ClipPop">' + ic('paste') + '<span>Из буфера обмена</span></div>' +
-        '<div class="bpill" id="w0Best"><div class="bpill-prog" id="w0BestProg"></div><span id="w0BestTxt">Подобрать лучший</span></div>' +
-        '<div class="bpill sq" id="w0Add">' + ic('plus') + '</div>' +
-      '</div>' +
-    '</div>' +
-    '<div class="b-modes">' +
-      '<div class="b-mode on"><div class="ci">' + ic('zap') + '</div><div><b>Раздельный</b><small>Только нужные сайты</small></div></div>' +
-      '<div class="b-mode"><div class="ci">' + ic('globe') + '</div><div><b>Весь трафик</b><small>Весь компьютер через VPN</small></div></div>' +
-      '<div class="b-mode"><div class="ci">' + ic('shield') + '</div><div><b>Локальный прокси</b><small>Только настроенные программы</small></div></div>' +
-    '</div>' +
-    '<div class="b-subcard" id="w0SubCard">' +
-      '<div class="b-sub-hd"><div><b>Моя подписка</b><small>8 серверов · до 15.09.2028</small></div><div style="display:flex;gap:6px"><div class="bpill" style="height:30px;font-size:11.5px"><span>Показать рабочие</span></div><div class="bpill sq" style="width:30px;height:30px">' + ic('refresh') + '</div></div></div>' +
-      '<div class="b-srvgrid" id="w0Srvs">' +
-        '<div class="b-srv" data-s="0">' + FLG.fi + '<div><b>Хельсинки</b><small>198.51.100.14</small></div><div class="pr"><i>36 мс</i>VLESS</div></div>' +
-        '<div class="b-srv" data-s="1">' + FLG.fr + '<div><b>Франция</b><small>203.0.113.42</small></div><div class="pr"><i>41 мс</i>VLESS</div></div>' +
-        '<div class="b-srv" data-s="2">' + FLG.de + '<div><b>Германия</b><small>192.0.2.88</small></div><div class="pr"><i>48 мс</i>HY2</div></div>' +
-        '<div class="b-srv" data-s="3">' + FLG.it + '<div><b>Италия</b><small>198.51.100.73</small></div><div class="pr"><i>57 мс</i>HY2</div></div>' +
-      '</div>' +
-    '</div>', 0);
-
-  var ZAP_PROFS = ['Авто', 'general (ALT11)', 'general (ALT)', 'general (ALT4)', 'general (ALT5)', 'general (ALT7)', 'general (ALT9)', 'general (ALT12)', 'general (FAKE TLS)'];
-  var w1 = winShell('zap',
-    '<div class="bmain-aura" id="w1Aura"></div>' +
-    '<div class="b-h1">Zapret</div><div class="b-sub"><span id="w1Err">Ошибок: 0</span><span id="w1Traf">Трафик: 0 В</span></div>' +
-    '<div class="b-tabs"><span class="on">Обход</span><span>Домены</span><span>Настройки</span></div>' +
-    '<div class="b-power">' +
-      '<div class="b-pbtn" id="w1Pwr"><div class="b-pring" id="w1Ring"></div>' + ic('power') + '</div>' +
-      '<div class="b-pst"><b id="w1St">Отключено</b><small id="w1Sub"></small></div>' +
-      '<div class="b-pacts"><div class="bpill" id="w1Best"><div class="bpill-prog" id="w1BestProg"></div><span id="w1BestTxt">Подобрать лучший</span></div></div>' +
-    '</div>' +
-    '<div class="b-subcard on" style="margin-top:14px">' +
-      '<div class="b-sub-hd" style="margin-bottom:4px"><div><b>Профили</b> <span style="font-size:12px;color:var(--dim)">рабочих: 20</span></div><div class="bpill" style="height:30px;font-size:11.5px"><span>Показать все</span></div></div>' +
-      '<div class="b-pgrid" id="w1Profs">' +
-        ZAP_PROFS.map(function (p, i) { return '<div class="b-prof" data-p="' + i + '">' + p + '</div>'; }).join('') +
-      '</div>' +
-    '</div>', 1);
-
-  var w2 = winShell('tg',
-    '<div class="bmain-aura" id="w2Aura"></div>' +
-    '<div class="b-h1">TgWsProxy</div><div class="b-sub"><span id="w2Rec">Восстановлено: 0</span><span id="w2Traf">Трафик: 0 В</span></div>' +
-    '<div class="b-tabs"><span class="on">Подключение</span><span>Настройка</span></div>' +
-    '<div class="b-power">' +
-      '<div class="b-pbtn" id="w2Pwr"><div class="b-pring" id="w2Ring"></div>' + ic('power') + '</div>' +
-      '<div class="b-pst"><b id="w2St">Отключено</b><small id="w2Sub"></small></div>' +
-      '<div class="b-pacts">' +
-        '<div class="tg-popup" id="w2TgPop">' +
-          '<button class="tg-client-btn" id="w2Ayu">AyuGram</button>' +
-          '<button class="tg-client-btn" id="w2TgClient">Telegram</button>' +
-        '</div>' +
-        '<div class="bpill" id="w2AddTg"><span>Добавить в Telegram</span></div>' +
-        '<div class="bpill sq">' + ic('copy') + '</div>' +
-      '</div>' +
-    '</div>' +
-    '<div class="b-modes" style="margin-top:16px">' +
-      '<div class="b-mode"><div class="ci">' + ic('shield') + '</div><div><b>Экономный</b><small>64 КБ · 2 потока</small></div></div>' +
-      '<div class="b-mode"><div class="ci">' + ic('zap') + '</div><div><b>Оптимальный</b><small>128 КБ · 2 потока</small></div></div>' +
-      '<div class="b-mode on"><div class="ci">' + ic('rocket') + '</div><div><b>Быстрый</b><small>256 КБ · 4 потока</small></div></div>' +
-    '</div>', 2);
-
-  var w3 = winShell('ov',
-    '<div class="bmain-aura" id="w3Aura"></div>' +
-    '<div class="b-h1 big" id="w3H">Всё выключено</div><div class="b-sub"><span id="w3S">включи нужные службы или Автоматически</span></div>' +
-    '<div class="b-ovcards">' +
-      '<div class="b-ovcard" id="w3Vpn"><div class="ci">' + ic('globe') + '</div><div><b>VPN</b><small id="w3VpnS">выключено</small></div><div class="b-chk">' + ic('check') + '</div></div>' +
-      '<div class="b-ovcard" id="w3Zap"><div class="ci">' + ic('shield') + '</div><div><b>Zapret</b><small id="w3ZapS">выключено</small></div><div class="b-chk">' + ic('check') + '</div></div>' +
-      '<div class="b-ovcard" id="w3Tg"><div class="ci">' + ic('link') + '</div><div><b>TgWsProxy</b><small id="w3TgS">выключено</small></div><div class="b-chk">' + ic('check') + '</div></div>' +
-    '</div>' +
-    '<div class="b-autorow"><div class="bpill" id="w3Auto">' + ic('check') + '<span>Автоматически</span></div></div>' +
-    '<div class="b-fixrow"><div class="bpill">' + ic('wrench') + '<span>Починить интернет</span></div></div>', 3);
-
-  var w4 = winShell('ov',
-    '<div class="bmain-aura warn on" id="w4Aura"></div>' +
-    '<div class="b-h1 big" id="w4H">Нет доступа к сети</div><div class="b-sub"><span id="w4S">сервер перестал отвечать · нажмите Починить интернет</span></div>' +
-    '<div class="b-ovcards">' +
-      '<div class="b-ovcard err" id="w4Vpn"><div class="ci">' + ic('globe') + '</div><div><b>VPN</b><small id="w4VpnS">сервер не отвечает</small></div><div class="b-chk">' + ic('check') + '</div></div>' +
-      '<div class="b-ovcard" id="w4Zap"><div class="ci">' + ic('shield') + '</div><div><b>Zapret</b><small id="w4ZapS">ожидание</small></div><div class="b-chk">' + ic('check') + '</div></div>' +
-      '<div class="b-ovcard" id="w4Tg"><div class="ci">' + ic('link') + '</div><div><b>TgWsProxy</b><small id="w4TgS">ожидание</small></div><div class="b-chk">' + ic('check') + '</div></div>' +
-    '</div>' +
-    '<div class="b-autorow"><div class="bpill on" id="w4Auto">' + ic('check') + '<span>Автоматически</span></div></div>' +
-    '<div class="b-fixrow"><div class="bpill" id="w4Fix">' + ic('wrench') + '<span id="w4FixT">Починить интернет</span></div></div>', 4);
-
-  $('#hBelt').innerHTML = w0 + w1 + w2 + w3 + w4;
-
-  // Item 14: Global collapse across ALL 5 windows simultaneously!
-  var globalRailCollapsed = window.innerWidth <= 768;
-  function syncGlobalCollapse() {
-    $$('.bwin').forEach(function (w) { w.classList.toggle('rail-collapsed', globalRailCollapsed); });
-  }
-  syncGlobalCollapse();
-
-  $$('[data-collapse="all"]').forEach(function (btn) {
-    btn.addEventListener('click', function () {
-      globalRailCollapsed = !globalRailCollapsed;
-      syncGlobalCollapse();
-    });
-  });
-  $$('[data-max]').forEach(function (btn) {
-    btn.addEventListener('click', function () {
-      var wEl = $('#bwin' + btn.dataset.max);
-      if (wEl) wEl.classList.toggle('maximized');
-    });
-  });
-
-  function fitTutorial() {
-    var padX = window.innerWidth <= 768 ? 18 : 36;
-    var padY = window.innerWidth <= 768 ? 148 : 162;
-    var f = Math.min(1.03, (window.innerWidth - padX) / 920, (window.innerHeight - padY) / 576);
-    document.documentElement.style.setProperty('--afit', Math.max(0.34, f).toFixed(3));
-  }
-  fitTutorial();
-
-  // Live traffic counter when connected
-  var trafBytes = [1420, 680, 520];
-  var liveConnected = [false, false, false];
-  function fmtBytes(kb) { return kb >= 1024 ? (kb / 1024).toFixed(1) + ' МБ' : Math.round(kb) + ' КБ'; }
-  setInterval(function () {
-    if (liveConnected[0]) { trafBytes[0] += 85 + Math.random() * 140; $('#w0Traf').textContent = 'Трафик: ' + fmtBytes(trafBytes[0]); }
-    if (liveConnected[1]) { trafBytes[1] += 60 + Math.random() * 110; $('#w1Traf').textContent = 'Трафик: ' + fmtBytes(trafBytes[1]); }
-    if (liveConnected[2]) { trafBytes[2] += 35 + Math.random() * 75; $('#w2Traf').textContent = 'Трафик: ' + fmtBytes(trafBytes[2]); }
-  }, 480);
-
-  // Manual clicks
-  $('#w0Add').onclick = function () { $('#w0ClipPop').classList.toggle('on'); };
-  $('#w0ClipPop').onclick = function () { this.classList.remove('on'); $('#w0SubCard').classList.add('on'); $('#w0Goals').textContent = 'Целей: 48'; };
-  $('#w0Pwr').onclick = function () { var on = !this.classList.contains('on'); this.classList.toggle('on', on); liveConnected[0] = on; $('#w0Aura').classList.toggle('on', on); $('#w0St').textContent = on ? 'Подключено' : 'Отключено'; };
-  $('#w1Pwr').onclick = function () { var on = !this.classList.contains('on'); this.classList.toggle('on', on); liveConnected[1] = on; $('#w1Aura').classList.toggle('on', on); $('#w1St').textContent = on ? 'Подключено' : 'Отключено'; };
-  $('#w2AddTg').onclick = function () { $('#w2TgPop').classList.toggle('on'); };
-  $('#w2TgClient').onclick = $('#w2Ayu').onclick = function () { $('#w2TgPop').classList.remove('on'); };
-  $('#w2Pwr').onclick = function () { var on = !this.classList.contains('on'); this.classList.toggle('on', on); liveConnected[2] = on; $('#w2Aura').classList.toggle('on', on); $('#w2St').textContent = on ? 'Подключено' : 'Отключено'; };
-  $('#w3Auto').onclick = function () { var on = !this.classList.contains('on'); this.classList.toggle('on', on); ['w3Vpn', 'w3Zap', 'w3Tg'].forEach(function (id) { $('#' + id).classList.toggle('on', on); }); $('#w3H').textContent = on ? 'Интернет под контролем' : 'Всё выключено'; $('#w3Aura').classList.toggle('on', on); };
-  $('#w4Fix').onclick = function () { $('#w4Aura').classList.remove('warn'); $('#w4H').textContent = 'Интернет под контролем'; ['w4Vpn', 'w4Zap', 'w4Tg'].forEach(function (id) { $('#' + id).className = 'b-ovcard on'; }); };
-
-  var curTitleTxt = 'Настраиваем VPN';
-  var curSubTxt = 'Наводимся на кнопку «+», чтобы добавить подписку';
-  var titleTimer = null, subTimer = null;
-  function setAnimatedCaption(newTitle, newSub) {
-    if (newTitle !== curTitleTxt) {
-      curTitleTxt = newTitle;
-      var h = $('#tutH'); h.classList.add('swap');
-      clearTimeout(titleTimer);
-      titleTimer = setTimeout(function () { h.textContent = newTitle; h.classList.remove('swap'); }, 150);
-    }
-    if (newSub !== curSubTxt) {
-      curSubTxt = newSub;
-      var p = $('#tutP'); p.classList.add('swap');
-      clearTimeout(subTimer);
-      subTimer = setTimeout(function () { p.textContent = newSub; p.classList.remove('swap'); }, 140);
-    }
-  }
-
-  // ITEMS 13 & 14: DYNAMIC LIVE ELEMENT CENTER MEASUREMENT!
-  // Measures exact center of any button inside #bmain{idx} in unscaled local coordinates,
-  // accounting for collapsed/expanded sidebar, popup transforms, and cursor hotspot!
-  var curDamped = [
-    { x: 420, y: 250, init: false },
-    { x: 420, y: 250, init: false },
-    { x: 420, y: 250, init: false },
-    { x: 420, y: 250, init: false },
-    { x: 420, y: 250, init: false }
-  ];
-
-  function resolvePoint(idx, targetSpec, isHand) {
-    if (Array.isArray(targetSpec)) return { x: targetSpec[0], y: targetSpec[1] };
-    var bmain = $('#bmain' + idx);
-    var el = $(targetSpec);
-    if (!bmain || !el) return { x: 380, y: 240 };
-    // Walk offsetLeft/offsetTop up to bmain so offscreen scale/transform never skews coordinates!
-    var ox = el.offsetWidth * 0.5;
-    var oy = el.offsetHeight * 0.5;
-    var node = el;
-    while (node && node !== bmain) {
-      ox += node.offsetLeft;
-      oy += node.offsetTop;
-      node = node.offsetParent;
-    }
-    // Subtract cursor tip hotspot (Win11 arrow tip = (5, 3); Win11 pointing finger tip = (12, 3))
-    var hotX = isHand ? 12 : 5;
-    var hotY = 4;
-    return { x: ox - hotX, y: oy - hotY };
-  }
-
-  // Waypoint format: [t, selectorOrXY, clickPulse, isHand]
-  function scrubCursor(idx, localP, pts) {
-    var cur = $('#scur' + idx);
-    var ring = $('#sring' + idx);
-    var seg = pts[0], next = pts[pts.length - 1];
-    for (var i = 0; i < pts.length - 1; i++) {
-      if (localP >= pts[i][0] && localP <= pts[i + 1][0]) {
-        seg = pts[i]; next = pts[i + 1]; break;
-      }
-    }
-    var k = smooth((localP - seg[0]) / Math.max(0.001, next[0] - seg[0]));
-    var hand = !!(k < 0.5 ? seg[3] : next[3]);
-    var pA = resolvePoint(idx, seg[1], hand);
-    var pB = resolvePoint(idx, next[1], hand);
-    var tx = lerp(pA.x, pB.x, k);
-    var ty = lerp(pA.y, pB.y, k);
-
-    // Item 10: Smooth damped cursor motion so mouse never teleports too fast!
-    var cd = curDamped[idx];
-    if (!cd.init) { cd.x = tx; cd.y = ty; cd.init = true; }
-    else { cd.x += (tx - cd.x) * 0.26; cd.y += (ty - cd.y) * 0.26; }
-
-    var pulse = 0;
-    pts.forEach(function (pt) {
-      if (pt[2]) {
-        var d = Math.abs(localP - pt[0]);
-        if (d < 0.045) pulse = Math.max(pulse, 1 - d / 0.045);
-      }
-    });
-
-    cur.classList.toggle('is-hand', hand);
-    cur.style.opacity = (localP > 0.02 && localP < 0.98) ? '1' : '0';
-    cur.style.transform = 'translate3d(' + cd.x.toFixed(1) + 'px,' + cd.y.toFixed(1) + 'px,0) scale(' + (1 - pulse * 0.15).toFixed(3) + ')';
-    ring.style.opacity = (pulse * 0.9).toFixed(3);
-    ring.style.transform = 'scale(' + (0.6 + pulse * 1.4).toFixed(2) + ')';
-  }
-
-  function scrubSlide0(p, isActive) {
-    var showTip = p >= 0.10 && p < 0.22;
-    var showPop = p >= 0.22 && p < 0.40;
-    var imported = p >= 0.40;
-    var probing = p >= 0.50 && p < 0.78;
-    var probed = p >= 0.78;
-    var probeK = smooth((p - 0.50) / 0.28);
-
-    $('#w0Tip').classList.toggle('on', showTip);
-    $('#w0ClipPop').classList.toggle('on', showPop);
-    $('#w0ClipPop').classList.toggle('hov', p >= 0.31 && p < 0.40);
-    $('#w0SubCard').classList.toggle('on', imported);
-    $('#w0Goals').textContent = imported ? 'Целей: 48' : 'Целей: 0';
-
-    $('#w0Best').classList.toggle('busy', probing);
-    $('#w0BestProg').style.width = probing ? (probeK * 100).toFixed(1) + '%' : '0%';
-    $('#w0BestTxt').textContent = probing ? ('Подбор ' + Math.max(1, Math.ceil(probeK * 8)) + '/8') : 'Подобрать лучший';
-
-    var srvScan = Math.min(3, Math.floor(probeK * 4));
-    $$('#w0Srvs .b-srv').forEach(function (el, i) {
-      el.classList.toggle('scan', probing && i === srvScan);
-      el.classList.toggle('sel', probed && i === 0);
-    });
-
-    var busy = p >= 0.85 && p < 0.92;
-    var on = p >= 0.92;
-    liveConnected[0] = on && isActive;
-    if (!on) $('#w0Traf').textContent = 'Трафик: 0 В';
-    else if ($('#w0Traf').textContent === 'Трафик: 0 В') $('#w0Traf').textContent = 'Трафик: ' + fmtBytes(trafBytes[0]);
-
-    $('#w0Pwr').classList.toggle('busy', busy);
-    $('#w0Pwr').classList.toggle('on', on);
-    $('#w0Ring').style.transform = 'rotate(' + (p * 1100).toFixed(0) + 'deg)';
-    $('#w0Aura').classList.toggle('on', on);
-    $('#w0St').textContent = on ? 'Подключено' : busy ? 'Запуск...' : 'Отключено';
-    $('#w0Sub').textContent = on ? 'Хельсинки · 36 мс · VLESS' : probing ? 'Проверяю отклик серверов...' : probed ? 'Лучший сервер: Хельсинки (36 мс)' : imported ? 'Подписка добавлена' : '';
-
-    scrubCursor(0, p, [
-      [0.00, [420, 250], 0, 0],
-      [0.13, '#w0Add', 0, 1],
-      [0.22, '#w0Add', 1, 1],
-      [0.34, '#w0ClipPop', 0, 1],
-      [0.39, '#w0ClipPop', 1, 1],
-      [0.50, '#w0Best', 1, 1],
-      [0.76, '#w0Best', 0, 1],
-      [0.86, '#w0Pwr', 1, 1],
-      [1.00, [160, 210], 0, 0]
-    ]);
-
-    if (isActive) {
-      var sub = p < 0.22 ? 'Наводимся на кнопку «+», чтобы добавить подписку'
-              : p < 0.44 ? 'Нажимаем «Из буфера обмена» для вставки серверов'
-              : p < 0.79 ? 'Нажимаем «Подобрать лучший» и ждём проверки серверов'
-              : 'Лучший сервер выбран, включаем VPN';
-      setAnimatedCaption('Настраиваем VPN', sub);
-    }
-  }
-
-  function scrubSlide1(p, isActive) {
-    var probing = p >= 0.18 && p < 0.72;
-    var probed = p >= 0.72;
-    var probeK = smooth((p - 0.18) / 0.54);
-    var count20 = Math.max(1, Math.min(20, Math.round(1 + probeK * 19)));
-    var gentleOrder = [0, 2, 4, 7, 1];
-    var curScan = gentleOrder[Math.min(gentleOrder.length - 1, Math.floor(probeK * gentleOrder.length))];
-
-    $('#w1Best').classList.toggle('busy', probing);
-    $('#w1BestProg').style.width = probing ? (probeK * 100).toFixed(1) + '%' : '0%';
-    $('#w1BestTxt').textContent = probing ? ('Подбор ' + count20 + '/20') : 'Подобрать лучший';
-
-    $$('#w1Profs .b-prof').forEach(function (el, i) {
-      el.classList.toggle('scan', probing && i === curScan);
-      el.classList.toggle('sel', probed && i === 1);
-    });
-
-    var busy = p >= 0.83 && p < 0.90;
-    var on = p >= 0.90;
-    liveConnected[1] = on && isActive;
-    if (!on) $('#w1Traf').textContent = 'Трафик: 0 В';
-    else if ($('#w1Traf').textContent === 'Трафик: 0 В') $('#w1Traf').textContent = 'Трафик: ' + fmtBytes(trafBytes[1]);
-
-    $('#w1Pwr').classList.toggle('busy', busy);
-    $('#w1Pwr').classList.toggle('on', on);
-    $('#w1Ring').style.transform = 'rotate(' + (p * 1050).toFixed(0) + 'deg)';
-    $('#w1Aura').classList.toggle('on', on);
-    $('#w1St').textContent = on ? 'Подключено' : busy ? 'Запуск...' : 'Отключено';
-    $('#w1Sub').textContent = on ? 'general (ALT11)' : probing ? ('Проверяю ' + ZAP_PROFS[curScan] + '...') : probed ? 'Выбран профиль general (ALT11)' : '';
-
-    scrubCursor(1, p, [
-      [0.00, [420, 250], 0, 0],
-      [0.18, '#w1Best', 1, 1],
-      [0.70, '#w1Best', 0, 1],
-      [0.84, '#w1Pwr', 1, 1],
-      [1.00, [160, 210], 0, 0]
-    ]);
-
-    if (isActive) {
-      var sub = p < 0.19 ? 'Нажимаем «Подобрать лучший» для поиска стратегии'
-              : p < 0.73 ? 'Движок плавно проверяет профили обхода для твоей сети'
-              : 'Рабочий профиль найден, запускаем обход блокировок';
-      setAnimatedCaption('Включаем обход Zapret', sub);
-    }
-  }
-
-  function scrubSlide2(p, isActive) {
-    var popOpen = p >= 0.20 && p < 0.52;
-    var picked = p >= 0.48;
-    $('#w2TgPop').classList.toggle('on', popOpen);
-    $('#w2TgClient').classList.toggle('sel', p >= 0.36 && p < 0.52);
-
-    var busy = p >= 0.76 && p < 0.86;
-    var on = p >= 0.86;
-    liveConnected[2] = on && isActive;
-    if (!on) {
-      $('#w2Traf').textContent = 'Трафик: 0 В';
-      $('#w2Rec').textContent = 'Восстановлено: 0';
-    } else {
-      if ($('#w2Traf').textContent === 'Трафик: 0 В') $('#w2Traf').textContent = 'Трафик: ' + fmtBytes(trafBytes[2]);
-      $('#w2Rec').textContent = 'Восстановлено: 2';
-    }
-
-    $('#w2Pwr').classList.toggle('busy', busy);
-    $('#w2Pwr').classList.toggle('on', on);
-    $('#w2Ring').style.transform = 'rotate(' + (p * 1020).toFixed(0) + 'deg)';
-    $('#w2Aura').classList.toggle('on', on);
-    $('#w2St').textContent = on ? 'Подключено' : busy ? 'Запуск...' : 'Отключено';
-    $('#w2Sub').textContent = on ? 'Быстрый Cloudflare · работает' : picked ? 'Прокси передан в клиент' : '';
-
-    scrubCursor(2, p, [
-      [0.00, [400, 250], 0, 0],
-      [0.20, '#w2AddTg', 1, 1],
-      [0.38, '#w2TgClient', 0, 1],
-      [0.48, '#w2TgClient', 1, 1],
-      [0.77, '#w2Pwr', 1, 1],
-      [1.00, [160, 210], 0, 0]
-    ]);
-
-    if (isActive) {
-      var sub = p < 0.21 ? 'Режим «Быстрый» уже стоит, нажимаем «Добавить в Telegram»'
-              : p < 0.54 ? 'Показываются все клиенты Telegram, установленные на твоём ПК'
-              : 'Выбираем нужный клиент и включаем встроенный прокси';
-      setAnimatedCaption('Подключаем TgWsProxy', sub);
-    }
-  }
-
-  function scrubSlide3(p, isActive) {
-    var autoOn = p >= 0.32;
-    $('#w3Auto').classList.toggle('on', autoOn);
-    var zOn = p >= 0.48, tOn = p >= 0.62, vOn = p >= 0.78;
-    $('#w3Zap').classList.toggle('on', zOn);
-    $('#w3ZapS').textContent = zOn ? 'профиль general (ALT11)' : 'выключено';
-    $('#w3Tg').classList.toggle('on', tOn);
-    $('#w3TgS').textContent = tOn ? 'Быстрый Cloudflare' : 'выключено';
-    $('#w3Vpn').classList.toggle('busy', p >= 0.64 && !vOn);
-    $('#w3Vpn').classList.toggle('on', vOn);
-    $('#w3VpnS').textContent = vOn ? 'Хельсинки · 36 мс' : (p >= 0.64 ? 'запуск...' : 'выключено');
-    $('#w3Aura').classList.toggle('on', zOn || tOn || vOn);
-    $('#w3H').textContent = vOn ? 'Интернет под контролем' : autoOn ? 'Проверяю сеть' : 'Всё выключено';
-    $('#w3S').textContent = vOn ? 'работают все службы · проверено 1 с назад' : autoOn ? 'включаю нужные службы...' : 'включи нужные службы или Автоматически';
-
-    scrubCursor(3, p, [
-      [0.00, [500, 350], 0, 0],
-      [0.32, '#w3Auto', 1, 1],
-      [1.00, [460, 380], 0, 0]
-    ]);
-
-    if (isActive) {
-      var sub = p < 0.33 ? 'На главном экране нажимаем кнопку «Автоматически»'
-              : p < 0.78 ? 'Программа сама проверяет доступность и включает нужные службы'
-              : 'Интернет под контролем: все модули работают сообща';
-      setAnimatedCaption('Режим Автоматически', sub);
-    }
-  }
-
-  function scrubSlide4(p, isActive) {
-    var fixing = p >= 0.28 && p < 0.70;
-    var fixed = p >= 0.70;
-    var aura = $('#w4Aura');
-    aura.classList.toggle('warn', !fixed);
-    aura.classList.add('on');
-
-    $('#w4Fix').classList.toggle('busy', fixing);
-    $('#w4Fix').classList.toggle('on', fixed);
-    $('#w4FixT').textContent = fixed ? 'Всё работает' : fixing ? 'Переключаю сервер...' : 'Починить интернет';
-
-    var cV = $('#w4Vpn'), cZ = $('#w4Zap'), cT = $('#w4Tg');
-    cV.classList.toggle('err', !fixing && !fixed);
-    cV.classList.toggle('busy', fixing);
-    cV.classList.toggle('on', fixed);
-    $('#w4VpnS').textContent = fixed ? 'Хельсинки · 36 мс' : fixing ? 'переключаю сервер...' : 'сервер не отвечает';
-    cZ.classList.toggle('on', fixing || fixed);
-    $('#w4ZapS').textContent = (fixing || fixed) ? 'профиль general (ALT11)' : 'ожидание';
-    cT.classList.toggle('on', fixed);
-    $('#w4TgS').textContent = fixed ? 'Быстрый Cloudflare' : 'ожидание';
-
-    $('#w4H').textContent = fixed ? 'Интернет под контролем' : fixing ? 'Проверяю сеть' : 'Нет доступа к сети';
-    $('#w4S').textContent = fixed ? 'работают все службы · всё восстановлено' : fixing ? 'ищу рабочий сервер и поднимаю обход...' : 'сервер перестал отвечать · нажмите Починить интернет';
-
-    scrubCursor(4, p, [
-      [0.00, [480, 290], 0, 0],
-      [0.28, '#w4Fix', 1, 1],
-      [1.00, [450, 420], 0, 0]
-    ]);
-
-    if (isActive) {
-      var sub = p < 0.29 ? 'Сервер перестал отвечать: нажимаем «Починить интернет»'
-              : p < 0.70 ? 'Движок сам переключает мёртвый узел и перезапускает обход'
-              : 'Связь полностью восстановлена в одно нажатие';
-      setAnimatedCaption('Восстанавливаем сеть', sub);
-    }
-  }
-
-  var SLIDE_SCRUBBERS = [scrubSlide0, scrubSlide1, scrubSlide2, scrubSlide3, scrubSlide4];
-
-  function setupTutorialScrub() {
-    var belt = $('#hBelt');
-    var stageWrap = $('#tutStageWrap');
-    var slots = [0, 1, 2, 3, 4].map(function (i) { return $('#wslot' + i); });
-    var PLAY = 0.144, TRANS = 0.056, STEP = PLAY + TRANS; // 5*0.144 + 4*0.056 = 0.944 -> normalized over 0..0.93
-
-    ScrollTrigger.create({
-      trigger: '#tutorial',
-      start: 'top top',
-      end: 'bottom bottom',
-      scrub: 0.55,
-      onUpdate: function (self) {
-        var p = self.progress;
-        var pMain = Math.min(1, p / 0.88) * 0.944;
-        var slidePos = 0, activeIdx = 0;
-
-        for (var i = 0; i < 5; i++) {
-          var s0 = i * STEP, sPlayEnd = s0 + PLAY, sTransEnd = sPlayEnd + TRANS;
-          if (pMain > s0 && pMain <= sPlayEnd) {
-            slidePos = i; activeIdx = i;
-          } else if (i < 4 && pMain > sPlayEnd && pMain <= sTransEnd) {
-            var tp = smooth((pMain - sPlayEnd) / TRANS);
-            slidePos = i + tp;
-            activeIdx = tp < 0.5 ? i : i + 1;
-          } else if (i === 4 && pMain > sPlayEnd) {
-            slidePos = 4; activeIdx = 4;
-          }
-        }
-
-        for (var j = 0; j < 5; j++) {
-          var sj0 = j * STEP, sjEnd = sj0 + PLAY;
-          var lp = pMain <= sj0 ? 0 : pMain >= sjEnd ? 1 : (pMain - sj0) / PLAY;
-          SLIDE_SCRUBBERS[j](lp, j === activeIdx);
-
-          var dist = Math.abs(j - slidePos);
-          var op = clamp01(1 - smooth(dist / 0.92));
-          var blur = dist < 0.02 ? 0 : Math.min(18, dist * 16);
-          var sc = 1 - Math.min(0.1, dist * 0.08);
-          slots[j].style.opacity = op.toFixed(3);
-          slots[j].style.filter = blur > 0.2 ? ('blur(' + blur.toFixed(1) + 'px)') : 'none';
-          slots[j].style.transform = 'scale(' + sc.toFixed(3) + ')';
-          slots[j].classList.toggle('offstage', dist > 0.55);
-        }
-
-        var fit = parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--afit')) || 1;
-        var stride = (920 + 120) * fit;
-        tutSlideFrac = slidePos - Math.floor(slidePos);
-        tutSlidePos = slidePos;
-        var tiltY = Math.sin(tutSlideFrac * Math.PI) * -6;
-        belt.style.transform = 'translate3d(' + Math.round(-slidePos * stride) + 'px,0,0) rotateY(' + tiltY.toFixed(2) + 'deg)';
-
-        var outro = smooth((p - 0.915) / 0.070);
-        if (outro > 0.001) {
-          stageWrap.style.opacity = Math.max(0, 1 - outro).toFixed(3);
-          stageWrap.style.transform = 'perspective(1400px) rotateX(' + (outro * 10).toFixed(1) + 'deg) scale(' + (1 - outro * 0.12).toFixed(3) + ') translateY(' + Math.round(-outro * 210) + 'px)';
-        }
-
-        activeTutSlide = activeIdx;
-      }
-    });
-  }
-
-  /* =========================================================
-     6. PINNED LOWER STAGES (AUTO, HONEST SMART PICK, CLEAR GAME MODE)
-     ========================================================= */
-  ScrollTrigger.create({
-    trigger: '#auto',
-    start: 'top top',
-    end: 'bottom bottom',
-    scrub: 0.45,
-    onUpdate: function (self) {
-      var p = self.progress;
-      for (var i = 0; i < 4; i++) {
-        $('#arow' + i).classList.toggle('on', p >= (0.10 + i * 0.11));
-      }
-    }
-  });
-
-  // ITEM 7: Honest progressive Smart Pick (NEVER announces Helsinki before all 5 servers finish testing!)
-  var PICK_DATA = [
-    { flg: FLG.fr, name: 'Франция · VLESS', ms: 41, w: 34 },
-    { flg: FLG.de, name: 'Германия · Hysteria2', ms: 48, w: 42 },
-    { flg: FLG.it, name: 'Италия · Hysteria2', ms: 0, w: 100, dead: true },
-    { flg: FLG.fi, name: 'Хельсинки · VLESS', ms: 36, w: 26, best: true },
-    { flg: FLG.us, name: 'США · Hysteria2', ms: 121, w: 82 }
-  ];
-  $('#pickRows').innerHTML = PICK_DATA.map(function (r, i) {
-    return '<div class="p-row" id="prow' + i + '">' + r.flg + '<span>' + r.name + '</span><div class="p-bar"><i id="pbar' + i + '"></i></div><span class="p-ms" id="pms' + i + '">ожидание</span></div>';
-  }).join('');
-
-  function applyPickProgress(p) {
-    var doneCount = 0;
-    PICK_DATA.forEach(function (r, i) {
-      var rp = smooth((p - i * 0.15) / 0.25);
-      if (rp >= 0.96) doneCount++;
-      $('#pbar' + i).style.width = (rp * r.w).toFixed(1) + '%';
-      $('#prow' + i).classList.toggle('dead', !!r.dead && rp >= 0.96);
-      // Highlight best ONLY after ALL 5 servers have completed testing (p >= 0.92)!
-      $('#prow' + i).classList.toggle('best', !!r.best && p >= 0.92);
-      $('#pms' + i).textContent = rp < 0.08 ? 'ожидание' : rp < 0.96 ? 'проверка...' : (r.dead ? 'нет ответа' : (r.ms + ' мс'));
-    });
-
-    var ft = $('#pickFt');
-    if (p < 0.05) ft.textContent = 'Ожидание запуска проверки...';
-    else if (p < 0.92) ft.textContent = 'Проверяю отклик серверов: ' + doneCount + ' из ' + PICK_DATA.length + '...';
-    else ft.textContent = 'Готово · выбран самый быстрый: Хельсинки (36 мс)';
-  }
-
-  ScrollTrigger.create({
-    trigger: '#smartpick',
-    start: 'top top',
-    end: 'bottom bottom',
-    scrub: 0.5,
-    onUpdate: function (self) { applyPickProgress(clamp01((self.progress - 0.16) / 0.52)); }
-  });
-  $('#btnRePick').onclick = function () {
-    var o = { v: 0 };
-    gsap.to(o, { v: 1, duration: 1.8, ease: 'power2.inOut', onUpdate: function () { applyPickProgress(o.v); } });
-  };
-
-  // ITEM 6: Crystal-clear Game Mode status rows & ping meter
-  ScrollTrigger.create({
-    trigger: '#gamemode',
-    start: 'top top',
-    end: 'bottom bottom',
-    scrub: 0.45,
-    onUpdate: function (self) {
-      var p = self.progress;
-      $('#gmRow0').classList.toggle('active', p >= 0.12);
-      $('#gmRow1').classList.toggle('active', p >= 0.24);
-      $('#gmRow2').classList.toggle('active', p >= 0.36);
-      $('#gmBarGood').style.width = p >= 0.18 ? '14%' : '0%';
-    }
-  });
-
-  /* =========================================================
-     7. INIT + DIRECT HASH LINK SUPPORT ON PAGE LOAD (ITEM 9)
-     ========================================================= */
-  window.addEventListener('resize', function () {
-    onResize();
-    measureGeo();
-    ScrollTrigger.refresh();
-  });
-  onResize();
-  measureGeo();
-  setupHeroScrub();
-  setupTutorialScrub();
-  requestAnimationFrame(renderLockFrame);
-
-  if (window.location.hash && window.location.hash.length > 1) {
-    var initialSec = window.location.hash.slice(1);
-    if (document.getElementById(initialSec) || initialSec === 'vpn' || initialSec === 'zapret' || initialSec === 'tgws') {
-      setTimeout(function () {
-        var y = Math.round(getSectionSettledY(initialSec));
-        snapLockFrames = 8;
-        lenis.scrollTo(y, { immediate: true, force: true });
-        window.scrollTo(0, y);
-        ScrollTrigger.update();
-      }, 80);
-    }
-  }
+'use strict';
+var $ = function (s, r) { return (r || document).querySelector(s); };
+var $$ = function (s, r) { return Array.prototype.slice.call((r || document).querySelectorAll(s)); };
+gsap.registerPlugin(ScrollTrigger);
+var lenis = new Lenis({
+duration: 1.32,
+easing: function (t) { return Math.min(1, 1.001 - Math.pow(2, -10 * t)); },
+smoothWheel: true
+});
+lenis.on('scroll', ScrollTrigger.update);
+gsap.ticker.add(function (t) { lenis.raf(t * 1000); });
+gsap.ticker.lagSmoothing(0);
+var snapLockFrames = 6;
+var tabSwitching = false;
+var holdStageVis = false;
+function getSectionSettledY(secId) {
+if (!secId || secId === 'overview' || secId === 'top') return 0;
+if (secId === 'vpn' || secId === 'zapret' || secId === 'tgws') {
+var tut = document.getElementById('tutorial');
+if (!tut) return 0;
+var tTop = tut.getBoundingClientRect().top + window.scrollY;
+var tSpan = Math.max(0, tut.offsetHeight - window.innerHeight);
+var frac = secId === 'vpn' ? 0.015 : secId === 'zapret' ? 0.205 : 0.390;
+return tTop + tSpan * frac;
+}
+var el = document.getElementById(secId);
+if (!el) return 0;
+var top = el.getBoundingClientRect().top + window.scrollY;
+var span = Math.max(0, el.offsetHeight - window.innerHeight);
+if (secId === 'tutorial') return top + span * 0.025;
+if (secId === 'auto') return top + span * 0.50;
+if (secId === 'smartpick') return top + span * 0.55;
+if (secId === 'gamemode') return top + span * 0.44;
+if (secId === 'download') return top + span * 0.48;
+return top + span * 0.34;
+}
+function warpToSection(secId, pushHash) {
+if (tabSwitching) return;
+tabSwitching = true;
+document.body.classList.add('warping');
+setTimeout(function () {
+holdStageVis = true;
+$$('.lock-stage').forEach(function (st) { st.classList.remove('stage-vis'); });
+var y = Math.round(getSectionSettledY(secId));
+snapLockFrames = 8;
+lenis.stop();
+window.scrollTo(0, y);
+lenis.scrollTo(y, { immediate: true, force: true });
+lenis.start();
+ScrollTrigger.update();
+if (pushHash) {
+var h = (secId === 'overview' || secId === 'top') ? window.location.pathname : ('#' + secId);
+try { history.replaceState(null, '', h); } catch (_) {}
+}
+requestAnimationFrame(function () {
+requestAnimationFrame(function () {
+holdStageVis = false;
+document.body.classList.remove('warping');
+setTimeout(function () { tabSwitching = false; }, 320);
+});
+});
+}, 230);
+}
+$$('[data-jump-sec]').forEach(function (a) {
+a.addEventListener('click', function (e) {
+e.preventDefault();
+warpToSection(a.dataset.jumpSec, true);
+});
+});
+$('#brandTop').addEventListener('click', function (e) {
+e.preventDefault();
+if (window.scrollY < 40) return;
+warpToSection('overview', true);
+});
+var SEC_IDS = ['overview', 'tutorial', 'compare', 'auto', 'smartpick', 'gamemode', 'download'];
+var lastHashId = 'overview';
+function syncActiveSectionHash() {
+if (tabSwitching) return;
+var best = 'overview';
+for (var i = 0; i < SEC_IDS.length; i++) {
+var el = document.getElementById(SEC_IDS[i]);
+if (el && el.getBoundingClientRect().top <= window.innerHeight * 0.45) {
+best = SEC_IDS[i];
+}
+}
+$$('.hdr-link').forEach(function (l) { l.classList.toggle('on', l.dataset.jumpSec === best); });
+if (best !== lastHashId) {
+lastHashId = best;
+try {
+history.replaceState(null, '', best === 'overview' ? window.location.pathname : ('#' + best));
+} catch (_) {}
+}
+}
+var hTitle = $('#heroTitle');
+if (hTitle && !hTitle.children.length) {
+'BLOKIROVKA'.split('').forEach(function (ch) {
+var w = document.createElement('span');
+w.className = 'hw';
+var s = document.createElement('span');
+s.className = 'hch';
+s.textContent = ch;
+w.appendChild(s);
+hTitle.appendChild(w);
+});
+}
+var canvas = $('#lockCanvas');
+var renderer = new THREE.WebGLRenderer({ canvas: canvas, antialias: true, alpha: true });
+renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+renderer.toneMappingExposure = 1.06;
+var scene = new THREE.Scene();
+var camera = new THREE.PerspectiveCamera(26, window.innerWidth / window.innerHeight, 0.1, 100);
+camera.position.set(0, 0, 12);
+scene.add(new THREE.AmbientLight(0xdbe2f0, 1.15));
+var keyLight = new THREE.DirectionalLight(0xffffff, 2.35);
+keyLight.position.set(4.2, 6.5, 8.5);
+scene.add(keyLight);
+var rimGreen = new THREE.DirectionalLight(0x7ee0a4, 1.65);
+rimGreen.position.set(-6.5, 2.5, -3.5);
+scene.add(rimGreen);
+var bottomShade = new THREE.DirectionalLight(0x64748b, 0.55);
+bottomShade.position.set(0, -6, 3);
+scene.add(bottomShade);
+var lockGroup = new THREE.Group();
+scene.add(lockGroup);
+var lockMat = new THREE.MeshStandardMaterial({ color: 0xf4f6fa, roughness: 0.28, metalness: 0.08 });
+function roundedRectShape(w, h, r) {
+var s = new THREE.Shape();
+var hw = w / 2 - r, hh = h / 2 - r;
+var corners = [
+[ hw, -hh, -Math.PI / 2, 0],
+[ hw,  hh, 0, Math.PI / 2],
+[-hw,  hh, Math.PI / 2, Math.PI],
+[-hw, -hh, Math.PI, Math.PI * 1.5]
+];
+var first = true;
+for (var c = 0; c < 4; c++) {
+var cx = corners[c][0], cy = corners[c][1], a0 = corners[c][2], a1 = corners[c][3];
+for (var k = 0; k <= 16; k++) {
+if (c > 0 && k === 0) continue;
+var a = a0 + (a1 - a0) * (k / 16);
+var px = cx + r * Math.cos(a), py = cy + r * Math.sin(a);
+if (first) { s.moveTo(px, py); first = false; } else { s.lineTo(px, py); }
+}
+}
+s.closePath();
+return s;
+}
+var bev = 0.045;
+var bodyShape = roundedRectShape(2.000 - bev * 2, 1.156 - bev * 2, 0.360 - bev);
+var circleHole = new THREE.Path();
+circleHole.absarc(0, 0, 0.1875 + bev, 0, Math.PI * 2, true);
+bodyShape.holes.push(circleHole);
+var bodyGeo = new THREE.ExtrudeGeometry(bodyShape, {
+depth: 0.48, bevelEnabled: true, bevelThickness: 0.06, bevelSize: bev, bevelSegments: 8, curveSegments: 40
+});
+bodyGeo.center();
+var bodyMesh = new THREE.Mesh(bodyGeo, lockMat);
+bodyMesh.position.set(0, -0.672, 0);
+lockGroup.add(bodyMesh);
+var shackleCurve = new THREE.CatmullRomCurve3([
+new THREE.Vector3(-0.688, -0.260, 0),
+new THREE.Vector3(-0.697, -0.094, 0),
+new THREE.Vector3(-0.697,  0.078, 0),
+new THREE.Vector3(-0.666,  0.234, 0),
+new THREE.Vector3(-0.578,  0.422, 0),
+new THREE.Vector3(-0.406,  0.584, 0),
+new THREE.Vector3( 0.000,  0.694, 0),
+new THREE.Vector3( 0.313,  0.625, 0),
+new THREE.Vector3( 0.441,  0.509, 0)
+]);
+var tubeR = 0.164;
+lockGroup.add(new THREE.Mesh(new THREE.TubeGeometry(shackleCurve, 96, tubeR, 28, false), lockMat));
+var tipCap = new THREE.Mesh(new THREE.SphereGeometry(tubeR, 24, 24), lockMat);
+tipCap.position.set(0.441, 0.509, 0);
+lockGroup.add(tipCap);
+var W = window.innerWidth, H = window.innerHeight;
+function isMob() { return W <= 860; }
+function onResize() {
+W = window.innerWidth;
+H = window.innerHeight;
+renderer.setSize(W, H, false);
+camera.aspect = W / H;
+camera.updateProjectionMatrix();
+fitTutorial();
+}
+var lockAura = $('#lockAura');
+var activeTutSlide = 0;
+var tutSlideFrac = 0;
+var tutSlidePos = 0;
+var dock4cap = null;
+var heroAbsorbPulse = 0;
+var curLock = { x: 0, y: 0, size: 110, rotY: 0, rotX: 0, rotZ: 0, aura: 0, op: 1, init: false };
+function rectCenter(el) {
+var r = el.getBoundingClientRect();
+return { x: r.left + r.width / 2, y: r.top + r.height / 2, w: r.width, h: r.height };
+}
+function clamp01(v) { return v < 0 ? 0 : v > 1 ? 1 : v; }
+function smooth(t) { t = clamp01(t); return t * t * (3 - 2 * t); }
+function lerp(a, b, t) { return a + (b - a) * t; }
+function sectionProgress(el) {
+var r = el.getBoundingClientRect();
+var span = Math.max(1, el.offsetHeight - H);
+return clamp01(-r.top / span);
+}
+function arcFlight(from, to, k, curvePx, swellPx, rotStart, rotEnd) {
+var e = smooth(k);
+var arc = Math.sin(e * Math.PI);
+var c = isMob() ? curvePx * 0.35 : curvePx;
+var sw = isMob() ? swellPx * 0.45 : swellPx;
+return {
+x: lerp(from.x, to.x, e) + c * arc,
+y: lerp(from.y, to.y, e) - Math.abs(c) * 0.14 * arc,
+size: lerp(from.w, to.w, e) + sw * arc,
+rotY: lerp(rotStart, rotEnd, e),
+rotX: 0.18 * arc,
+rotZ: (c > 0 ? -0.14 : 0.14) * arc
+};
+}
+var prevTime = performance.now();
+var cachedGeo = null;
+var lastScrollCheck = -1;
+var lastLockOp = -1;
+function measureGeo() {
+var sY = window.scrollY;
+function absRect(el) {
+var r = el.getBoundingClientRect();
+return { x: r.left + r.width / 2, top: r.top + sY, y: r.top + sY + r.height / 2, w: r.width, h: r.height };
+}
+var tutEl = $('#tutorial');
+var tutR = tutEl.getBoundingClientRect();
+var tutSticky = $('#tutorial .tut-sticky');
+var tutStickyTop = tutSticky ? tutSticky.getBoundingClientRect().top : Math.max(0, tutR.top);
+var ic0R = $('#bwinIcon0').getBoundingClientRect();
+var ovEl = $('#overview');
+var ovR = ovEl.getBoundingClientRect();
+var ovStickyTop = Math.max(0, ovR.top) + Math.min(0, ovR.top + ovR.height - H);
+function stickyScreenRect(el, stTop) {
+var r = el.getBoundingClientRect();
+return { x: r.left + r.width / 2, y: (r.top - stTop) + r.height / 2, w: r.width, h: r.height };
+}
+var stList = [
+{ tr: $('#compare'), sticky: $('#compare .pin-sticky'), stage: $('#cmpStage'), tile: $('#cmpLockTile') },
+{ tr: $('#auto'), sticky: $('#auto .pin-sticky'), stage: $('#autoStage'), tile: $('#autoLockTile') },
+{ tr: $('#smartpick'), sticky: $('#smartpick .pin-sticky'), stage: $('#pickStage'), tile: $('#pickLockTile') },
+{ tr: $('#gamemode'), sticky: $('#gamemode .pin-sticky'), stage: $('#gameStage'), tile: $('#gameLockTile') },
+{ tr: $('#download'), sticky: $('#download .pin-sticky'), stage: $('#dlStage'), tile: $('#dlLockTile') }
+].map(function (it) {
+var r = it.tr.getBoundingClientRect();
+var stTop = it.sticky.getBoundingClientRect().top;
+var tr = it.tile.getBoundingClientRect();
+return {
+tr: it.tr,
+stage: it.stage,
+tile: it.tile,
+absTop: r.top + sY,
+span: Math.max(1, r.height - H),
+T: { x: tr.left + tr.width / 2, y: (tr.top - stTop) + tr.height / 2, w: tr.width }
+};
+});
+cachedGeo = {
+ovSpan: Math.max(1, ovEl.offsetHeight - H),
+tutAbs: tutR.top + sY,
+tutSpan: Math.max(1, tutEl.offsetHeight - H),
+av: stickyScreenRect($('#avSquircle'), ovStickyTop),
+spotHero: stickyScreenRect($('#heroLockSpot'), ovStickyTop),
+dock0Pinned: { x: ic0R.left + ic0R.width / 2, y: (ic0R.top - tutStickyTop) + ic0R.height / 2, w: ic0R.width },
+stages: stList
+};
+}
+var prevHeroCardP = -1;
+var firstRenderDone = false;
+function renderLockFrame(now) {
+requestAnimationFrame(renderLockFrame);
+if (!cachedGeo) measureGeo();
+var dt = Math.min(0.06, Math.max(0.001, (now - prevTime) / 1000));
+prevTime = now;
+var t = now * 0.001;
+var sY = window.scrollY;
+if (firstRenderDone && sY < 1 && Math.abs(lastScrollCheck - sY) < 0.5 && curLock.init && Math.abs(curLock.x - cachedGeo.av.x) < 0.2 && Math.abs(curLock.y - cachedGeo.av.y) < 0.2) {
+return;
+}
+if (Math.abs(sY - lastScrollCheck) > 0.5) {
+lastScrollCheck = sY;
+syncActiveSectionHash();
+}
+var pHero = clamp01(sY / cachedGeo.ovSpan);
+var rAppTop = cachedGeo.tutAbs - sY;
+var pApp = clamp01(-rAppTop / cachedGeo.tutSpan);
+var stages = cachedGeo.stages;
+var av = cachedGeo.av;
+var spotHero = cachedGeo.spotHero;
+var bigHeroSz = isMob() ? Math.min(W * 0.42, 165) : Math.min(H * 0.54, W * 0.38, 410);
+var tutWrap = $('#tutStageWrap');
+var tutAbs = cachedGeo.tutAbs;
+var tutSpan = cachedGeo.tutSpan;
+var dock0Pinned = cachedGeo.dock0Pinned;
+var flightStartY = tutAbs + tutSpan * 0.905;
+if (tutSlidePos >= 3.98 && pApp < 0.91 && !dock4cap) {
+var d4Live = rectCenter($('#bwinIcon4'));
+var tutStickyTopNow = Math.max(0, rAppTop);
+dock4cap = { x: d4Live.x, y: d4Live.y - tutStickyTopNow, w: d4Live.w };
+}
+var dock4 = dock4cap || dock0Pinned;
+var segs = [
+{ from: dock4, to: stages[0].T, s: flightStartY, e: stages[0].absTop + stages[0].span * 0.06, curve: 115, swell: 54 }
+];
+for (var q0 = 0; q0 < 4; q0++) {
+segs.push({
+from: stages[q0].T,
+to: stages[q0 + 1].T,
+s: stages[q0].absTop + stages[q0].span * 0.62,
+e: stages[q0 + 1].absTop + stages[q0 + 1].span * 0.06,
+curve: (q0 % 2 === 0 ? -1 : 1) * 120,
+swell: 58
+});
+}
+var uArr = segs.map(function (sg) { return clamp01((sY - sg.s) / Math.max(1, sg.e - sg.s)); });
+var sx = av.x, sy = av.y, tilePx = av.w, rotY = 0, rotX = 0, rotZ = 0, aura = 0, floatAmp = 0, targetOp = 1;
+var immediateSnapPose = false;
+var hideAppIconIdx = -1;
+if (sY >= flightStartY) {
+var pose = null;
+for (var q = 0; q < segs.length; q++) {
+var sg = segs[q];
+if (sY <= sg.e) {
+var rs = Math.PI * (4 + 2 * q), re = Math.PI * (6 + 2 * q);
+if (sY < sg.s) {
+pose = { x: sg.from.x, y: sg.from.y, size: sg.from.w, rotY: rs, rotX: 0, rotZ: 0, settled: true };
+} else {
+pose = arcFlight(sg.from, sg.to, uArr[q], sg.curve, sg.swell, rs, re);
+}
+break;
+}
+}
+if (!pose) {
+var T4 = stages[4].T;
+var dlOutOff = Math.min(0, (stages[4].absTop + stages[4].span) - sY);
+pose = { x: T4.x, y: T4.y + dlOutOff, size: T4.w, rotY: Math.PI * 14, rotX: 0, rotZ: 0, settled: true };
+}
+sx = pose.x; sy = pose.y; tilePx = pose.size; rotY = pose.rotY; rotX = pose.rotX; rotZ = pose.rotZ;
+aura = pose.settled ? 0.25 : 0.45;
+floatAmp = pose.settled ? 0 : 0.28;
+targetOp = 1;
+if (curLock.op < 0.05) immediateSnapPose = true;
+hideAppIconIdx = 4;
+} else if (pHero < 0.76) {
+tutWrap.style.opacity = '0';
+tutWrap.style.transform = 'none';
+if (pHero < 0.24) {
+var f1 = arcFlight(av, { x: spotHero.x, y: spotHero.y, w: bigHeroSz }, pHero / 0.24, -60, 24, 0, Math.PI * 2);
+sx = f1.x; sy = f1.y; tilePx = f1.size; rotY = f1.rotY; rotX = f1.rotX; rotZ = f1.rotZ;
+aura = smooth(pHero / 0.24); floatAmp = aura;
+} else {
+var kHold = (pHero - 0.24) / 0.52;
+sx = spotHero.x; sy = spotHero.y;
+tilePx = bigHeroSz * (1 + heroAbsorbPulse * 0.13);
+rotY = Math.PI * 2 + kHold * 0.30;
+rotX = 0.05 * (1 - kHold);
+aura = 1; floatAmp = 1;
+}
+targetOp = 1;
+} else if (rAppTop > 0) {
+var approachSpan = Math.max(1, tutAbs - cachedGeo.ovSpan * 0.76);
+var kLand = clamp01(1 - (rAppTop / approachSpan));
+var fLand = arcFlight({ x: spotHero.x, y: spotHero.y, w: bigHeroSz }, dock0Pinned, kLand, -54, 24, Math.PI * 2 + 0.30, Math.PI * 4);
+sx = fLand.x; sy = fLand.y; tilePx = fLand.size;
+rotY = fLand.rotY; rotX = fLand.rotX; rotZ = fLand.rotZ;
+aura = 1 - smooth(kLand); floatAmp = 1 - smooth(kLand);
+var mockVis = smooth((kLand - 0.25) / 0.65);
+tutWrap.style.opacity = mockVis.toFixed(3);
+tutWrap.style.transform = 'none';
+hideAppIconIdx = 0;
+targetOp = 1;
+if (curLock.op < 0.05) immediateSnapPose = true;
+} else {
+if (pApp < 0.915) {
+tutWrap.style.opacity = '1';
+tutWrap.style.transform = 'none';
+}
+if (pApp >= 0.895 && tutSlidePos >= 3.98) {
+sx = dock4.x; sy = dock4.y; tilePx = dock4.w;
+rotY = Math.PI * 4; rotX = 0; rotZ = 0; aura = 0; floatAmp = 0;
+targetOp = 1;
+hideAppIconIdx = 4;
+if (curLock.op < 0.05) immediateSnapPose = true;
+} else {
+sx = dock0Pinned.x; sy = dock0Pinned.y; tilePx = dock0Pinned.w;
+rotY = Math.PI * 4; rotX = 0; rotZ = 0; aura = 0; floatAmp = 0;
+targetOp = 0;
+hideAppIconIdx = -1;
+}
+}
+stages.forEach(function (it, j) {
+var uIn = uArr[j];
+var uOut = j < 4 ? uArr[j + 1] : 0;
+var visIn = smooth((uIn - 0.36) / 0.36);
+var visOut = 1 - smooth((uOut - 0.16) / 0.46);
+var vis = (sY >= flightStartY) ? (visIn * visOut) : 0;
+it.stage.style.opacity = vis.toFixed(3);
+if (!holdStageVis) {
+it.stage.classList.toggle('stage-vis', visIn > 0.45 && visOut > 0.45 && sY >= flightStartY);
+}
+});
+for (var wi = 0; wi < 5; wi++) {
+var wEl = $('#bwin' + wi);
+if (wEl) wEl.classList.toggle('lock-empty', wi === hideAppIconIdx);
+}
+if (!curLock.init || snapLockFrames > 0 || immediateSnapPose) {
+curLock.x = sx; curLock.y = sy; curLock.size = tilePx;
+curLock.rotY = rotY; curLock.rotX = rotX; curLock.rotZ = rotZ;
+curLock.aura = aura; curLock.op = targetOp;
+curLock.init = true;
+if (snapLockFrames > 0) snapLockFrames--;
+} else if (targetOp === 0) {
+curLock.x = sx; curLock.y = sy; curLock.size = tilePx;
+curLock.rotY = rotY; curLock.rotX = 0; curLock.rotZ = 0;
+curLock.aura = 0; curLock.op = 0;
+} else {
+var landBoost = (rAppTop > 0 && rAppTop < 0.18 * H) ? 2.4 : 1.0;
+var dampPos = 1 - Math.exp(-dt * 8.2 * landBoost);
+var dampRot = 1 - Math.exp(-dt * 7.4 * landBoost);
+curLock.x += (sx - curLock.x) * dampPos;
+curLock.y += (sy - curLock.y) * dampPos;
+curLock.size += (tilePx - curLock.size) * dampPos;
+curLock.rotY += (rotY - curLock.rotY) * dampRot;
+curLock.rotX += (rotX - curLock.rotX) * dampRot;
+curLock.rotZ += (rotZ - curLock.rotZ) * dampRot;
+curLock.aura += (aura - curLock.aura) * dampPos;
+curLock.op = targetOp;
+}
+canvas.style.opacity = curLock.op.toFixed(3);
+var worldPerPx = 2 * Math.tan((camera.fov * Math.PI) / 360) * camera.position.z / H;
+var sc = (curLock.size * worldPerPx) / 4.0;
+var bob = Math.sin(t * 1.7) * 4.5 * floatAmp;
+lockGroup.scale.setScalar(sc);
+lockGroup.position.set((curLock.x - W / 2) * worldPerPx, -(curLock.y + bob - H / 2) * worldPerPx, 0);
+lockGroup.rotation.set(
+curLock.rotX + Math.sin(t * 0.9) * 0.03 * floatAmp,
+curLock.rotY + Math.sin(t * 0.7) * 0.04 * floatAmp,
+curLock.rotZ
+);
+lockAura.style.opacity = (curLock.aura * curLock.op).toFixed(3);
+lockAura.style.transform = 'translate3d(' + curLock.x.toFixed(1) + 'px,' + curLock.y.toFixed(1) + 'px,0) scale(' + (curLock.size / 250).toFixed(3) + ')';
+if (Math.abs(pHero - prevHeroCardP) > 0.0005 || prevHeroCardP < 0) {
+prevHeroCardP = pHero;
+updateHeroCards(pHero);
+}
+renderer.render(scene, camera);
+firstRenderDone = true;
+}
+var emitCards = [$('#emit0'), $('#emit1'), $('#emit2')];
+var emitHead = $('#emitHead');
+function updateHeroCards(p) {
+var lx = curLock.x;
+var ly = curLock.y + curLock.size * 0.14;
+var hIn = smooth((p - 0.18) / 0.14);
+var hOut = smooth((p - 0.58) / 0.15);
+var hPull = clamp01((1 - hIn) + hOut);
+var hr = emitHead.getBoundingClientRect();
+var hTx0 = parseFloat(emitHead.dataset.tx || '0');
+var hTy0 = parseFloat(emitHead.dataset.ty || '0');
+var hDx = (lx - (hr.left - hTx0 + 30)) * Math.pow(hPull, 1.15);
+var hDy = (ly - (hr.top - hTy0 + hr.height * 0.5)) * Math.pow(hPull, 1.15);
+emitHead.dataset.tx = hDx;
+emitHead.dataset.ty = hDy;
+emitHead.style.opacity = clamp01(1 - Math.pow(hPull, 1.35) * 1.2).toFixed(3);
+emitHead.style.filter = hPull > 0.03 ? ('blur(' + (hPull * 7).toFixed(1) + 'px)') : 'none';
+emitHead.style.transform = 'translate3d(' + Math.round(hDx) + 'px,' + Math.round(hDy) + 'px,0) scale(' + lerp(1, 0.35, hPull).toFixed(3) + ')';
+emitCards.forEach(function (el, i) {
+var cIn = smooth((p - (0.22 + i * 0.055)) / 0.15);
+var cSuck = smooth((p - (0.59 + i * 0.038)) / 0.15);
+var pull = clamp01((1 - cIn) + cSuck);
+var r = el.getBoundingClientRect();
+var curTx = parseFloat(el.dataset.tx || '0');
+var curTy = parseFloat(el.dataset.ty || '0');
+var natLeft = r.left - curTx;
+var natCenterY = r.top - curTy + r.height * 0.5;
+var dx = lx - (natLeft + 36);
+var dy = ly - natCenterY;
+var tx = dx * Math.pow(pull, 1.12);
+var ty = dy * Math.pow(pull, 1.12);
+var sc = lerp(1, 0.28, pull);
+var blurPx = pull > 0.03 ? (Math.pow(pull, 1.35) * 7) : 0;
+var op = clamp01(1 - Math.pow(pull, 1.4) * 1.18);
+el.dataset.tx = tx;
+el.dataset.ty = ty;
+el.style.opacity = op.toFixed(3);
+el.style.filter = blurPx > 0.15 ? ('blur(' + blurPx.toFixed(1) + 'px)') : 'none';
+el.style.transform = 'translate3d(' + Math.round(tx) + 'px,' + Math.round(ty) + 'px,0) scale(' + Math.max(0.15, sc).toFixed(3) + ')';
+});
+}
+function setupHeroScrub() {
+ScrollTrigger.create({
+trigger: '#overview',
+start: 'top top',
+end: 'bottom bottom',
+scrub: 0.45,
+onUpdate: function (self) {
+var p = self.progress;
+var eExit = smooth(p / 0.16);
+$$('.hch').forEach(function (ch, idx) {
+var lp = clamp01((p - idx * 0.005) / 0.12);
+ch.style.transform = 'translateY(' + (-118 * smooth(lp)).toFixed(1) + '%)';
+});
+$('#avSquircle').style.opacity = (1 - clamp01(p / 0.09)).toFixed(3);
+$('#avSquircle').style.transform = 'scale(' + (1 - 0.18 * clamp01(p / 0.09)).toFixed(3) + ')';
+$('#heroSub').style.opacity = (1 - eExit).toFixed(3);
+$('#heroSub').style.transform = 'translateY(' + Math.round(-34 * eExit) + 'px)';
+$('#heroCta').style.opacity = (1 - eExit).toFixed(3);
+$('#heroCta').style.transform = 'translateY(' + Math.round(-34 * eExit) + 'px)';
+$('#heroCta').style.pointerEvents = p > 0.07 ? 'none' : 'auto';
+$('#scrollCue').style.opacity = (1 - clamp01(p / 0.05)).toFixed(3);
+heroAbsorbPulse = Math.sin(clamp01((p - 0.58) / 0.22) * Math.PI);
+}
+});
+}
+var ICONS = {
+compass: '<circle cx="12" cy="12" r="10"/><polygon points="16.24 7.76 14.12 14.12 7.76 16.24 9.88 9.88 16.24 7.76"/>',
+globe: '<circle cx="12" cy="12" r="10"/><path d="M12 2a14.5 14.5 0 0 0 0 20 14.5 14.5 0 0 0 0-20"/><path d="M2 12h20"/>',
+shield: '<path d="M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z"/>',
+link: '<path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/>',
+settings: '<circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.6.85 1 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/>',
+power: '<path d="M12 2v10"/><path d="M18.4 6.6a9 9 0 1 1-12.77.04"/>',
+check: '<polyline points="20 6 9 17 4 12"/>',
+wrench: '<path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z"/>',
+zap: '<polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/>',
+plus: '<path d="M12 5v14M5 12h14"/>',
+copy: '<rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/>',
+paste: '<rect x="8" y="2" width="8" height="4" rx="1"/><path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2"/>',
+rocket: '<path d="M4.5 16.5c-1.5 1.26-2 5-2 5s3.74-.5 5-2c.71-.84.7-2.13-.09-2.91a2.18 2.18 0 0 0-2.91-.09z"/><path d="m12 15-3-3a22 22 0 0 1 2-3.95A12.88 12.88 0 0 1 22 2c0 2.72-.78 7.5-6 11a22.35 22.35 0 0 1-4 2z"/>',
+chevL: '<polyline points="15 18 9 12 15 6"/>',
+refresh: '<path d="M21 12a9 9 0 1 1-9-9c2.52 0 4.93 1 6.74 2.74L21 8"/><path d="M21 3v5h-5"/>'
+};
+function ic(n) { return '<svg class="ic" viewBox="0 0 24 24">' + ICONS[n] + '</svg>'; }
+var WIN11_CURSOR =
+'<svg class="arrow" viewBox="0 0 28 28" width="26" height="26">' +
+'<path d="M4 2.6v19.2c0 .7.85 1.05 1.35.55l4.35-4.35h6.7c.7 0 1.05-.85.55-1.35L5.35 2.05C4.85 1.55 4 1.9 4 2.6Z" fill="#FFFFFF" stroke="#14161A" stroke-width="1.35" stroke-linejoin="round"/>' +
+'</svg>' +
+'<svg class="hand" viewBox="0 0 28 28" width="26" height="26">' +
+'<path d="M11 3.5a1.8 1.8 0 0 1 3.6 0v6.2h.9a1.7 1.7 0 0 1 3.4.3v.6h.8a1.7 1.7 0 0 1 3.3.6v5.2c0 4.2-2.7 7.1-6.9 7.1h-2.3c-2.8 0-4.9-1.6-6.2-4.2l-2-3.9a1.8 1.8 0 0 1 2.9-2l2.5 2V3.5Z" fill="#FFFFFF" stroke="#14161A" stroke-width="1.35" stroke-linejoin="round"/>' +
+'</svg>';
+var FLG = {
+fi: '<svg class="flg" viewBox="0 0 22 15"><rect width="22" height="15" fill="#f8fafc"/><rect x="6" width="3.4" height="15" fill="#1d4ed8"/><rect y="5.8" width="22" height="3.4" fill="#1d4ed8"/></svg>',
+fr: '<svg class="flg" viewBox="0 0 22 15"><rect width="7.3" height="15" fill="#1d4ed8"/><rect x="7.3" width="7.4" height="15" fill="#f8fafc"/><rect x="14.7" width="7.3" height="15" fill="#dc2626"/></svg>',
+de: '<svg class="flg" viewBox="0 0 22 15"><rect width="22" height="5" fill="#111827"/><rect y="5" width="22" height="5" fill="#dc2626"/><rect y="10" width="22" height="5" fill="#facc15"/></svg>',
+it: '<svg class="flg" viewBox="0 0 22 15"><rect width="7.3" height="15" fill="#16a34a"/><rect x="7.3" width="7.4" height="15" fill="#f8fafc"/><rect x="14.7" width="7.3" height="15" fill="#dc2626"/></svg>',
+us: '<svg class="flg" viewBox="0 0 22 15"><rect width="22" height="15" fill="#dc2626"/><rect y="2.5" width="22" height="2" fill="#f8fafc"/><rect y="6.5" width="22" height="2" fill="#f8fafc"/><rect y="10.5" width="22" height="2" fill="#f8fafc"/><rect width="10" height="8" fill="#1e3a8a"/></svg>'
+};
+function winShell(activeNav, innerHtml, idx) {
+var navs = [['ov', 'compass', 'Обзор'], ['vpn', 'globe', 'VPN'], ['zap', 'shield', 'Zapret'], ['tg', 'link', 'TgWsProxy']];
+var rail = navs.map(function (n) {
+return '<div class="brb' + (n[0] === activeNav ? ' on' : '') + '">' + ic(n[1]) + '<span>' + n[2] + '</span></div>';
+}).join('') +
+'<div class="sp"></div>' +
+'<div class="brb">' + ic('settings') + '<span>Настройки</span></div>' +
+'<div class="brb collapse-btn" data-collapse="all" title="Свернуть или развернуть меню">' + ic('chevL') + '<span>Свернуть</span></div>';
+return '<div class="w-slot" id="wslot' + idx + '"><div class="w-scale"><div class="bwin" id="bwin' + idx + '">' +
+'<div class="bwin-tb"><div class="bwin-tbl"><div class="bwin-icon-slot" id="bwinIcon' + idx + '"><img src="logo.png" alt=""/></div><span>BLOKIROVKA</span></div>' +
+'<div class="bwin-cb">' +
+'<button type="button" data-collapse="all" title="Свернуть меню"><svg viewBox="0 0 10 10"><path d="M0 5h10" stroke="currentColor"/></svg></button>' +
+'<button type="button" data-max="' + idx + '" title="Развернуть окно"><svg viewBox="0 0 10 10"><rect x="0.5" y="0.5" width="9" height="9" fill="none" stroke="currentColor"/></svg></button>' +
+'<button type="button" title="Закрыть"><svg viewBox="0 0 10 10"><path d="M0 0l10 10M10 0L0 10" stroke="currentColor"/></svg></button>' +
+'</div></div>' +
+'<div class="bwin-body"><div class="brail">' + rail + '</div><div class="bmain" id="bmain' + idx + '"><div class="tab-anim">' + innerHtml + '</div>' +
+'<div class="scur" id="scur' + idx + '"><div class="scur-ring" id="sring' + idx + '"></div>' + WIN11_CURSOR + '</div>' +
+'</div></div></div></div></div>';
+}
+var w0 = winShell('vpn',
+'<div class="bmain-aura" id="w0Aura"></div>' +
+'<div class="b-h1">VPN</div><div class="b-sub"><span id="w0Goals">Целей: 0</span><span id="w0Traf">Трафик: 0 В</span></div>' +
+'<div class="b-tabs"><span class="on">Подключение</span><span>Маршруты</span><span>Параметры</span></div>' +
+'<div class="b-power">' +
+'<div class="b-pbtn" id="w0Pwr"><div class="b-pring" id="w0Ring"></div>' + ic('power') + '</div>' +
+'<div class="b-pst"><b id="w0St">Отключено</b><small id="w0Sub"></small></div>' +
+'<div class="b-pacts">' +
+'<div class="plus-tip" id="w0Tip">Добавить подписку</div>' +
+'<div class="clip-popup" id="w0ClipPop">' + ic('paste') + '<span>Из буфера обмена</span></div>' +
+'<div class="bpill" id="w0Best"><div class="bpill-prog" id="w0BestProg"></div><span id="w0BestTxt">Подобрать лучший</span></div>' +
+'<div class="bpill sq" id="w0Add">' + ic('plus') + '</div>' +
+'</div>' +
+'</div>' +
+'<div class="b-modes">' +
+'<div class="b-mode on"><div class="ci">' + ic('zap') + '</div><div><b>Раздельный</b><small>Только нужные сайты</small></div></div>' +
+'<div class="b-mode"><div class="ci">' + ic('globe') + '</div><div><b>Весь трафик</b><small>Весь компьютер через VPN</small></div></div>' +
+'<div class="b-mode"><div class="ci">' + ic('shield') + '</div><div><b>Локальный прокси</b><small>Только настроенные программы</small></div></div>' +
+'</div>' +
+'<div class="b-subcard" id="w0SubCard">' +
+'<div class="b-sub-hd"><div><b>Моя подписка</b><small>8 серверов · до 15.09.2028</small></div><div style="display:flex;gap:6px"><div class="bpill" style="height:30px;font-size:11.5px"><span>Показать рабочие</span></div><div class="bpill sq" style="width:30px;height:30px">' + ic('refresh') + '</div></div></div>' +
+'<div class="b-srvgrid" id="w0Srvs">' +
+'<div class="b-srv" data-s="0">' + FLG.fi + '<div><b>Хельсинки</b><small>198.51.100.14</small></div><div class="pr"><i>36 мс</i>VLESS</div></div>' +
+'<div class="b-srv" data-s="1">' + FLG.fr + '<div><b>Франция</b><small>203.0.113.42</small></div><div class="pr"><i>41 мс</i>VLESS</div></div>' +
+'<div class="b-srv" data-s="2">' + FLG.de + '<div><b>Германия</b><small>192.0.2.88</small></div><div class="pr"><i>48 мс</i>HY2</div></div>' +
+'<div class="b-srv" data-s="3">' + FLG.it + '<div><b>Италия</b><small>198.51.100.73</small></div><div class="pr"><i>57 мс</i>HY2</div></div>' +
+'</div>' +
+'</div>', 0);
+var ZAP_PROFS = ['Авто', 'general (ALT11)', 'general (ALT)', 'general (ALT4)', 'general (ALT5)', 'general (ALT7)', 'general (ALT9)', 'general (ALT12)', 'general (FAKE TLS)'];
+var w1 = winShell('zap',
+'<div class="bmain-aura" id="w1Aura"></div>' +
+'<div class="b-h1">Zapret</div><div class="b-sub"><span id="w1Err">Ошибок: 0</span><span id="w1Traf">Трафик: 0 В</span></div>' +
+'<div class="b-tabs"><span class="on">Обход</span><span>Домены</span><span>Настройки</span></div>' +
+'<div class="b-power">' +
+'<div class="b-pbtn" id="w1Pwr"><div class="b-pring" id="w1Ring"></div>' + ic('power') + '</div>' +
+'<div class="b-pst"><b id="w1St">Отключено</b><small id="w1Sub"></small></div>' +
+'<div class="b-pacts"><div class="bpill" id="w1Best"><div class="bpill-prog" id="w1BestProg"></div><span id="w1BestTxt">Подобрать лучший</span></div></div>' +
+'</div>' +
+'<div class="b-subcard on" style="margin-top:14px">' +
+'<div class="b-sub-hd" style="margin-bottom:4px"><div><b>Профили</b> <span style="font-size:12px;color:var(--dim)">рабочих: 20</span></div><div class="bpill" style="height:30px;font-size:11.5px"><span>Показать все</span></div></div>' +
+'<div class="b-pgrid" id="w1Profs">' +
+ZAP_PROFS.map(function (p, i) { return '<div class="b-prof" data-p="' + i + '">' + p + '</div>'; }).join('') +
+'</div>' +
+'</div>', 1);
+var w2 = winShell('tg',
+'<div class="bmain-aura" id="w2Aura"></div>' +
+'<div class="b-h1">TgWsProxy</div><div class="b-sub"><span id="w2Rec">Восстановлено: 0</span><span id="w2Traf">Трафик: 0 В</span></div>' +
+'<div class="b-tabs"><span class="on">Подключение</span><span>Настройка</span></div>' +
+'<div class="b-power">' +
+'<div class="b-pbtn" id="w2Pwr"><div class="b-pring" id="w2Ring"></div>' + ic('power') + '</div>' +
+'<div class="b-pst"><b id="w2St">Отключено</b><small id="w2Sub"></small></div>' +
+'<div class="b-pacts">' +
+'<div class="tg-popup" id="w2TgPop">' +
+'<button class="tg-client-btn" id="w2Ayu">AyuGram</button>' +
+'<button class="tg-client-btn" id="w2TgClient">Telegram</button>' +
+'</div>' +
+'<div class="bpill" id="w2AddTg"><span>Добавить в Telegram</span></div>' +
+'<div class="bpill sq">' + ic('copy') + '</div>' +
+'</div>' +
+'</div>' +
+'<div class="b-modes" style="margin-top:16px">' +
+'<div class="b-mode"><div class="ci">' + ic('shield') + '</div><div><b>Экономный</b><small>64 КБ · 2 потока</small></div></div>' +
+'<div class="b-mode"><div class="ci">' + ic('zap') + '</div><div><b>Оптимальный</b><small>128 КБ · 2 потока</small></div></div>' +
+'<div class="b-mode on"><div class="ci">' + ic('rocket') + '</div><div><b>Быстрый</b><small>256 КБ · 4 потока</small></div></div>' +
+'</div>', 2);
+var w3 = winShell('ov',
+'<div class="bmain-aura" id="w3Aura"></div>' +
+'<div class="b-h1 big" id="w3H">Всё выключено</div><div class="b-sub"><span id="w3S">включи нужные службы или Автоматически</span></div>' +
+'<div class="b-ovcards">' +
+'<div class="b-ovcard" id="w3Vpn"><div class="ci">' + ic('globe') + '</div><div><b>VPN</b><small id="w3VpnS">выключено</small></div><div class="b-chk">' + ic('check') + '</div></div>' +
+'<div class="b-ovcard" id="w3Zap"><div class="ci">' + ic('shield') + '</div><div><b>Zapret</b><small id="w3ZapS">выключено</small></div><div class="b-chk">' + ic('check') + '</div></div>' +
+'<div class="b-ovcard" id="w3Tg"><div class="ci">' + ic('link') + '</div><div><b>TgWsProxy</b><small id="w3TgS">выключено</small></div><div class="b-chk">' + ic('check') + '</div></div>' +
+'</div>' +
+'<div class="b-autorow"><div class="bpill" id="w3Auto">' + ic('check') + '<span>Автоматически</span></div></div>' +
+'<div class="b-fixrow"><div class="bpill">' + ic('wrench') + '<span>Починить интернет</span></div></div>', 3);
+var w4 = winShell('ov',
+'<div class="bmain-aura warn on" id="w4Aura"></div>' +
+'<div class="b-h1 big" id="w4H">Нет доступа к сети</div><div class="b-sub"><span id="w4S">сервер перестал отвечать · нажмите Починить интернет</span></div>' +
+'<div class="b-ovcards">' +
+'<div class="b-ovcard err" id="w4Vpn"><div class="ci">' + ic('globe') + '</div><div><b>VPN</b><small id="w4VpnS">сервер не отвечает</small></div><div class="b-chk">' + ic('check') + '</div></div>' +
+'<div class="b-ovcard" id="w4Zap"><div class="ci">' + ic('shield') + '</div><div><b>Zapret</b><small id="w4ZapS">ожидание</small></div><div class="b-chk">' + ic('check') + '</div></div>' +
+'<div class="b-ovcard" id="w4Tg"><div class="ci">' + ic('link') + '</div><div><b>TgWsProxy</b><small id="w4TgS">ожидание</small></div><div class="b-chk">' + ic('check') + '</div></div>' +
+'</div>' +
+'<div class="b-autorow"><div class="bpill on" id="w4Auto">' + ic('check') + '<span>Автоматически</span></div></div>' +
+'<div class="b-fixrow"><div class="bpill" id="w4Fix">' + ic('wrench') + '<span id="w4FixT">Починить интернет</span></div></div>', 4);
+$('#hBelt').innerHTML = w0 + w1 + w2 + w3 + w4;
+var globalRailCollapsed = window.innerWidth <= 768;
+function syncGlobalCollapse() {
+$$('.bwin').forEach(function (w) { w.classList.toggle('rail-collapsed', globalRailCollapsed); });
+}
+syncGlobalCollapse();
+$$('[data-collapse="all"]').forEach(function (btn) {
+btn.addEventListener('click', function () {
+globalRailCollapsed = !globalRailCollapsed;
+syncGlobalCollapse();
+});
+});
+$$('[data-max]').forEach(function (btn) {
+btn.addEventListener('click', function () {
+var wEl = $('#bwin' + btn.dataset.max);
+if (wEl) wEl.classList.toggle('maximized');
+});
+});
+function fitTutorial() {
+var padX = window.innerWidth <= 768 ? 18 : 36;
+var padY = window.innerWidth <= 768 ? 148 : 162;
+var f = Math.min(1.03, (window.innerWidth - padX) / 920, (window.innerHeight - padY) / 576);
+document.documentElement.style.setProperty('--afit', Math.max(0.34, f).toFixed(3));
+}
+fitTutorial();
+var trafBytes = [1420, 680, 520];
+var liveConnected = [false, false, false];
+function fmtBytes(kb) { return kb >= 1024 ? (kb / 1024).toFixed(1) + ' МБ' : Math.round(kb) + ' КБ'; }
+setInterval(function () {
+if (liveConnected[0]) { trafBytes[0] += 85 + Math.random() * 140; $('#w0Traf').textContent = 'Трафик: ' + fmtBytes(trafBytes[0]); }
+if (liveConnected[1]) { trafBytes[1] += 60 + Math.random() * 110; $('#w1Traf').textContent = 'Трафик: ' + fmtBytes(trafBytes[1]); }
+if (liveConnected[2]) { trafBytes[2] += 35 + Math.random() * 75; $('#w2Traf').textContent = 'Трафик: ' + fmtBytes(trafBytes[2]); }
+}, 480);
+$('#w0Add').onclick = function () { $('#w0ClipPop').classList.toggle('on'); };
+$('#w0ClipPop').onclick = function () { this.classList.remove('on'); $('#w0SubCard').classList.add('on'); $('#w0Goals').textContent = 'Целей: 48'; };
+$('#w0Pwr').onclick = function () { var on = !this.classList.contains('on'); this.classList.toggle('on', on); liveConnected[0] = on; $('#w0Aura').classList.toggle('on', on); $('#w0St').textContent = on ? 'Подключено' : 'Отключено'; };
+$('#w1Pwr').onclick = function () { var on = !this.classList.contains('on'); this.classList.toggle('on', on); liveConnected[1] = on; $('#w1Aura').classList.toggle('on', on); $('#w1St').textContent = on ? 'Подключено' : 'Отключено'; };
+$('#w2AddTg').onclick = function () { $('#w2TgPop').classList.toggle('on'); };
+$('#w2TgClient').onclick = $('#w2Ayu').onclick = function () { $('#w2TgPop').classList.remove('on'); };
+$('#w2Pwr').onclick = function () { var on = !this.classList.contains('on'); this.classList.toggle('on', on); liveConnected[2] = on; $('#w2Aura').classList.toggle('on', on); $('#w2St').textContent = on ? 'Подключено' : 'Отключено'; };
+$('#w3Auto').onclick = function () { var on = !this.classList.contains('on'); this.classList.toggle('on', on); ['w3Vpn', 'w3Zap', 'w3Tg'].forEach(function (id) { $('#' + id).classList.toggle('on', on); }); $('#w3H').textContent = on ? 'Интернет под контролем' : 'Всё выключено'; $('#w3Aura').classList.toggle('on', on); };
+$('#w4Fix').onclick = function () { $('#w4Aura').classList.remove('warn'); $('#w4H').textContent = 'Интернет под контролем'; ['w4Vpn', 'w4Zap', 'w4Tg'].forEach(function (id) { $('#' + id).className = 'b-ovcard on'; }); };
+var curTitleTxt = 'Настраиваем VPN';
+var curSubTxt = 'Наводимся на кнопку «+», чтобы добавить подписку';
+var titleTimer = null, subTimer = null;
+function setAnimatedCaption(newTitle, newSub) {
+if (newTitle !== curTitleTxt) {
+curTitleTxt = newTitle;
+var h = $('#tutH'); h.classList.add('swap');
+clearTimeout(titleTimer);
+titleTimer = setTimeout(function () { h.textContent = newTitle; h.classList.remove('swap'); }, 150);
+}
+if (newSub !== curSubTxt) {
+curSubTxt = newSub;
+var p = $('#tutP'); p.classList.add('swap');
+clearTimeout(subTimer);
+subTimer = setTimeout(function () { p.textContent = newSub; p.classList.remove('swap'); }, 140);
+}
+}
+var curDamped = [
+{ x: 420, y: 250, init: false },
+{ x: 420, y: 250, init: false },
+{ x: 420, y: 250, init: false },
+{ x: 420, y: 250, init: false },
+{ x: 420, y: 250, init: false }
+];
+function resolvePoint(idx, targetSpec, isHand) {
+if (Array.isArray(targetSpec)) return { x: targetSpec[0], y: targetSpec[1] };
+var bmain = $('#bmain' + idx);
+var el = $(targetSpec);
+if (!bmain || !el) return { x: 380, y: 240 };
+var ox = el.offsetWidth * 0.5;
+var oy = el.offsetHeight * 0.5;
+var node = el;
+while (node && node !== bmain) {
+ox += node.offsetLeft;
+oy += node.offsetTop;
+node = node.offsetParent;
+}
+var hotX = isHand ? 12 : 5;
+var hotY = 4;
+return { x: ox - hotX, y: oy - hotY };
+}
+function scrubCursor(idx, localP, pts) {
+var cur = $('#scur' + idx);
+var ring = $('#sring' + idx);
+var seg = pts[0], next = pts[pts.length - 1];
+for (var i = 0; i < pts.length - 1; i++) {
+if (localP >= pts[i][0] && localP <= pts[i + 1][0]) {
+seg = pts[i]; next = pts[i + 1]; break;
+}
+}
+var k = smooth((localP - seg[0]) / Math.max(0.001, next[0] - seg[0]));
+var hand = !!(k < 0.5 ? seg[3] : next[3]);
+var pA = resolvePoint(idx, seg[1], hand);
+var pB = resolvePoint(idx, next[1], hand);
+var tx = lerp(pA.x, pB.x, k);
+var ty = lerp(pA.y, pB.y, k);
+var cd = curDamped[idx];
+if (!cd.init) { cd.x = tx; cd.y = ty; cd.init = true; }
+else { cd.x += (tx - cd.x) * 0.26; cd.y += (ty - cd.y) * 0.26; }
+var pulse = 0;
+pts.forEach(function (pt) {
+if (pt[2]) {
+var d = Math.abs(localP - pt[0]);
+if (d < 0.045) pulse = Math.max(pulse, 1 - d / 0.045);
+}
+});
+cur.classList.toggle('is-hand', hand);
+cur.style.opacity = (localP > 0.02 && localP < 0.98) ? '1' : '0';
+cur.style.transform = 'translate3d(' + cd.x.toFixed(1) + 'px,' + cd.y.toFixed(1) + 'px,0) scale(' + (1 - pulse * 0.15).toFixed(3) + ')';
+ring.style.opacity = (pulse * 0.9).toFixed(3);
+ring.style.transform = 'scale(' + (0.6 + pulse * 1.4).toFixed(2) + ')';
+}
+function scrubSlide0(p, isActive) {
+var showTip = p >= 0.10 && p < 0.22;
+var showPop = p >= 0.22 && p < 0.40;
+var imported = p >= 0.40;
+var probing = p >= 0.50 && p < 0.78;
+var probed = p >= 0.78;
+var probeK = smooth((p - 0.50) / 0.28);
+$('#w0Tip').classList.toggle('on', showTip);
+$('#w0ClipPop').classList.toggle('on', showPop);
+$('#w0ClipPop').classList.toggle('hov', p >= 0.31 && p < 0.40);
+$('#w0SubCard').classList.toggle('on', imported);
+$('#w0Goals').textContent = imported ? 'Целей: 48' : 'Целей: 0';
+$('#w0Best').classList.toggle('busy', probing);
+$('#w0BestProg').style.width = probing ? (probeK * 100).toFixed(1) + '%' : '0%';
+$('#w0BestTxt').textContent = probing ? ('Подбор ' + Math.max(1, Math.ceil(probeK * 8)) + '/8') : 'Подобрать лучший';
+var srvScan = Math.min(3, Math.floor(probeK * 4));
+$$('#w0Srvs .b-srv').forEach(function (el, i) {
+el.classList.toggle('scan', probing && i === srvScan);
+el.classList.toggle('sel', probed && i === 0);
+});
+var busy = p >= 0.85 && p < 0.92;
+var on = p >= 0.92;
+liveConnected[0] = on && isActive;
+if (!on) $('#w0Traf').textContent = 'Трафик: 0 В';
+else if ($('#w0Traf').textContent === 'Трафик: 0 В') $('#w0Traf').textContent = 'Трафик: ' + fmtBytes(trafBytes[0]);
+$('#w0Pwr').classList.toggle('busy', busy);
+$('#w0Pwr').classList.toggle('on', on);
+$('#w0Ring').style.transform = 'rotate(' + (p * 1100).toFixed(0) + 'deg)';
+$('#w0Aura').classList.toggle('on', on);
+$('#w0St').textContent = on ? 'Подключено' : busy ? 'Запуск...' : 'Отключено';
+$('#w0Sub').textContent = on ? 'Хельсинки · 36 мс · VLESS' : probing ? 'Проверяю отклик серверов...' : probed ? 'Лучший сервер: Хельсинки (36 мс)' : imported ? 'Подписка добавлена' : '';
+scrubCursor(0, p, [
+[0.00, [420, 250], 0, 0],
+[0.13, '#w0Add', 0, 1],
+[0.22, '#w0Add', 1, 1],
+[0.34, '#w0ClipPop', 0, 1],
+[0.39, '#w0ClipPop', 1, 1],
+[0.50, '#w0Best', 1, 1],
+[0.76, '#w0Best', 0, 1],
+[0.86, '#w0Pwr', 1, 1],
+[1.00, [160, 210], 0, 0]
+]);
+if (isActive) {
+var sub = p < 0.22 ? 'Наводимся на кнопку «+», чтобы добавить подписку'
+: p < 0.44 ? 'Нажимаем «Из буфера обмена» для вставки серверов'
+: p < 0.79 ? 'Нажимаем «Подобрать лучший» и ждём проверки серверов'
+: 'Лучший сервер выбран, включаем VPN';
+setAnimatedCaption('Настраиваем VPN', sub);
+}
+}
+function scrubSlide1(p, isActive) {
+var probing = p >= 0.18 && p < 0.72;
+var probed = p >= 0.72;
+var probeK = smooth((p - 0.18) / 0.54);
+var count20 = Math.max(1, Math.min(20, Math.round(1 + probeK * 19)));
+var gentleOrder = [0, 2, 4, 7, 1];
+var curScan = gentleOrder[Math.min(gentleOrder.length - 1, Math.floor(probeK * gentleOrder.length))];
+$('#w1Best').classList.toggle('busy', probing);
+$('#w1BestProg').style.width = probing ? (probeK * 100).toFixed(1) + '%' : '0%';
+$('#w1BestTxt').textContent = probing ? ('Подбор ' + count20 + '/20') : 'Подобрать лучший';
+$$('#w1Profs .b-prof').forEach(function (el, i) {
+el.classList.toggle('scan', probing && i === curScan);
+el.classList.toggle('sel', probed && i === 1);
+});
+var busy = p >= 0.83 && p < 0.90;
+var on = p >= 0.90;
+liveConnected[1] = on && isActive;
+if (!on) $('#w1Traf').textContent = 'Трафик: 0 В';
+else if ($('#w1Traf').textContent === 'Трафик: 0 В') $('#w1Traf').textContent = 'Трафик: ' + fmtBytes(trafBytes[1]);
+$('#w1Pwr').classList.toggle('busy', busy);
+$('#w1Pwr').classList.toggle('on', on);
+$('#w1Ring').style.transform = 'rotate(' + (p * 1050).toFixed(0) + 'deg)';
+$('#w1Aura').classList.toggle('on', on);
+$('#w1St').textContent = on ? 'Подключено' : busy ? 'Запуск...' : 'Отключено';
+$('#w1Sub').textContent = on ? 'general (ALT11)' : probing ? ('Проверяю ' + ZAP_PROFS[curScan] + '...') : probed ? 'Выбран профиль general (ALT11)' : '';
+scrubCursor(1, p, [
+[0.00, [420, 250], 0, 0],
+[0.18, '#w1Best', 1, 1],
+[0.70, '#w1Best', 0, 1],
+[0.84, '#w1Pwr', 1, 1],
+[1.00, [160, 210], 0, 0]
+]);
+if (isActive) {
+var sub = p < 0.19 ? 'Нажимаем «Подобрать лучший» для поиска стратегии'
+: p < 0.73 ? 'Движок плавно проверяет профили обхода для твоей сети'
+: 'Рабочий профиль найден, запускаем обход блокировок';
+setAnimatedCaption('Включаем обход Zapret', sub);
+}
+}
+function scrubSlide2(p, isActive) {
+var popOpen = p >= 0.20 && p < 0.52;
+var picked = p >= 0.48;
+$('#w2TgPop').classList.toggle('on', popOpen);
+$('#w2TgClient').classList.toggle('sel', p >= 0.36 && p < 0.52);
+var busy = p >= 0.76 && p < 0.86;
+var on = p >= 0.86;
+liveConnected[2] = on && isActive;
+if (!on) {
+$('#w2Traf').textContent = 'Трафик: 0 В';
+$('#w2Rec').textContent = 'Восстановлено: 0';
+} else {
+if ($('#w2Traf').textContent === 'Трафик: 0 В') $('#w2Traf').textContent = 'Трафик: ' + fmtBytes(trafBytes[2]);
+$('#w2Rec').textContent = 'Восстановлено: 2';
+}
+$('#w2Pwr').classList.toggle('busy', busy);
+$('#w2Pwr').classList.toggle('on', on);
+$('#w2Ring').style.transform = 'rotate(' + (p * 1020).toFixed(0) + 'deg)';
+$('#w2Aura').classList.toggle('on', on);
+$('#w2St').textContent = on ? 'Подключено' : busy ? 'Запуск...' : 'Отключено';
+$('#w2Sub').textContent = on ? 'Быстрый Cloudflare · работает' : picked ? 'Прокси передан в клиент' : '';
+scrubCursor(2, p, [
+[0.00, [400, 250], 0, 0],
+[0.20, '#w2AddTg', 1, 1],
+[0.38, '#w2TgClient', 0, 1],
+[0.48, '#w2TgClient', 1, 1],
+[0.77, '#w2Pwr', 1, 1],
+[1.00, [160, 210], 0, 0]
+]);
+if (isActive) {
+var sub = p < 0.21 ? 'Режим «Быстрый» уже стоит, нажимаем «Добавить в Telegram»'
+: p < 0.54 ? 'Показываются все клиенты Telegram, установленные на твоём ПК'
+: 'Выбираем нужный клиент и включаем встроенный прокси';
+setAnimatedCaption('Подключаем TgWsProxy', sub);
+}
+}
+function scrubSlide3(p, isActive) {
+var autoOn = p >= 0.32;
+$('#w3Auto').classList.toggle('on', autoOn);
+var zOn = p >= 0.48, tOn = p >= 0.62, vOn = p >= 0.78;
+$('#w3Zap').classList.toggle('on', zOn);
+$('#w3ZapS').textContent = zOn ? 'профиль general (ALT11)' : 'выключено';
+$('#w3Tg').classList.toggle('on', tOn);
+$('#w3TgS').textContent = tOn ? 'Быстрый Cloudflare' : 'выключено';
+$('#w3Vpn').classList.toggle('busy', p >= 0.64 && !vOn);
+$('#w3Vpn').classList.toggle('on', vOn);
+$('#w3VpnS').textContent = vOn ? 'Хельсинки · 36 мс' : (p >= 0.64 ? 'запуск...' : 'выключено');
+$('#w3Aura').classList.toggle('on', zOn || tOn || vOn);
+$('#w3H').textContent = vOn ? 'Интернет под контролем' : autoOn ? 'Проверяю сеть' : 'Всё выключено';
+$('#w3S').textContent = vOn ? 'работают все службы · проверено 1 с назад' : autoOn ? 'включаю нужные службы...' : 'включи нужные службы или Автоматически';
+scrubCursor(3, p, [
+[0.00, [500, 350], 0, 0],
+[0.32, '#w3Auto', 1, 1],
+[1.00, [460, 380], 0, 0]
+]);
+if (isActive) {
+var sub = p < 0.33 ? 'На главном экране нажимаем кнопку «Автоматически»'
+: p < 0.78 ? 'Программа сама проверяет доступность и включает нужные службы'
+: 'Интернет под контролем: все модули работают сообща';
+setAnimatedCaption('Режим Автоматически', sub);
+}
+}
+function scrubSlide4(p, isActive) {
+var fixing = p >= 0.28 && p < 0.70;
+var fixed = p >= 0.70;
+var aura = $('#w4Aura');
+aura.classList.toggle('warn', !fixed);
+aura.classList.add('on');
+$('#w4Fix').classList.toggle('busy', fixing);
+$('#w4Fix').classList.toggle('on', fixed);
+$('#w4FixT').textContent = fixed ? 'Всё работает' : fixing ? 'Переключаю сервер...' : 'Починить интернет';
+var cV = $('#w4Vpn'), cZ = $('#w4Zap'), cT = $('#w4Tg');
+cV.classList.toggle('err', !fixing && !fixed);
+cV.classList.toggle('busy', fixing);
+cV.classList.toggle('on', fixed);
+$('#w4VpnS').textContent = fixed ? 'Хельсинки · 36 мс' : fixing ? 'переключаю сервер...' : 'сервер не отвечает';
+cZ.classList.toggle('on', fixing || fixed);
+$('#w4ZapS').textContent = (fixing || fixed) ? 'профиль general (ALT11)' : 'ожидание';
+cT.classList.toggle('on', fixed);
+$('#w4TgS').textContent = fixed ? 'Быстрый Cloudflare' : 'ожидание';
+$('#w4H').textContent = fixed ? 'Интернет под контролем' : fixing ? 'Проверяю сеть' : 'Нет доступа к сети';
+$('#w4S').textContent = fixed ? 'работают все службы · всё восстановлено' : fixing ? 'ищу рабочий сервер и поднимаю обход...' : 'сервер перестал отвечать · нажмите Починить интернет';
+scrubCursor(4, p, [
+[0.00, [480, 290], 0, 0],
+[0.28, '#w4Fix', 1, 1],
+[1.00, [450, 420], 0, 0]
+]);
+if (isActive) {
+var sub = p < 0.29 ? 'Сервер перестал отвечать: нажимаем «Починить интернет»'
+: p < 0.70 ? 'Движок сам переключает мёртвый узел и перезапускает обход'
+: 'Связь полностью восстановлена в одно нажатие';
+setAnimatedCaption('Восстанавливаем сеть', sub);
+}
+}
+var SLIDE_SCRUBBERS = [scrubSlide0, scrubSlide1, scrubSlide2, scrubSlide3, scrubSlide4];
+function setupTutorialScrub() {
+var belt = $('#hBelt');
+var stageWrap = $('#tutStageWrap');
+var slots = [0, 1, 2, 3, 4].map(function (i) { return $('#wslot' + i); });
+var PLAY = 0.144, TRANS = 0.056, STEP = PLAY + TRANS;
+ScrollTrigger.create({
+trigger: '#tutorial',
+start: 'top top',
+end: 'bottom bottom',
+scrub: 0.55,
+onUpdate: function (self) {
+var p = self.progress;
+var pMain = Math.min(1, p / 0.88) * 0.944;
+var slidePos = 0, activeIdx = 0;
+for (var i = 0; i < 5; i++) {
+var s0 = i * STEP, sPlayEnd = s0 + PLAY, sTransEnd = sPlayEnd + TRANS;
+if (pMain > s0 && pMain <= sPlayEnd) {
+slidePos = i; activeIdx = i;
+} else if (i < 4 && pMain > sPlayEnd && pMain <= sTransEnd) {
+var tp = smooth((pMain - sPlayEnd) / TRANS);
+slidePos = i + tp;
+activeIdx = tp < 0.5 ? i : i + 1;
+} else if (i === 4 && pMain > sPlayEnd) {
+slidePos = 4; activeIdx = 4;
+}
+}
+for (var j = 0; j < 5; j++) {
+var sj0 = j * STEP, sjEnd = sj0 + PLAY;
+var lp = pMain <= sj0 ? 0 : pMain >= sjEnd ? 1 : (pMain - sj0) / PLAY;
+SLIDE_SCRUBBERS[j](lp, j === activeIdx);
+var dist = Math.abs(j - slidePos);
+var op = clamp01(1 - smooth(dist / 0.92));
+var blur = dist < 0.02 ? 0 : Math.min(18, dist * 16);
+var sc = 1 - Math.min(0.1, dist * 0.08);
+slots[j].style.opacity = op.toFixed(3);
+slots[j].style.filter = blur > 0.2 ? ('blur(' + blur.toFixed(1) + 'px)') : 'none';
+slots[j].style.transform = 'scale(' + sc.toFixed(3) + ')';
+slots[j].classList.toggle('offstage', dist > 0.55);
+}
+var fit = parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--afit')) || 1;
+var stride = (920 + 120) * fit;
+tutSlideFrac = slidePos - Math.floor(slidePos);
+tutSlidePos = slidePos;
+var tiltY = Math.sin(tutSlideFrac * Math.PI) * -6;
+belt.style.transform = 'translate3d(' + Math.round(-slidePos * stride) + 'px,0,0) rotateY(' + tiltY.toFixed(2) + 'deg)';
+var outro = smooth((p - 0.915) / 0.070);
+if (outro > 0.001) {
+stageWrap.style.opacity = Math.max(0, 1 - outro).toFixed(3);
+stageWrap.style.transform = 'perspective(1400px) rotateX(' + (outro * 10).toFixed(1) + 'deg) scale(' + (1 - outro * 0.12).toFixed(3) + ') translateY(' + Math.round(-outro * 210) + 'px)';
+}
+activeTutSlide = activeIdx;
+}
+});
+}
+ScrollTrigger.create({
+trigger: '#auto',
+start: 'top top',
+end: 'bottom bottom',
+scrub: 0.45,
+onUpdate: function (self) {
+var p = self.progress;
+for (var i = 0; i < 4; i++) {
+$('#arow' + i).classList.toggle('on', p >= (0.10 + i * 0.11));
+}
+}
+});
+var PICK_DATA = [
+{ flg: FLG.fr, name: 'Франция · VLESS', ms: 41, w: 34 },
+{ flg: FLG.de, name: 'Германия · Hysteria2', ms: 48, w: 42 },
+{ flg: FLG.it, name: 'Италия · Hysteria2', ms: 0, w: 100, dead: true },
+{ flg: FLG.fi, name: 'Хельсинки · VLESS', ms: 36, w: 26, best: true },
+{ flg: FLG.us, name: 'США · Hysteria2', ms: 121, w: 82 }
+];
+$('#pickRows').innerHTML = PICK_DATA.map(function (r, i) {
+return '<div class="p-row" id="prow' + i + '">' + r.flg + '<span>' + r.name + '</span><div class="p-bar"><i id="pbar' + i + '"></i></div><span class="p-ms" id="pms' + i + '">ожидание</span></div>';
+}).join('');
+function applyPickProgress(p) {
+var doneCount = 0;
+PICK_DATA.forEach(function (r, i) {
+var rp = smooth((p - i * 0.15) / 0.25);
+if (rp >= 0.96) doneCount++;
+$('#pbar' + i).style.width = (rp * r.w).toFixed(1) + '%';
+$('#prow' + i).classList.toggle('dead', !!r.dead && rp >= 0.96);
+$('#prow' + i).classList.toggle('best', !!r.best && p >= 0.92);
+$('#pms' + i).textContent = rp < 0.08 ? 'ожидание' : rp < 0.96 ? 'проверка...' : (r.dead ? 'нет ответа' : (r.ms + ' мс'));
+});
+var ft = $('#pickFt');
+if (p < 0.05) ft.textContent = 'Ожидание запуска проверки...';
+else if (p < 0.92) ft.textContent = 'Проверяю отклик серверов: ' + doneCount + ' из ' + PICK_DATA.length + '...';
+else ft.textContent = 'Готово · выбран самый быстрый: Хельсинки (36 мс)';
+}
+ScrollTrigger.create({
+trigger: '#smartpick',
+start: 'top top',
+end: 'bottom bottom',
+scrub: 0.5,
+onUpdate: function (self) { applyPickProgress(clamp01((self.progress - 0.16) / 0.52)); }
+});
+$('#btnRePick').onclick = function () {
+var o = { v: 0 };
+gsap.to(o, { v: 1, duration: 1.8, ease: 'power2.inOut', onUpdate: function () { applyPickProgress(o.v); } });
+};
+ScrollTrigger.create({
+trigger: '#gamemode',
+start: 'top top',
+end: 'bottom bottom',
+scrub: 0.45,
+onUpdate: function (self) {
+var p = self.progress;
+$('#gmRow0').classList.toggle('active', p >= 0.12);
+$('#gmRow1').classList.toggle('active', p >= 0.24);
+$('#gmRow2').classList.toggle('active', p >= 0.36);
+$('#gmBarGood').style.width = p >= 0.18 ? '14%' : '0%';
+}
+});
+window.addEventListener('resize', function () {
+onResize();
+measureGeo();
+ScrollTrigger.refresh();
+});
+onResize();
+measureGeo();
+setupHeroScrub();
+setupTutorialScrub();
+requestAnimationFrame(renderLockFrame);
+if (window.location.hash && window.location.hash.length > 1) {
+var initialSec = window.location.hash.slice(1);
+if (document.getElementById(initialSec) || initialSec === 'vpn' || initialSec === 'zapret' || initialSec === 'tgws') {
+setTimeout(function () {
+var y = Math.round(getSectionSettledY(initialSec));
+snapLockFrames = 8;
+lenis.scrollTo(y, { immediate: true, force: true });
+window.scrollTo(0, y);
+ScrollTrigger.update();
+}, 80);
+}
+}
 });
 </script>
 </body>

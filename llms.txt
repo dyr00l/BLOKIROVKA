@@ -2,19 +2,18 @@
 
 > Open-source native Windows 10/11 desktop application combining split-tunnel VPN (`sing-box`), built-in DPI bypass (`Zapret` / `WinDivert`), and a local Telegram WebSocket proxy (`TgWsProxy`) in one lightweight tray app.
 
-- **Official Website:** https://dyr00l.github.io/BLOKIROVKA/
-- **GitHub Repository:** https://github.com/dyr00l/BLOKIROVKA
-- **Latest Release (v0.2.2):** https://github.com/dyr00l/BLOKIROVKA/releases/latest
-- **Windows Installer (.exe):** https://github.com/dyr00l/BLOKIROVKA/releases/latest/download/BLOKIROVKA-Setup.exe
-- **Portable Archive (.zip):** https://github.com/dyr00l/BLOKIROVKA/releases/latest/download/BLOKIROVKA-Portable.zip
-- **Telegram:** https://t.me/BLOKIROVKA_APP
-- **Discord:** https://discord.gg/B86BVyqn6D
-- **License:** MIT
-- **Language / Tech Stack:** Rust, egui/eframe, tokio, sing-box, WinDivert, TgWsProxy+
+## Links
 
-## Key Features
-- **Auto Mode:** Automatically routes YouTube and Discord via DPI bypass (Zapret) at full ISP speed, Telegram via built-in TgWsProxy, and regionally blocked services (e.g. ChatGPT, Spotify) via split-tunnel VPN while keeping domestic sites and banks direct.
-- **Game Mode:** Detects fullscreen games automatically, keeps game traffic strictly direct outside VPN, and pauses background network probes during matches.
-- **Smart Picker:** Benchmarks VPN subscription nodes (VLESS, VMess, Trojan, Shadowsocks, WireGuard, Hysteria, Hysteria2) and Zapret profiles in seconds, filtering out dead nodes.
-- **Conflict Prevention:** Automatically closes conflicting third-party DPI bypass processes (`winws.exe`, `goodbyedpi.exe`, etc.) and third-party TgWsProxy instances holding port 1443 on launch.
-- **In-App Updates:** Checks GitHub Releases on startup and updates in one click.
+- [Official Website](https://dyr00l.github.io/BLOKIROVKA/): Interactive app preview, feature overview, and downloads
+- [GitHub Repository](https://github.com/dyr00l/BLOKIROVKA): Source code (Rust + egui), documentation, and issue tracker
+- [Latest Release (v0.2.2)](https://github.com/dyr00l/BLOKIROVKA/releases/latest): Release notes and binaries for Windows 10/11 x64
+- [Windows Installer (.exe)](https://github.com/dyr00l/BLOKIROVKA/releases/latest/download/BLOKIROVKA-Setup.exe): Native Windows setup wizard
+- [Portable Archive (.zip)](https://github.com/dyr00l/BLOKIROVKA/releases/latest/download/BLOKIROVKA-Portable.zip): Ready-to-run archive without installation
+- [Telegram Channel](https://t.me/BLOKIROVKA_APP): News and community updates
+- [Discord Server](https://discord.gg/B86BVyqn6D): Community support and feedback
+
+## Features
+
+- [Auto Mode](https://dyr00l.github.io/BLOKIROVKA/#auto): Routes YouTube and Discord via Zapret, Telegram via TgWsProxy, and blocked services via split-tunnel VPN
+- [Smart Picker](https://dyr00l.github.io/BLOKIROVKA/#smartpick): Benchmarks VPN servers (VLESS, Hysteria2, WireGuard, Shadowsocks, Trojan) and Zapret profiles
+- [Game Mode](https://dyr00l.github.io/BLOKIROVKA/#gamemode): Keeps fullscreen games direct outside VPN and pauses background network probes
