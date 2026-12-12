@@ -6,7 +6,7 @@
 //! 3) Страница «Всё готово к установке» со сводкой выбранных параметров и кнопками «Назад» / «Установить»
 //! 4) Страница прогресса установки и завершающая страница с галочкой «Запустить BLOKIROVKA».
 
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell};
 use std::os::windows::process::CommandExt;
 use std::path::{Path, PathBuf};
 use std::process::Command;
@@ -32,13 +32,24 @@ use windows_sys::Win32::UI::WindowsAndMessaging::{
     SW_SHOW, WM_CLOSE, WM_COMMAND, WM_CTLCOLORBTN, WM_CTLCOLORSTATIC, WM_DESTROY, WM_KEYDOWN,
     WM_PAINT, WM_SETFONT, WM_SETICON, WM_TIMER, WNDCLASSW, WS_BORDER, WS_CAPTION, WS_CHILD,
     WS_CLIPCHILDREN, WS_MINIMIZEBOX, WS_OVERLAPPED, WS_POPUP, WS_SYSMENU, WS_TABSTOP, WS_VISIBLE,
-    WS_VSCROLL,
 };
 
 #[link(name = "user32")]
 unsafe extern "system" {
     fn EnableWindow(hWnd: HWND, bEnable: i32) -> i32;
     fn SetFocus(hWnd: HWND) -> HWND;
+}
+
+#[link(name = "shell32")]
+unsafe extern "system" {
+    fn ShellExecuteW(
+        hwnd: HWND,
+        lpOperation: *const u16,
+        lpFile: *const u16,
+        lpParameters: *const u16,
+        lpDirectory: *const u16,
+        nShowCmd: i32,
+    ) -> isize;
 }
 use winreg::RegKey;
 use winreg::enums::{HKEY_CURRENT_USER, KEY_SET_VALUE};
@@ -64,6 +75,7 @@ const ID_LANG_CANCEL: usize = 103;
 
 const ID_CHK_AUTOSTART: usize = 201;
 const ID_CHK_DESKTOP: usize = 202;
+const ID_CHK_STARTMENU: usize = 207;
 const ID_CHK_LAUNCH: usize = 203;
 const ID_BTN_BACK: usize = 204;
 const ID_BTN_NEXT: usize = 205;
@@ -81,6 +93,7 @@ struct InstallOpts {
     lang: Lang,
     autostart: bool,
     desktop_shortcut: bool,
+    start_menu_shortcut: bool,
     launch_after: bool,
 }
 
@@ -90,6 +103,7 @@ impl Default for InstallOpts {
             lang: Lang::Ru,
             autostart: true,
             desktop_shortcut: true,
+            start_menu_shortcut: true,
             launch_after: true,
         }
     }
@@ -159,7 +173,6 @@ fn enable_visual_styles() {
         let _ = std::fs::remove_file(&manifest_path);
     }
 
-    // Динамически инициализируем класс msctls_progress32 без статического импорта.
     #[repr(C)]
     struct InitCommonControlsExPayload {
         size: u32,
@@ -228,16 +241,13 @@ unsafe fn make_font(pt: i32, weight: i32, scale: f32) -> *mut core::ffi::c_void 
 
 unsafe fn load_app_icon(size: i32) -> HICON {
     let hinst = unsafe { GetModuleHandleW(std::ptr::null()) };
-    unsafe {
-        LoadImageW(
-            hinst,
-            1usize as *const u16, // IDI_ICON1 из build.rs
-            IMAGE_ICON,
-            size,
-            size,
-            LR_SHARED | if size == 0 { LR_DEFAULTSIZE } else { 0 },
-        ) as HICON
+    let flags = LR_SHARED | if size == 0 { LR_DEFAULTSIZE } else { 0 };
+    let by_name = wide("IDI_ICON1");
+    let h1 = unsafe { LoadImageW(hinst, by_name.as_ptr(), IMAGE_ICON, size, size, flags) as HICON };
+    if !h1.is_null() {
+        return h1;
     }
+    unsafe { LoadImageW(hinst, 1usize as *const u16, IMAGE_ICON, size, size, flags) as HICON }
 }
 
 unsafe fn create_centered_window(
@@ -587,6 +597,7 @@ struct WizardState {
     lbl_group: HWND,
     chk_autostart: HWND,
     chk_desktop: HWND,
+    chk_startmenu: HWND,
     edit_summary: HWND,
     lbl_progress: HWND,
     bar_progress: HWND,
@@ -599,7 +610,16 @@ struct WizardState {
 }
 
 thread_local! {
-    static WIZ_STATE: RefCell<Option<WizardState>> = const { RefCell::new(None) };
+    static WIZ_PTR: Cell<*mut WizardState> = const { Cell::new(std::ptr::null_mut()) };
+}
+
+unsafe fn with_wiz<R>(f: impl FnOnce(&mut WizardState) -> R) -> Option<R> {
+    let ptr = WIZ_PTR.with(|c| c.get());
+    if ptr.is_null() {
+        None
+    } else {
+        Some(f(unsafe { &mut *ptr }))
+    }
 }
 
 fn tr(lang: Lang, ru: &'static str, en: &'static str) -> &'static str {
@@ -691,6 +711,7 @@ unsafe fn apply_wizard_page(hwnd: HWND, st: &mut WizardState) {
     show(st.lbl_group, st.page == WizardPage::Tasks);
     show(st.chk_autostart, st.page == WizardPage::Tasks);
     show(st.chk_desktop, st.page == WizardPage::Tasks);
+    show(st.chk_startmenu, st.page == WizardPage::Tasks);
     show(st.edit_summary, st.page == WizardPage::Ready);
     show(st.lbl_progress, st.page == WizardPage::Installing);
     show(st.bar_progress, st.page == WizardPage::Installing);
@@ -751,7 +772,7 @@ unsafe fn apply_wizard_page(hwnd: HWND, st: &mut WizardState) {
             let mut summary = String::new();
             summary.push_str(tr(lang, "Папка установки:\r\n      ", "Destination location:\r\n      "));
             summary.push_str(&st.install_dir.display().to_string());
-            if st.opts.autostart || st.opts.desktop_shortcut {
+            if st.opts.autostart || st.opts.desktop_shortcut || st.opts.start_menu_shortcut {
                 summary.push_str(tr(
                     lang,
                     "\r\n\r\nДополнительные задачи:\r\n      Дополнительно:",
@@ -769,6 +790,13 @@ unsafe fn apply_wizard_page(hwnd: HWND, st: &mut WizardState) {
                         lang,
                         "\r\n            Ярлык на рабочем столе",
                         "\r\n            Create a desktop shortcut",
+                    ));
+                }
+                if st.opts.start_menu_shortcut {
+                    summary.push_str(tr(
+                        lang,
+                        "\r\n            Закрепить в меню «Пуск»",
+                        "\r\n            Create a Start Menu shortcut",
                     ));
                 }
             }
@@ -864,24 +892,23 @@ unsafe extern "system" fn wizard_wndproc(
         WM_CTLCOLORSTATIC | WM_CTLCOLORBTN => {
             let hdc = wparam as *mut core::ffi::c_void;
             let ctrl = lparam as HWND;
-            return WIZ_STATE.with(|cell| {
-                if let Some(st) = cell.borrow().as_ref() {
+            if let Some(brush) = unsafe {
+                with_wiz(|st| {
                     if ctrl == st.edit_summary {
-                        unsafe {
-                            SetBkMode(hdc, 2); // OPAQUE
-                            SetBkColor(hdc, rgb(242, 242, 242));
-                            SetTextColor(hdc, rgb(20, 20, 20));
-                        }
-                        return st.summary_brush as LRESULT;
-                    }
-                    unsafe {
+                        SetBkMode(hdc, 2); // OPAQUE
+                        SetBkColor(hdc, rgb(242, 242, 242));
+                        SetTextColor(hdc, rgb(20, 20, 20));
+                        st.summary_brush as LRESULT
+                    } else {
                         SetBkMode(hdc, TRANSPARENT as i32);
                         SetTextColor(hdc, rgb(18, 18, 18));
+                        st.white_brush as LRESULT
                     }
-                    return st.white_brush as LRESULT;
-                }
-                unsafe { GetStockObject(WHITE_BRUSH) as LRESULT }
-            });
+                })
+            } {
+                return brush;
+            }
+            return unsafe { GetStockObject(WHITE_BRUSH) as LRESULT };
         }
         WM_PAINT => {
             let mut ps: PAINTSTRUCT = unsafe { std::mem::zeroed() };
@@ -889,8 +916,8 @@ unsafe extern "system" fn wizard_wndproc(
             let mut rc: RECT = unsafe { std::mem::zeroed() };
             unsafe { GetClientRect(hwnd, &mut rc) };
 
-            WIZ_STATE.with(|cell| {
-                if let Some(st) = cell.borrow().as_ref() {
+            unsafe {
+                with_wiz(|st| {
                     let footer_h = sc(52, st.scale);
                     let top_rc = RECT {
                         left: 0,
@@ -904,55 +931,51 @@ unsafe extern "system" fn wizard_wndproc(
                         right: rc.right,
                         bottom: rc.bottom,
                     };
-                    unsafe {
-                        FillRect(hdc, &top_rc, st.white_brush);
-                        FillRect(hdc, &bot_rc, st.footer_brush);
+                    FillRect(hdc, &top_rc, st.white_brush);
+                    FillRect(hdc, &bot_rc, st.footer_brush);
 
-                        let pen = CreatePen(PS_SOLID, 1, rgb(222, 222, 222));
-                        let old_pen = SelectObject(hdc, pen);
-                        MoveToEx(hdc, 0, rc.bottom - footer_h, std::ptr::null_mut());
-                        LineTo(hdc, rc.right, rc.bottom - footer_h);
-                        SelectObject(hdc, old_pen);
-                        DeleteObject(pen);
+                    let pen = CreatePen(PS_SOLID, 1, rgb(222, 222, 222));
+                    let old_pen = SelectObject(hdc, pen);
+                    MoveToEx(hdc, 0, rc.bottom - footer_h, std::ptr::null_mut());
+                    LineTo(hdc, rc.right, rc.bottom - footer_h);
+                    SelectObject(hdc, old_pen);
+                    DeleteObject(pen);
 
-                        draw_package_illustration(hdc, rc.right, st.scale);
-                    }
-                }
-            });
-            unsafe { EndPaint(hwnd, &ps) };
+                    draw_package_illustration(hdc, rc.right, st.scale);
+                });
+                EndPaint(hwnd, &ps);
+            }
             return 0;
         }
         WM_TIMER => {
             if wparam == ID_TIMER_INSTALL {
                 let mut finished_res: Option<Result<PathBuf, String>> = None;
-                WIZ_STATE.with(|cell| {
-                    if let Some(st) = cell.borrow_mut().as_mut() {
+                unsafe {
+                    with_wiz(|st| {
                         if let Some(bg) = &st.bg {
                             let (pct, status, done) = {
                                 let g = bg.lock().unwrap_or_else(|e| e.into_inner());
                                 (g.pct, g.status.clone(), g.done.clone())
                             };
-                            unsafe {
-                                set_text(st.lbl_progress, &status);
-                                SendMessageW(st.bar_progress, PBM_SETPOS, pct as WPARAM, 0);
-                            }
+                            set_text(st.lbl_progress, &status);
+                            SendMessageW(st.bar_progress, PBM_SETPOS, pct as WPARAM, 0);
                             if done.is_some() {
                                 finished_res = done;
                             }
                         }
-                    }
-                });
+                    });
+                }
                 if let Some(res) = finished_res {
                     unsafe { KillTimer(hwnd, ID_TIMER_INSTALL) };
                     match res {
                         Ok(exe_path) => {
-                            WIZ_STATE.with(|cell| {
-                                if let Some(st) = cell.borrow_mut().as_mut() {
+                            unsafe {
+                                with_wiz(|st| {
                                     st.installed_exe = Some(exe_path);
                                     st.page = WizardPage::Finished;
-                                    unsafe { apply_wizard_page(hwnd, st) };
-                                }
-                            });
+                                    apply_wizard_page(hwnd, st);
+                                });
+                            }
                         }
                         Err(err) => {
                             let t = wide("BLOKIROVKA Setup");
@@ -970,66 +993,63 @@ unsafe extern "system" fn wizard_wndproc(
         WM_COMMAND => {
             let id = wparam & 0xFFFF;
             if id == ID_BTN_BACK {
-                WIZ_STATE.with(|cell| {
-                    if let Some(st) = cell.borrow_mut().as_mut() {
+                unsafe {
+                    with_wiz(|st| {
                         if st.page == WizardPage::Ready {
                             st.page = WizardPage::Tasks;
-                            unsafe { apply_wizard_page(hwnd, st) };
+                            apply_wizard_page(hwnd, st);
                         }
-                    }
-                });
+                    });
+                }
                 return 0;
             } else if id == ID_BTN_NEXT {
                 let mut should_close = false;
                 let mut launch_exe: Option<(PathBuf, bool)> = None;
                 let mut try_elevate: Option<InstallOpts> = None;
 
-                WIZ_STATE.with(|cell| {
-                    if let Some(st) = cell.borrow_mut().as_mut() {
-                        match st.page {
-                            WizardPage::Tasks => {
-                                st.opts.autostart = unsafe {
-                                    SendMessageW(st.chk_autostart, BM_GETCHECK, 0, 0) != 0
-                                };
-                                st.opts.desktop_shortcut =
-                                    unsafe { SendMessageW(st.chk_desktop, BM_GETCHECK, 0, 0) != 0 };
-                                st.page = WizardPage::Ready;
-                                unsafe { apply_wizard_page(hwnd, st) };
-                            }
-                            WizardPage::Ready => {
-                                if !st.admin {
-                                    try_elevate = Some(st.opts.clone());
-                                } else {
-                                    st.page = WizardPage::Installing;
-                                    unsafe { apply_wizard_page(hwnd, st) };
-                                }
-                            }
-                            WizardPage::Finished => {
-                                let want_run =
-                                    unsafe { SendMessageW(st.chk_launch, BM_GETCHECK, 0, 0) != 0 };
-                                if want_run {
-                                    if let Some(exe) = &st.installed_exe {
-                                        launch_exe = Some((exe.clone(), st.admin));
-                                    }
-                                }
-                                should_close = true;
-                            }
-                            WizardPage::Installing => {}
+                unsafe {
+                    with_wiz(|st| match st.page {
+                        WizardPage::Tasks => {
+                            st.opts.autostart =
+                                SendMessageW(st.chk_autostart, BM_GETCHECK, 0, 0) != 0;
+                            st.opts.desktop_shortcut =
+                                SendMessageW(st.chk_desktop, BM_GETCHECK, 0, 0) != 0;
+                            st.opts.start_menu_shortcut =
+                                SendMessageW(st.chk_startmenu, BM_GETCHECK, 0, 0) != 0;
+                            st.page = WizardPage::Ready;
+                            apply_wizard_page(hwnd, st);
                         }
-                    }
-                });
+                        WizardPage::Ready => {
+                            if !st.admin {
+                                try_elevate = Some(st.opts.clone());
+                            } else {
+                                st.page = WizardPage::Installing;
+                                apply_wizard_page(hwnd, st);
+                            }
+                        }
+                        WizardPage::Finished => {
+                            let want_run = SendMessageW(st.chk_launch, BM_GETCHECK, 0, 0) != 0;
+                            if want_run {
+                                if let Some(exe) = &st.installed_exe {
+                                    launch_exe = Some((exe.clone(), st.admin));
+                                }
+                            }
+                            should_close = true;
+                        }
+                        WizardPage::Installing => {}
+                    });
+                }
 
                 if let Some(opts_for_uac) = try_elevate {
-                    if relaunch_wizard_as_admin(&opts_for_uac).is_ok() {
+                    if relaunch_wizard_as_admin(hwnd, &opts_for_uac).is_ok() {
                         should_close = true;
                     } else {
-                        // Если пользователь отклонил UAC — продолжаем установку в режиме пользователя.
-                        WIZ_STATE.with(|cell| {
-                            if let Some(st) = cell.borrow_mut().as_mut() {
+                        unsafe {
+                            with_wiz(|st| {
                                 st.page = WizardPage::Installing;
-                                unsafe { apply_wizard_page(hwnd, st) };
-                            }
-                        });
+                                apply_wizard_page(hwnd, st);
+                            });
+                        }
                     }
                 }
 
@@ -1047,9 +1067,10 @@ unsafe extern "system" fn wizard_wndproc(
                 }
                 return 0;
             } else if id == ID_BTN_CANCEL {
-                let can_cancel = WIZ_STATE
-                    .with(|c| c.borrow().as_ref().map(|s| s.page != WizardPage::Installing))
-                    .unwrap_or(true);
+                let can_cancel = unsafe {
+                    with_wiz(|s| s.page != WizardPage::Installing)
+                }
+                .unwrap_or(true);
                 if can_cancel {
                     unsafe { DestroyWindow(hwnd) };
                 }
@@ -1057,9 +1078,10 @@ unsafe extern "system" fn wizard_wndproc(
             }
         }
         WM_CLOSE => {
-            let can_cancel = WIZ_STATE
-                .with(|c| c.borrow().as_ref().map(|s| s.page != WizardPage::Installing))
-                .unwrap_or(true);
+            let can_cancel = unsafe {
+                with_wiz(|s| s.page != WizardPage::Installing)
+            }
+            .unwrap_or(true);
             if can_cancel {
                 unsafe { DestroyWindow(hwnd) };
             }
@@ -1210,13 +1232,39 @@ fn run_setup_wizard(
             0,
         );
 
+        let start_lbl = wide(tr(
+            initial_opts.lang,
+            "Закрепить в меню «Пуск»",
+            "Create a Start Menu shortcut",
+        ));
+        let chk_startmenu = CreateWindowExW(
+            0,
+            btn_cls.as_ptr(),
+            start_lbl.as_ptr(),
+            WS_CHILD | WS_VISIBLE | WS_TABSTOP | (BS_AUTOCHECKBOX as u32),
+            sc(38, scale),
+            sc(196, scale),
+            sc(380, scale),
+            sc(22, scale),
+            hwnd,
+            ID_CHK_STARTMENU as *mut _,
+            hinst,
+            std::ptr::null(),
+        );
+        SendMessageW(chk_startmenu, WM_SETFONT, font_reg as WPARAM, 1);
+        SendMessageW(
+            chk_startmenu,
+            BM_SETCHECK,
+            if initial_opts.start_menu_shortcut { 1 } else { 0 },
+            0,
+        );
+
         let edit_summary = CreateWindowExW(
             0,
             edit_cls.as_ptr(),
             std::ptr::null(),
             WS_CHILD
                 | WS_BORDER
-                | WS_VSCROLL
                 | (ES_MULTILINE as u32)
                 | (ES_READONLY as u32)
                 | (ES_AUTOVSCROLL as u32),
@@ -1306,7 +1354,7 @@ fn run_setup_wizard(
         let footer_brush = CreateSolidBrush(rgb(240, 240, 240));
         let summary_brush = CreateSolidBrush(rgb(242, 242, 242));
 
-        let mut wiz = WizardState {
+        let wiz = WizardState {
             page: start_page,
             opts: initial_opts,
             install_dir,
@@ -1321,6 +1369,7 @@ fn run_setup_wizard(
             lbl_group,
             chk_autostart,
             chk_desktop,
+            chk_startmenu,
             edit_summary,
             lbl_progress,
             bar_progress,
@@ -1331,8 +1380,9 @@ fn run_setup_wizard(
             bg: None,
             installed_exe: None,
         };
-        apply_wizard_page(hwnd, &mut wiz);
-        WIZ_STATE.with(|cell| *cell.borrow_mut() = Some(wiz));
+        let wiz_box = Box::into_raw(Box::new(wiz));
+        WIZ_PTR.with(|c| c.set(wiz_box));
+        apply_wizard_page(hwnd, &mut *wiz_box);
 
         ShowWindow(hwnd, SW_SHOW);
 
@@ -1348,6 +1398,11 @@ fn run_setup_wizard(
             }
             TranslateMessage(&msg);
             DispatchMessageW(&msg);
+        }
+
+        let ptr = WIZ_PTR.with(|c| c.replace(std::ptr::null_mut()));
+        if !ptr.is_null() {
+            drop(Box::from_raw(ptr));
         }
 
         DeleteObject(white_brush);
@@ -1383,6 +1438,12 @@ fn run_install(
             .creation_flags(CREATE_NO_WINDOW)
             .output();
     }
+    if admin {
+        let _ = Command::new("sc")
+            .args(["stop", "WinDivert"])
+            .creation_flags(CREATE_NO_WINDOW)
+            .output();
+    }
     std::thread::sleep(std::time::Duration::from_millis(250));
 
     progress(
@@ -1396,8 +1457,10 @@ fn run_install(
     std::fs::create_dir_all(install_dir)?;
     let exe_dst = install_dir.join("blokirovka.exe");
     write_payload_over(&exe_dst, PAYLOAD_EXE)?;
-    write_payload_over(&install_dir.join("WinDivert.dll"), PAYLOAD_DLL)?;
-    write_payload_over(&install_dir.join("WinDivert64.sys"), PAYLOAD_SYS)?;
+    let _ = write_payload_over(&install_dir.join("WinDivert.dll"), PAYLOAD_DLL)
+        .or_else(|e| if install_dir.join("WinDivert.dll").exists() { Ok(()) } else { Err(e) });
+    let _ = write_payload_over(&install_dir.join("WinDivert64.sys"), PAYLOAD_SYS)
+        .or_else(|e| if install_dir.join("WinDivert64.sys").exists() { Ok(()) } else { Err(e) });
 
     progress(
         60,
@@ -1428,7 +1491,7 @@ fn run_install(
         78,
         tr(lang, "Создание ярлыков...", "Creating shortcuts..."),
     );
-    let _ = create_shortcuts(&exe_dst, opts.desktop_shortcut);
+    let _ = create_shortcuts(&exe_dst, opts.desktop_shortcut, opts.start_menu_shortcut);
 
     if admin {
         progress(
@@ -1482,6 +1545,15 @@ fn run_install(
 }
 
 fn write_payload_over(dst: &Path, data: &[u8]) -> std::io::Result<()> {
+    if let Ok(meta) = std::fs::metadata(dst) {
+        if meta.len() == data.len() as u64 {
+            if let Ok(existing) = std::fs::read(dst) {
+                if existing == data {
+                    return Ok(());
+                }
+            }
+        }
+    }
     if std::fs::write(dst, data).is_ok() {
         return Ok(());
     }
@@ -1497,14 +1569,16 @@ fn write_payload_over(dst: &Path, data: &[u8]) -> std::io::Result<()> {
     }
 }
 
-fn create_shortcuts(exe: &Path, include_desktop: bool) -> anyhow::Result<()> {
+fn create_shortcuts(exe: &Path, include_desktop: bool, include_start_menu: bool) -> anyhow::Result<()> {
     let mut targets = Vec::new();
-    if let Some(roaming) = dirs::config_dir() {
-        targets.push(
-            roaming
-                .join(r"Microsoft\Windows\Start Menu\Programs")
-                .join("BLOKIROVKA.lnk"),
-        );
+    if include_start_menu {
+        if let Some(roaming) = dirs::config_dir() {
+            targets.push(
+                roaming
+                    .join(r"Microsoft\Windows\Start Menu\Programs")
+                    .join("BLOKIROVKA.lnk"),
+            );
+        }
     }
     if include_desktop {
         if let Some(desktop) = dirs::desktop_dir() {
@@ -1536,18 +1610,31 @@ fn quote(s: &str) -> String {
     s.replace('\'', "''")
 }
 
-fn relaunch_wizard_as_admin(opts: &InstallOpts) -> anyhow::Result<()> {
+fn relaunch_wizard_as_admin(hwnd: HWND, opts: &InstallOpts) -> anyhow::Result<()> {
     let self_exe = std::env::current_exe()?;
     let lang_arg = if opts.lang == Lang::En { "--lang-en" } else { "--lang-ru" };
     let auto_arg = if opts.autostart { "--autostart" } else { "--no-autostart" };
     let desk_arg = if opts.desktop_shortcut { "--desktop" } else { "--no-desktop" };
-    let args = format!("--wizard-install {lang_arg} {auto_arg} {desk_arg}");
-    let script = format!(
-        "Start-Process -FilePath '{}' -ArgumentList '{}' -Verb RunAs",
-        quote(&self_exe.display().to_string()),
-        args
-    );
-    run_encoded_ps(&script)
+    let start_arg = if opts.start_menu_shortcut { "--start-menu" } else { "--no-start-menu" };
+    let args = format!("--wizard-install {lang_arg} {auto_arg} {desk_arg} {start_arg}");
+
+    let op_w = wide("runas");
+    let exe_w = wide(&self_exe.display().to_string());
+    let args_w = wide(&args);
+    let rc = unsafe {
+        ShellExecuteW(
+            hwnd,
+            op_w.as_ptr(),
+            exe_w.as_ptr(),
+            args_w.as_ptr(),
+            std::ptr::null(),
+            SW_SHOW as i32,
+        )
+    };
+    if rc <= 32 {
+        anyhow::bail!("ShellExecuteW runas вернул {rc}");
+    }
+    Ok(())
 }
 
 fn run_encoded_ps(script: &str) -> anyhow::Result<()> {
@@ -1736,6 +1823,7 @@ fn main() {
             lang: Lang::Ru,
             autostart: !args.iter().any(|a| a == "--no-autostart"),
             desktop_shortcut: !args.iter().any(|a| a == "--no-shortcuts"),
+            start_menu_shortcut: !args.iter().any(|a| a == "--no-shortcuts"),
             launch_after: !args.iter().any(|a| a == "--no-launch"),
         };
         if let Ok(exe) = run_install(&install_dir, &opts, admin, |_, _| {}) {
@@ -1764,6 +1852,7 @@ fn main() {
             },
             autostart: !args.iter().any(|a| a == "--no-autostart"),
             desktop_shortcut: !args.iter().any(|a| a == "--no-desktop"),
+            start_menu_shortcut: !args.iter().any(|a| a == "--no-start-menu"),
             launch_after: true,
         };
         run_setup_wizard(install_dir, opts, WizardPage::Installing, admin, scale);

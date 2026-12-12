@@ -59,7 +59,7 @@ fn embed_icon() {
         .display()
         .to_string()
         .replace('\\', "/");
-    let pkg_ver = std::env::var("CARGO_PKG_VERSION").unwrap_or_else(|_| "0.2.0".into());
+    let pkg_ver = std::env::var("CARGO_PKG_VERSION").unwrap_or_else(|_| "0.2.1".into());
     let mut nums = pkg_ver
         .split('.')
         .map(|s| s.parse::<u16>().unwrap_or(0));
