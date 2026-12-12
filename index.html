@@ -180,8 +180,8 @@ body.warping #lockAura { opacity: 0 !important; }
   display: inline-flex;
   align-items: center;
   gap: 8px;
-  height: 38px;
-  padding: 0 18px;
+  height: 36px;
+  padding: 0 16px;
   border-radius: 999px;
   background: #fff;
   color: #08090C;
@@ -199,17 +199,22 @@ body.warping #lockAura { opacity: 0 !important; }
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  height: 32px;
-  padding: 0 13px;
+  height: 36px;
+  padding: 0 15px;
   border-radius: 999px;
   background: rgba(255, 255, 255, 0.05);
   border: none;
   color: var(--dim);
-  font-size: 12px;
+  font-size: 13px;
   font-weight: 600;
   letter-spacing: 0.02em;
   transition: color 0.2s, background 0.2s;
   white-space: nowrap;
+}
+#btnLang {
+  height: 26px;
+  padding: 0 9px;
+  font-size: 11px;
 }
 .hdr-chip:hover { color: var(--txt); background: rgba(255, 255, 255, 0.11); }
 .hdr-chip.on { background: rgba(126, 224, 164, 0.14); color: var(--g); }
@@ -1025,7 +1030,7 @@ body.simple-mode .scur { display: none !important; }
 .auto-rows { display: flex; flex-direction: column; gap: 10px; }
 .arow {
   display: grid;
-  grid-template-columns: 235px 1fr 265px;
+  grid-template-columns: 185px 1fr 315px;
   align-items: center;
   gap: 18px;
   padding: 14px 20px;
@@ -1054,17 +1059,18 @@ body.simple-mode .scur { display: none !important; }
 .morph-state {
   position: absolute;
   inset: 0;
-  padding: 0 15px;
+  padding: 0 14px;
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 8px;
+  white-space: nowrap;
   transition: transform 0.42s var(--ease), opacity 0.36s var(--ease), filter 0.36s var(--ease);
 }
-.morph-before { color: var(--dim); font-size: 13px; font-weight: 500; transform: translateY(0); opacity: 1; }
+.morph-before { color: var(--dim); font-size: 12.5px; font-weight: 500; transform: translateY(0); opacity: 1; }
 .morph-after { transform: translateY(100%); opacity: 0; filter: blur(4px); }
-.morph-after b { font-size: 13.5px; color: var(--txt); }
-.morph-after span { font-family: var(--mono); font-size: 11.5px; color: var(--g); }
+.morph-after b { font-size: 13px; color: var(--txt); }
+.morph-after span { font-family: var(--mono); font-size: 11px; color: var(--g); }
 .arow.on .morph-before { transform: translateY(-100%); opacity: 0; filter: blur(4px); }
 .arow.on .morph-after { transform: translateY(0); opacity: 1; filter: blur(0); }
 
@@ -1104,7 +1110,7 @@ body.simple-mode .scur { display: none !important; }
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding-bottom: 12px;
+  padding: 0 16px 12px;
   border-bottom: 1px solid var(--line);
   font-size: 13px;
 }
@@ -1151,7 +1157,7 @@ body.simple-mode .scur { display: none !important; }
   flex-direction: column;
   gap: 10px;
 }
-.gm-bar-row { display: grid; grid-template-columns: 148px 1fr 64px; align-items: center; gap: 12px; font-size: 12px; }
+.gm-bar-row { display: grid; grid-template-columns: 174px 1fr 56px; align-items: center; gap: 12px; font-size: 12px; white-space: nowrap; }
 .gm-bar-track { height: 8px; border-radius: 99px; background: #181C24; overflow: hidden; }
 .gm-bar-bad { height: 100%; width: 88%; background: #E05252; border-radius: 99px; }
 .gm-bar-good { height: 100%; width: 0%; background: #7EE0A4; border-radius: 99px; transition: width 0.5s var(--ease); }
@@ -1266,7 +1272,6 @@ body.simple-mode .roadmap-sec {
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
   gap: 12px;
-  align-items: end;
 }
 .rm-box {
   padding: 14px 15px;
@@ -1380,7 +1385,7 @@ body.simple-mode .roadmap-sec {
   flex-direction: column;
   align-items: flex-start;
   padding-left: 16px;
-  gap: 8px;
+  gap: 22px;
 }
 .rm-tick::before {
   content: "";
@@ -2197,6 +2202,9 @@ bottomShade.position.set(0, -6, 3);
 scene.add(bottomShade);
 var lockGroup = new THREE.Group();
 scene.add(lockGroup);
+var lockInner = new THREE.Group();
+lockInner.position.y = 0.19;
+lockGroup.add(lockInner);
 var lockMat = new THREE.MeshStandardMaterial({ color: 0xf4f6fa, roughness: 0.28, metalness: 0.08 });
 function roundedRectShape(w, h, r) {
 var s = new THREE.Shape();
@@ -2231,7 +2239,7 @@ depth: 0.48, bevelEnabled: true, bevelThickness: 0.06, bevelSize: bev, bevelSegm
 bodyGeo.center();
 var bodyMesh = new THREE.Mesh(bodyGeo, lockMat);
 bodyMesh.position.set(0, -0.672, 0);
-lockGroup.add(bodyMesh);
+lockInner.add(bodyMesh);
 var shackleCurve = new THREE.CatmullRomCurve3([
 new THREE.Vector3(-0.688, -0.260, 0),
 new THREE.Vector3(-0.697, -0.094, 0),
@@ -2244,10 +2252,10 @@ new THREE.Vector3( 0.313,  0.625, 0),
 new THREE.Vector3( 0.441,  0.509, 0)
 ]);
 var tubeR = 0.164;
-lockGroup.add(new THREE.Mesh(new THREE.TubeGeometry(shackleCurve, 96, tubeR, 28, false), lockMat));
+lockInner.add(new THREE.Mesh(new THREE.TubeGeometry(shackleCurve, 96, tubeR, 28, false), lockMat));
 var tipCap = new THREE.Mesh(new THREE.SphereGeometry(tubeR, 24, 24), lockMat);
 tipCap.position.set(0.441, 0.509, 0);
-lockGroup.add(tipCap);
+lockInner.add(tipCap);
 var W = window.innerWidth, H = window.innerHeight;
 function isMob() { return W <= 860; }
 function onResize() {
