@@ -1228,260 +1228,135 @@ body.simple-mode .scur { display: none !important; }
 .roadmap-sec {
   position: relative;
   z-index: 15;
-  max-width: 1180px;
-  margin: 0 auto;
-  padding: 28px clamp(18px, 4vw, 48px) 92px;
+  max-width: 1140px;
+  margin: -4vh auto 0;
+  padding: 0 clamp(18px, 4vw, 48px) 36px;
 }
-.roadmap-wrap {
-  position: relative;
-  overflow: hidden;
-  padding: clamp(24px, 3.2vw, 38px);
-  border-radius: 28px;
-  background:
-    radial-gradient(680px 320px at 14% -8%, rgba(71, 224, 160, 0.13), transparent 65%),
-    radial-gradient(520px 280px at 88% 110%, rgba(76, 154, 224, 0.08), transparent 65%),
-    #11151E;
-  border: 1px solid rgba(255, 255, 255, 0.08);
-  box-shadow: 0 28px 70px rgba(0, 0, 0, 0.45), inset 0 1px 0 rgba(255, 255, 255, 0.06);
+body.simple-mode .roadmap-sec {
+  margin-top: 0 !important;
+  padding-top: 12px !important;
 }
-.roadmap-head {
-  display: flex;
-  justify-content: space-between;
-  align-items: flex-end;
-  gap: 16px;
-  flex-wrap: wrap;
-  margin-bottom: 28px;
+.rm-bar {
+  padding: 20px 26px 22px;
+  border-radius: 22px;
+  background: var(--s1);
+  border: 1px solid var(--line);
 }
-.roadmap-eyebrow {
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  font-family: var(--mono);
-  font-size: 11.5px;
+.rm-label {
+  font-size: 11px;
+  font-weight: 700;
   letter-spacing: 0.14em;
   text-transform: uppercase;
-  color: var(--g);
-  margin-bottom: 8px;
-}
-.roadmap-eyebrow i {
-  width: 7px;
-  height: 7px;
-  border-radius: 50%;
-  background: var(--g);
-  box-shadow: 0 0 12px var(--g);
-}
-.roadmap-head h2 {
-  font-size: clamp(26px, 3.2vw, 36px);
-  font-weight: 800;
-  letter-spacing: -0.03em;
-  margin: 0;
-}
-.roadmap-head p {
-  font-size: 14.5px;
-  color: var(--dim);
-  margin: 6px 0 0;
-}
-.roadmap-span-pill {
-  font-family: var(--mono);
-  font-size: 12px;
-  color: var(--dim);
-  padding: 7px 14px;
-  border-radius: 999px;
-  background: rgba(255, 255, 255, 0.04);
-  border: 1px solid rgba(255, 255, 255, 0.08);
-}
-.rm-grid {
-  display: grid;
-  grid-template-columns: repeat(5, minmax(0, 1fr));
-  gap: 12px;
-  position: relative;
-}
-.rm-card {
-  position: relative;
-  display: flex;
-  flex-direction: column;
-  gap: 12px;
-  padding: 18px 16px 16px;
-  border-radius: 20px;
-  background: rgba(11, 13, 18, 0.86);
-  border: 1px solid rgba(255, 255, 255, 0.07);
-  transition: transform 0.35s var(--ease), border-color 0.35s var(--ease), box-shadow 0.35s var(--ease), background 0.35s var(--ease);
-  cursor: pointer;
-}
-.rm-card:hover,
-.rm-card.is-active {
-  transform: translateY(-5px);
-  background: rgba(16, 22, 30, 0.96);
-  border-color: rgba(71, 224, 160, 0.42);
-  box-shadow: 0 18px 36px rgba(0, 0, 0, 0.36), 0 0 28px rgba(71, 224, 160, 0.11);
-}
-.rm-card-top {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-}
-.rm-ico {
-  width: 34px;
-  height: 34px;
-  border-radius: 11px;
-  display: grid;
-  place-items: center;
-  background: rgba(255, 255, 255, 0.04);
-  border: 1px solid rgba(255, 255, 255, 0.07);
-  color: var(--dim);
-  transition: background 0.3s var(--ease), color 0.3s var(--ease), border-color 0.3s var(--ease);
-}
-.rm-card.is-next .rm-ico,
-.rm-card:hover .rm-ico,
-.rm-card.is-active .rm-ico {
-  background: var(--gbg);
-  border-color: var(--gline);
-  color: var(--g);
-}
-.rm-ico .ic { font-size: 17px; }
-.rm-badge {
-  font-family: var(--mono);
-  font-size: 10.5px;
   color: var(--mut);
-  padding: 4px 9px;
-  border-radius: 999px;
-  background: rgba(255, 255, 255, 0.04);
-  border: 1px solid rgba(255, 255, 255, 0.07);
-  white-space: nowrap;
+  margin-bottom: 18px;
 }
-.rm-card.is-next .rm-badge {
-  color: var(--g);
-  background: var(--gbg);
-  border-color: var(--gline);
-}
-.rm-date-mob {
-  display: none;
-  font-family: var(--mono);
-  font-size: 11.5px;
-  font-weight: 600;
-  color: var(--g);
-}
-.rm-card h3 {
-  font-size: 16px;
-  font-weight: 700;
-  letter-spacing: -0.015em;
-  color: var(--txt);
-  margin: 0;
-}
-.rm-card p {
-  font-size: 12.5px;
-  color: var(--dim);
-  line-height: 1.5;
-  margin: 0;
-  flex: 1;
-}
-.rm-tags {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
-  margin-top: 2px;
-}
-.rm-tags span {
-  font-family: var(--mono);
-  font-size: 10.5px;
-  color: var(--dim);
-  padding: 3px 8px;
-  border-radius: 7px;
-  background: rgba(255, 255, 255, 0.035);
-  border: 1px solid rgba(255, 255, 255, 0.06);
-}
-.rm-axis {
+.rm-timeline {
   position: relative;
-  margin-top: 26px;
-  padding-top: 18px;
 }
-.rm-track-line {
-  position: relative;
+.rm-rail {
+  position: absolute;
+  left: 10%;
+  right: 10%;
+  top: 43px;
   height: 2px;
   border-radius: 99px;
-  background: rgba(255, 255, 255, 0.1);
-  margin: 0 calc(10% - 6px);
+  background: var(--line);
+  pointer-events: none;
 }
-.rm-track-fill {
-  position: absolute;
-  left: 0;
-  top: 0;
-  bottom: 0;
+.rm-rail-fill {
+  height: 100%;
   width: 0%;
   border-radius: 99px;
-  background: linear-gradient(90deg, var(--g), #4C9AE0);
-  box-shadow: 0 0 14px rgba(71, 224, 160, 0.55);
-  transition: width 0.4s var(--ease);
+  background: var(--g);
+  transition: width 0.35s var(--ease);
 }
-.rm-dates-row {
+.rm-steps {
   display: grid;
   grid-template-columns: repeat(5, minmax(0, 1fr));
-  gap: 12px;
-  margin-top: -10px;
+  gap: 8px;
   position: relative;
   z-index: 2;
 }
-.rm-node {
+.rm-step {
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 10px;
+  gap: 13px;
   background: none;
   border: 0;
-  padding: 0;
+  padding: 2px 4px;
   cursor: pointer;
+  color: inherit;
+  font-family: inherit;
+}
+.rm-title {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  height: 22px;
+  line-height: 22px;
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--dim);
+  white-space: nowrap;
+  transition: color 0.25s var(--ease), transform 0.25s var(--ease);
+}
+.rm-title .ic {
+  font-size: 15px;
   color: var(--mut);
-  font-family: var(--mono);
-  transition: color 0.3s var(--ease);
+  transition: color 0.25s var(--ease);
 }
 .rm-dot {
-  width: 18px;
-  height: 18px;
+  width: 14px;
+  height: 14px;
   border-radius: 50%;
-  background: #11151E;
-  border: 2px solid rgba(255, 255, 255, 0.24);
-  display: grid;
-  place-items: center;
-  transition: border-color 0.3s var(--ease), transform 0.3s var(--ease), box-shadow 0.3s var(--ease);
+  background: var(--s1);
+  border: 2px solid rgba(255, 255, 255, 0.22);
+  transition: border-color 0.25s var(--ease), background 0.25s var(--ease), transform 0.25s var(--ease), box-shadow 0.25s var(--ease);
 }
-.rm-dot::after {
-  content: "";
-  width: 6px;
-  height: 6px;
-  border-radius: 50%;
-  background: rgba(255, 255, 255, 0.35);
-  transition: background 0.3s var(--ease), transform 0.3s var(--ease);
+.rm-date {
+  font-family: var(--mono);
+  font-size: 12.5px;
+  font-weight: 500;
+  color: var(--mut);
+  transition: color 0.25s var(--ease);
 }
-.rm-node.is-active .rm-dot,
-.rm-node:hover .rm-dot {
-  border-color: var(--g);
-  transform: scale(1.14);
-  box-shadow: 0 0 16px rgba(71, 224, 160, 0.45);
+.rm-step.is-active .rm-title,
+.rm-step:hover .rm-title {
+  color: var(--txt);
+  transform: translateY(-1px);
 }
-.rm-node.is-active .rm-dot::after,
-.rm-node:hover .rm-dot::after {
-  background: var(--g);
-}
-.rm-node-lbl {
-  font-size: 13px;
-  font-weight: 600;
-  letter-spacing: 0.02em;
-  color: var(--dim);
-  transition: color 0.3s var(--ease);
-}
-.rm-node.is-active .rm-node-lbl,
-.rm-node:hover .rm-node-lbl {
+.rm-step.is-active .rm-title .ic,
+.rm-step:hover .rm-title .ic {
   color: var(--g);
 }
-@media (max-width: 980px) {
-  .rm-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .rm-axis { display: none; }
-  .rm-date-mob { display: inline-block; }
+.rm-step.is-active .rm-dot,
+.rm-step:hover .rm-dot {
+  border-color: var(--g);
+  background: var(--g);
+  transform: scale(1.15);
+  box-shadow: 0 0 12px rgba(126, 224, 164, 0.45);
 }
-@media (max-width: 620px) {
-  .roadmap-wrap { padding: 20px; border-radius: 22px; }
-  .rm-grid { grid-template-columns: 1fr; }
+.rm-step.is-active .rm-date,
+.rm-step:hover .rm-date {
+  color: var(--g);
+}
+@media (max-width: 860px), (max-height: 760px) {
+  .roadmap-sec { margin-top: 0; }
+}
+@media (max-width: 740px) {
+  .rm-bar { padding: 18px 18px; border-radius: 20px; }
+  .rm-rail { display: none; }
+  .rm-steps { grid-template-columns: 1fr; gap: 10px; }
+  .rm-step {
+    flex-direction: row;
+    justify-content: space-between;
+    padding: 10px 14px;
+    border-radius: 14px;
+    background: var(--s2);
+  }
+  .rm-dot { order: -1; flex-shrink: 0; }
+  .rm-title { margin-right: auto; margin-left: 6px; transform: none !important; }
 }
 
 /* =========================================================
@@ -1925,131 +1800,72 @@ body.simple-mode .scur { display: none !important; }
           </div>
         </div>
       </div>
-      <footer class="foot-bar">
-        <div class="foot-brand">
-          <span class="foot-word">BLOKIROVKA</span>
-          <span class="foot-meta">Открытый исходный код · MIT · Windows 10 / 11</span>
-        </div>
-        <div class="foot-links">
-          <a class="foot-pill" href="https://t.me/BLOKIROVKA_APP" target="_blank" rel="noopener">
-            <svg class="ic" viewBox="0 0 24 24"><path d="m22 2-7 20-4-9-9-4Z"/><path d="M22 2 11 13"/></svg>
-            <span>Telegram</span>
-          </a>
-          <a class="foot-pill" href="https://discord.gg/B86BVyqn6D" target="_blank" rel="noopener">
-            <svg class="ic" viewBox="0 0 24 24"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>
-            <span>Discord</span>
-          </a>
-          <a class="foot-pill" href="https://github.com/dyr00l/BLOKIROVKA" target="_blank" rel="noopener">
-            <svg class="ic" viewBox="0 0 24 24"><path d="M15 22v-4a4.8 4.8 0 0 0-1-3.5c3 0 6-2 6-5.5.08-1.25-.27-2.48-1-3.5.28-1.15.28-2.35 0-3.5 0 0-1 0-3 1.5-2.64-.5-5.36-.5-8 0C6 2 5 2 5 2c-.3 1.15-.3 2.35 0 3.5A5.403 5.403 0 0 0 4 9c0 3.5 3 5.5 6 5.5-.39.49-.68 1.05-.85 1.65-.17.6-.22 1.23-.15 1.85v4"/><path d="M9 18c-4.51 2-5-2-7-2"/></svg>
-            <span>GitHub</span>
-          </a>
-          <a class="foot-pill issue" href="https://github.com/dyr00l/BLOKIROVKA/issues/new/choose" target="_blank" rel="noopener">
-            <svg class="ic" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/></svg>
-            <span>Сообщить об ошибке</span>
-          </a>
-        </div>
-      </footer>
     </div>
   </div>
 </section>
 
 <!-- =========================================================
-     STAGE 8 (#roadmap): ROADMAP
+     STAGE 8 (#roadmap): MINIMAL ROADMAP + FOOTER
      ========================================================= -->
 <section class="roadmap-sec" id="roadmap">
-  <div class="roadmap-wrap">
-    <div class="roadmap-head">
-      <div>
-        <div class="roadmap-eyebrow"><i></i><span>Дорожная карта</span></div>
-        <h2>Планы развития</h2>
-        <p>Куда движется BLOKIROVKA в 2026 и 2027 году.</p>
-      </div>
-      <div class="roadmap-span-pill">Dec 2026 · Q3 2027</div>
-    </div>
-
-    <div class="rm-grid" id="rmGrid">
-      <article class="rm-card is-next is-active" data-rm-idx="0">
-        <div class="rm-card-top">
-          <div class="rm-ico"><svg class="ic" viewBox="0 0 24 24"><rect x="7" y="2" width="10" height="20" rx="2"/><path d="M12 18h.01"/></svg></div>
-          <span class="rm-badge">Следующий шаг</span>
-        </div>
-        <span class="rm-date-mob">Дек 2026</span>
-        <h3>Android app</h3>
-        <p>Нативное приложение для Android: VPN-подписки, встроенный обход DPI и быстрый запуск в один тап.</p>
-        <div class="rm-tags"><span>Android</span><span>VPN + DPI</span></div>
-      </article>
-
-      <article class="rm-card" data-rm-idx="1">
-        <div class="rm-card-top">
-          <div class="rm-ico"><svg class="ic" viewBox="0 0 24 24"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10Z"/></svg></div>
-          <span class="rm-badge">В разработке</span>
-        </div>
-        <span class="rm-date-mob">Янв 2027</span>
-        <h3>Поддержка WARP</h3>
-        <p>Встроенный WARP и импорт конфигов AmneziaWG и WireGuard как готовый резервный маршрут.</p>
-        <div class="rm-tags"><span>WARP</span><span>AmneziaWG</span></div>
-      </article>
-
-      <article class="rm-card" data-rm-idx="2">
-        <div class="rm-card-top">
-          <div class="rm-ico"><svg class="ic" viewBox="0 0 24 24"><path d="M12 20V10"/><path d="M18 20V4"/><path d="M6 20v-4"/></svg></div>
-          <span class="rm-badge">В планах</span>
-        </div>
-        <span class="rm-date-mob">Q1 2027</span>
-        <h3>Умные правила и ISP Doctor</h3>
-        <p>Правила по .exe для игр и программ, автопроверка DNS/DoH/TLS и live-график пинга.</p>
-        <div class="rm-tags"><span>Process Rules</span><span>ISP Doctor</span></div>
-      </article>
-
-      <article class="rm-card" data-rm-idx="3">
-        <div class="rm-card-top">
-          <div class="rm-ico"><svg class="ic" viewBox="0 0 24 24"><rect x="2" y="4" width="20" height="14" rx="2"/><path d="M2 20h20"/></svg></div>
-          <span class="rm-badge">В планах</span>
-        </div>
-        <span class="rm-date-mob">Q2 2027</span>
-        <h3>macOS</h3>
-        <p>Нативное приложение для macOS в меню-баре с раздельным туннелированием и поддержкой подписок.</p>
-        <div class="rm-tags"><span>Apple Silicon</span><span>Menu Bar</span></div>
-      </article>
-
-      <article class="rm-card" data-rm-idx="4">
-        <div class="rm-card-top">
-          <div class="rm-ico"><svg class="ic" viewBox="0 0 24 24"><polyline points="4 17 10 11 4 5"/><line x1="12" y1="19" x2="20" y2="19"/></svg></div>
-          <span class="rm-badge">В планах</span>
-        </div>
-        <span class="rm-date-mob">Q3 2027</span>
-        <h3>Linux</h3>
-        <p>Нативный клиент для Linux с иконкой в трее, профилями VPN и гибким обходом ограничений.</p>
-        <div class="rm-tags"><span>AppImage</span><span>Wayland / X11</span></div>
-      </article>
-    </div>
-
-    <div class="rm-axis" aria-label="Таймлайн обновлений">
-      <div class="rm-track-line"><div class="rm-track-fill" id="rmTrackFill"></div></div>
-      <div class="rm-dates-row">
-        <button type="button" class="rm-node is-active" data-rm-idx="0">
+  <div class="rm-bar">
+    <div class="rm-label">Roadmap</div>
+    <div class="rm-timeline">
+      <div class="rm-rail"><div class="rm-rail-fill" id="rmTrackFill"></div></div>
+      <div class="rm-steps">
+        <button type="button" class="rm-step is-active" data-rm-idx="0">
+          <span class="rm-title"><svg class="ic" viewBox="0 0 24 24"><rect x="7" y="2" width="10" height="20" rx="2"/><path d="M12 18h.01"/></svg><span>Android</span></span>
           <span class="rm-dot"></span>
-          <span class="rm-node-lbl">Дек 2026</span>
+          <span class="rm-date">Дек 2026</span>
         </button>
-        <button type="button" class="rm-node" data-rm-idx="1">
+        <button type="button" class="rm-step" data-rm-idx="1">
+          <span class="rm-title"><svg class="ic" viewBox="0 0 24 24"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10Z"/></svg><span>Поддержка WARP</span></span>
           <span class="rm-dot"></span>
-          <span class="rm-node-lbl">Янв 2027</span>
+          <span class="rm-date">Янв 2027</span>
         </button>
-        <button type="button" class="rm-node" data-rm-idx="2">
+        <button type="button" class="rm-step" data-rm-idx="2">
+          <span class="rm-title"><svg class="ic" viewBox="0 0 24 24"><path d="M12 20V10"/><path d="M18 20V4"/><path d="M6 20v-4"/></svg><span>Правила для .exe</span></span>
           <span class="rm-dot"></span>
-          <span class="rm-node-lbl">Q1 2027</span>
+          <span class="rm-date">Q1 2027</span>
         </button>
-        <button type="button" class="rm-node" data-rm-idx="3">
+        <button type="button" class="rm-step" data-rm-idx="3">
+          <span class="rm-title"><svg class="ic" viewBox="0 0 24 24"><rect x="2" y="4" width="20" height="14" rx="2"/><path d="M2 20h20"/></svg><span>macOS</span></span>
           <span class="rm-dot"></span>
-          <span class="rm-node-lbl">Q2 2027</span>
+          <span class="rm-date">Q2 2027</span>
         </button>
-        <button type="button" class="rm-node" data-rm-idx="4">
+        <button type="button" class="rm-step" data-rm-idx="4">
+          <span class="rm-title"><svg class="ic" viewBox="0 0 24 24"><polyline points="4 17 10 11 4 5"/><line x1="12" y1="19" x2="20" y2="19"/></svg><span>Linux</span></span>
           <span class="rm-dot"></span>
-          <span class="rm-node-lbl">Q3 2027</span>
+          <span class="rm-date">Q3 2027</span>
         </button>
       </div>
     </div>
   </div>
+
+  <footer class="foot-bar">
+    <div class="foot-brand">
+      <span class="foot-word">BLOKIROVKA</span>
+      <span class="foot-meta">Открытый исходный код · MIT · Windows 10 / 11</span>
+    </div>
+    <div class="foot-links">
+      <a class="foot-pill" href="https://t.me/BLOKIROVKA_APP" target="_blank" rel="noopener">
+        <svg class="ic" viewBox="0 0 24 24"><path d="m22 2-7 20-4-9-9-4Z"/><path d="M22 2 11 13"/></svg>
+        <span>Telegram</span>
+      </a>
+      <a class="foot-pill" href="https://discord.gg/B86BVyqn6D" target="_blank" rel="noopener">
+        <svg class="ic" viewBox="0 0 24 24"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>
+        <span>Discord</span>
+      </a>
+      <a class="foot-pill" href="https://github.com/dyr00l/BLOKIROVKA" target="_blank" rel="noopener">
+        <svg class="ic" viewBox="0 0 24 24"><path d="M15 22v-4a4.8 4.8 0 0 0-1-3.5c3 0 6-2 6-5.5.08-1.25-.27-2.48-1-3.5.28-1.15.28-2.35 0-3.5 0 0-1 0-3 1.5-2.64-.5-5.36-.5-8 0C6 2 5 2 5 2c-.3 1.15-.3 2.35 0 3.5A5.403 5.403 0 0 0 4 9c0 3.5 3 5.5 6 5.5-.39.49-.68 1.05-.85 1.65-.17.6-.22 1.23-.15 1.85v4"/><path d="M9 18c-4.51 2-5-2-7-2"/></svg>
+        <span>GitHub</span>
+      </a>
+      <a class="foot-pill issue" href="https://github.com/dyr00l/BLOKIROVKA/issues/new/choose" target="_blank" rel="noopener">
+        <svg class="ic" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/></svg>
+        <span>Сообщить об ошибке</span>
+      </a>
+    </div>
+  </footer>
 </section>
 
 </div><!-- /#pageWrap -->
@@ -2090,7 +1906,7 @@ if (secId === 'auto') return top + span * 0.50;
 if (secId === 'smartpick') return top + span * 0.55;
 if (secId === 'gamemode') return top + span * 0.44;
 if (secId === 'download') return top + span * 0.48;
-if (secId === 'roadmap') return Math.max(0, top - 86);
+if (secId === 'roadmap') return Math.max(0, document.documentElement.scrollHeight - window.innerHeight);
 return top + span * 0.34;
 }
 function warpToSection(secId, pushHash) {
@@ -2157,6 +1973,9 @@ var el = document.getElementById(SEC_IDS[i]);
 if (el && el.getBoundingClientRect().top <= window.innerHeight * 0.45) {
 best = SEC_IDS[i];
 }
+}
+if (window.scrollY + window.innerHeight >= document.documentElement.scrollHeight - 48) {
+best = 'roadmap';
 }
 $$('.hdr-link').forEach(function (l) { l.classList.toggle('on', l.dataset.jumpSec === best); });
 if (best !== lastHashId) {
@@ -2321,7 +2140,7 @@ var stList = [
 { tr: $('#download'), sticky: $('#download .pin-sticky'), stage: $('#dlStage'), tile: $('#dlLockTile') }
 ].map(function (it) {
 var r = it.tr.getBoundingClientRect();
-var stTop = Math.max(0, r.top) + Math.min(0, r.top + it.tr.offsetHeight - H);
+var stTop = it.sticky ? it.sticky.getBoundingClientRect().top : (Math.max(0, r.top) + Math.min(0, r.top + it.tr.offsetHeight - H));
 var tr = it.tile.getBoundingClientRect();
 return {
 tr: it.tr,
@@ -2412,15 +2231,9 @@ break;
 }
 }
 if (!pose) {
-var pastDl = Math.max(0, sY - (stages[4].absTop + stages[4].span));
-if (pastDl > 0) {
 var dlRect = stages[4].tile.getBoundingClientRect();
 pose = { x: dlRect.left + dlRect.width / 2, y: dlRect.top + dlRect.height / 2, size: dlRect.width, rotY: Math.PI * 14, rotX: 0, rotZ: 0, settled: true };
-immediateSnapPose = true;
-} else {
-var T4 = stages[4].T;
-pose = { x: T4.x, y: T4.y, size: T4.w, rotY: Math.PI * 14, rotX: 0, rotZ: 0, settled: true };
-}
+if (sY > stages[4].absTop + stages[4].span) immediateSnapPose = true;
 }
 sx = pose.x; sy = pose.y; tilePx = pose.size; rotY = pose.rotY; rotX = pose.rotX; rotZ = pose.rotZ;
 aura = pose.settled ? 0.25 : 0.45;
@@ -3292,20 +3105,10 @@ var EN_MAP = {
   'Архив без установки: распакуй в любую папку и запускай': 'No setup needed: extract anywhere and run',
   'История версий': 'Version History',
   'Дорожная карта': 'Roadmap',
-  'Планы развития': 'Development Roadmap',
-  'Куда движется BLOKIROVKA в 2026 и 2027 году.': 'Where BLOKIROVKA is heading in 2026 and 2027.',
-  'Следующий шаг': 'Next up',
-  'В разработке': 'In progress',
   'Дек 2026': 'Dec 2026',
   'Янв 2027': 'Jan 2027',
-  'Нативное приложение для Android: VPN-подписки, встроенный обход DPI и быстрый запуск в один тап.': 'Native Android app with VPN subscriptions, built-in DPI bypass, and one-tap launch.',
   'Поддержка WARP': 'WARP Support',
-  'Встроенный WARP и импорт конфигов AmneziaWG и WireGuard как готовый резервный маршрут.': 'Built-in WARP plus AmneziaWG and WireGuard config import as a ready fallback route.',
-  'Умные правила и ISP Doctor': 'Process Rules & ISP Doctor',
-  'Правила по .exe для игр и программ, автопроверка DNS/DoH/TLS и live-график пинга.': 'Per-.exe rules for games and apps, auto DNS/DoH/TLS checks, and live ping graph.',
-  'Нативное приложение для macOS в меню-баре с раздельным туннелированием и поддержкой подписок.': 'Native macOS menu bar app with split tunneling and subscription support.',
-  'Нативный клиент для Linux с иконкой в трее, профилями VPN и гибким обходом ограничений.': 'Native Linux client with system tray icon, VPN profiles, and flexible bypass.',
-  'В планах': 'Planned',
+  'Правила для .exe': 'Per-app Rules',
   'новая': 'latest',
   'Открытый исходный код · MIT · Windows 10 / 11': 'Open Source · MIT · Windows 10 / 11',
   'Сообщить об ошибке': 'Report an Issue',
@@ -3633,15 +3436,13 @@ $$('#simpleTutTabs .simple-tab').forEach(function (b) {
   });
 });
 
-var rmCards = $$('.rm-card[data-rm-idx]');
-var rmNodes = $$('.rm-node[data-rm-idx]');
+var rmSteps = $$('.rm-step[data-rm-idx]');
 var rmFill = $('#rmTrackFill');
 function setActiveRm(idx) {
-  rmCards.forEach(function (c, i) { c.classList.toggle('is-active', i === idx); });
-  rmNodes.forEach(function (n, i) { n.classList.toggle('is-active', i === idx); });
+  rmSteps.forEach(function (s, i) { s.classList.toggle('is-active', i <= idx); });
   if (rmFill) rmFill.style.width = (idx * 25) + '%';
 }
-rmCards.concat(rmNodes).forEach(function (el) {
+rmSteps.forEach(function (el) {
   var idx = parseInt(el.dataset.rmIdx, 10) || 0;
   el.addEventListener('mouseenter', function () { setActiveRm(idx); });
   el.addEventListener('click', function () { setActiveRm(idx); });
