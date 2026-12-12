@@ -206,7 +206,7 @@ impl App {
                     crate::ui::widgets::spinner(ui, 13.0, crate::theme::text_faint());
                     ui.add_space(6.0);
                     ui.label(
-                        egui::RichText::new("проверяю сеть…")
+                        egui::RichText::new(crate::i18n::tr("проверяю сеть…"))
                             .size(11.5)
                             .color(crate::theme::text_faint()),
                     );
@@ -219,8 +219,9 @@ impl App {
                 crate::ui::widgets::spinner(ui, 13.0, danger);
                 ui.add_space(6.0);
             }
+            let cause_txt = crate::i18n::tr(cause.text());
             let button = egui::Button::new(
-                egui::RichText::new(format!("Интернет недоступен · {}", cause.text()))
+                egui::RichText::new(format!("{} · {}", crate::i18n::tr("Интернет недоступен"), cause_txt))
                     .size(11.5)
                     .color(danger),
             )
@@ -231,7 +232,7 @@ impl App {
             let resp = ui
                 .add(button)
                 .on_hover_cursor(egui::CursorIcon::PointingHand)
-                .on_hover_text(match cause {
+                .on_hover_text(crate::i18n::tr(match cause {
                     crate::core::runtime::NetCause::Warp => {
                         "WARP забирает трафик или DNS. Выключите его - остальные сервисы продолжат работать."
                     }
@@ -254,7 +255,7 @@ impl App {
                     crate::core::runtime::NetCause::Unknown => {
                         "Нажмите, чтобы проверить сеть ещё раз."
                     }
-                });
+                }));
             if resp.clicked() {
                 self.handle.send(Command::ProbeNow);
             }
@@ -370,8 +371,8 @@ impl App {
             }
         }
         let state = |sys: &crate::core::runtime::Subsystem, name: &str| match sys.state {
-            crate::core::runtime::SubState::Starting => Some(format!("запускаю {name}…")),
-            crate::core::runtime::SubState::Stopping => Some(format!("останавливаю {name}…")),
+            crate::core::runtime::SubState::Starting => Some(crate::i18n::tr_dyn(&format!("запускаю {name}…")).into_owned()),
+            crate::core::runtime::SubState::Stopping => Some(crate::i18n::tr_dyn(&format!("останавливаю {name}…")).into_owned()),
             _ => None,
         };
         if let Some(text) = state(&snap.vpn, "VPN")
@@ -381,7 +382,7 @@ impl App {
             return Some((text, None, false));
         }
         if snap.bench.running {
-            return Some(("подбираю сервер…".into(), None, false));
+            return Some((crate::i18n::tr("подбираю сервер…").into(), None, false));
         }
         None
     }
@@ -466,13 +467,13 @@ impl App {
                     ui.add_space(22.0);
                     ui.vertical(|ui| {
                         ui.label(
-                            egui::RichText::new("Cloudflare WARP включён · VPN на паузе")
+                            egui::RichText::new(crate::i18n::tr("Cloudflare WARP включён · VPN на паузе"))
                                 .size(12.5)
                                 .color(crate::theme::text()),
                         );
                         ui.label(
                             egui::RichText::new(
-                                "WARP забирает маршруты, и туннели конфликтуют. BLOKIROVKA не выключает WARP сама.",
+                                crate::i18n::tr("WARP забирает маршруты, и туннели конфликтуют. BLOKIROVKA не выключает WARP сама."),
                             )
                             .size(11.0)
                             .color(crate::theme::text_faint()),
@@ -482,7 +483,7 @@ impl App {
                         if ui
                             .add(
                                 egui::Button::new(
-                                    egui::RichText::new("Выключить WARP")
+                                    egui::RichText::new(crate::i18n::tr("Выключить WARP"))
                                         .size(12.0)
                                         .color(crate::theme::on_accent()),
                                 )

@@ -92,7 +92,7 @@ fn params_tab(ui: &mut egui::Ui, ctx: &mut UiCtx) {
             // Что включать при старте: подпись сверху, кнопки под ней.
             ui.add_space(8.0);
             ui.label(
-                egui::RichText::new("Запускать сервисы:")
+                egui::RichText::new(crate::i18n::tr("Запускать сервисы:"))
                     .font(theme::medium(13.5))
                     .color(theme::text_dim()),
             );
@@ -127,7 +127,7 @@ fn params_tab(ui: &mut egui::Ui, ctx: &mut UiCtx) {
                 ui.vertical(|ui| {
                     ui.spacing_mut().item_spacing.y = 2.0;
                     ui.label(
-                        egui::RichText::new("Высокий приоритет автозапуска")
+                        egui::RichText::new(crate::i18n::tr("Высокий приоритет автозапуска"))
                             .font(theme::medium(13.0))
                             .color(theme::text()),
                     );
@@ -232,7 +232,7 @@ fn params_tab(ui: &mut egui::Ui, ctx: &mut UiCtx) {
             divider(ui);
             dirty |= switch(ui, &mut cfg.auto.game_mode.enabled, "Игровой режим").changed();
             ui.label(
-                egui::RichText::new("Не тревожит во время игры")
+                egui::RichText::new(crate::i18n::tr("Не тревожит во время игры"))
                     .size(12.0)
                     .color(theme::text_faint()),
             );
@@ -252,7 +252,7 @@ fn params_tab(ui: &mut egui::Ui, ctx: &mut UiCtx) {
                 )
                 .changed();
                 ui.label(
-                    egui::RichText::new("Защита от вылетов античита (EAC/BattlEye) и скачков пинга")
+                    egui::RichText::new(crate::i18n::tr("Защита от вылетов античита (EAC/BattlEye) и скачков пинга"))
                         .size(12.0)
                         .color(theme::text_faint()),
                 );
@@ -270,7 +270,7 @@ fn params_tab(ui: &mut egui::Ui, ctx: &mut UiCtx) {
             ui.vertical(|ui| {
                 ui.spacing_mut().item_spacing.y = 2.0;
                 ui.label(
-                    egui::RichText::new("sing-box (ядро VPN)")
+                    egui::RichText::new(crate::i18n::tr("sing-box (ядро VPN)"))
                         .font(theme::semibold(14.5))
                         .color(theme::text()),
                 );

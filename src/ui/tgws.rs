@@ -342,7 +342,7 @@ fn settings_tab(ui: &mut egui::Ui, ctx: &mut UiCtx, dirty: &mut bool) {
 
     card(ui, |ui| {
         ui.horizontal(|ui| {
-            ui.label(egui::RichText::new("Локальный порт прокси").size(13.0).color(theme::text()));
+            ui.label(egui::RichText::new(crate::i18n::tr("Локальный порт прокси")).size(13.0).color(theme::text()));
             ui.add_space(10.0);
             *dirty |= ui
                 .add(egui::DragValue::new(&mut cfg.tg.port).range(1024..=65535))

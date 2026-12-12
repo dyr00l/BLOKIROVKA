@@ -470,7 +470,7 @@ pub fn small(ui: &mut Ui, text: impl Into<String>) {
 pub fn pill_plain(ui: &mut Ui, text: impl Into<String>, color: Color32) -> Response {
     let text = text.into();
     let galley = ui.painter().layout_no_wrap(
-        text,
+        crate::i18n::tr_dyn(&text).into_owned(),
         theme::medium(11.0),
         color,
     );
@@ -1221,7 +1221,7 @@ pub fn animated_reveal(ui: &mut Ui, id_salt: impl std::hash::Hash, open: bool, a
 /// Плоская кнопка без градиента (однотонная поверхность + мягкая рамка).
 pub fn flat_action_button(ui: &mut Ui, text: &str, accent: Color32, active: bool) -> bool {
     let galley = ui.painter().layout_no_wrap(
-        text.to_owned(),
+        crate::i18n::tr_dyn(text).into_owned(),
         theme::medium(12.5),
         theme::text(),
     );
@@ -1249,8 +1249,9 @@ pub fn flat_action_button(ui: &mut Ui, text: &str, accent: Color32, active: bool
 pub fn dark_action_button(ui: &mut Ui, text: &str) -> bool {
     let hovered_tmp = false;
     let _ = hovered_tmp;
+    let text_tr = crate::i18n::tr_dyn(text).into_owned();
     let galley_measure = ui.painter().layout_no_wrap(
-        text.to_owned(),
+        text_tr.clone(),
         theme::medium(12.5),
         theme::text(),
     );
@@ -1269,7 +1270,7 @@ pub fn dark_action_button(ui: &mut Ui, text: &str) -> bool {
     let stroke = Stroke::new(1.0_f32, theme::mix(st0.color, st1.color, hov_t));
     let fg = theme::text();
     let galley = ui.painter().layout_no_wrap(
-        text.to_owned(),
+        text_tr,
         theme::medium(12.5),
         fg,
     );
@@ -1292,7 +1293,7 @@ pub fn dark_action_button_busy(ui: &mut Ui, text: &str, busy: bool) -> bool {
     }
     let fg = theme::text_dim();
     let galley = ui.painter().layout_no_wrap(
-        text.to_owned(),
+        crate::i18n::tr_dyn(text).into_owned(),
         theme::medium(12.5),
         fg,
     );
@@ -1411,7 +1412,8 @@ pub fn styled_text_edit(
     width: f32,
     height: f32,
 ) -> Response {
-    let hint_text = egui::RichText::new(hint).color(theme::text_faint().gamma_multiply(0.55));
+    let hint_text = egui::RichText::new(crate::i18n::tr_dyn(hint).as_ref())
+        .color(theme::text_faint().gamma_multiply(0.55));
     ui.add(
         egui::TextEdit::singleline(value)
             .hint_text(hint_text)
@@ -1431,7 +1433,7 @@ pub fn action_button_busy(ui: &mut Ui, text: &str, accent: Color32, filled: bool
     }
     let fg = if filled { theme::on_accent() } else { theme::text_dim() };
     let galley = ui.painter().layout_no_wrap(
-        text.to_owned(),
+        crate::i18n::tr_dyn(text).into_owned(),
         theme::medium(12.5),
         fg,
     );
@@ -2149,8 +2151,12 @@ pub fn check(ui: &mut Ui, value: &mut bool, label: &str) -> Response {
         let (rect, box_resp) = ui.allocate_exact_size(Vec2::splat(18.0), Sense::click());
         let text_color = if enabled { theme::text() } else { theme::text_faint() };
         let text_resp = ui.add(
-            egui::Label::new(egui::RichText::new(label).size(13.0).color(text_color))
-                .sense(Sense::click()),
+            egui::Label::new(
+                egui::RichText::new(crate::i18n::tr_dyn(label).as_ref())
+                    .size(13.0)
+                    .color(text_color),
+            )
+            .sense(Sense::click()),
         );
         let mut resp = box_resp.union(text_resp);
         if enabled && resp.clicked() {
@@ -2213,7 +2219,11 @@ pub fn ping_text_opt(ping: Option<u64>) -> Option<(String, Color32)> {
         } else {
             theme::danger()
         };
-        (format!("{ms} мс"), color)
+        if crate::i18n::is_en() {
+            (format!("{ms} ms"), color)
+        } else {
+            (format!("{ms} мс"), color)
+        }
     })
 }
 
@@ -2277,7 +2287,7 @@ pub fn option_button(ui: &mut Ui, selected: bool, text: &str, min_width: f32) ->
         .ctx()
         .animate_bool_with_time(ui.id().with(("option_btn", text)), selected, 0.14);
     let galley = ui.painter().layout_no_wrap(
-        text.to_owned(),
+        crate::i18n::tr_dyn(text).into_owned(),
         theme::medium(12.5),
         theme::text(),
     );
@@ -2304,7 +2314,7 @@ pub fn option_button(ui: &mut Ui, selected: bool, text: &str, min_width: f32) ->
 
 /// Выделенный закруглённый бейдж «АВТО» для журнала событий.
 pub fn auto_log_badge(ui: &mut Ui) {
-    let text = "АВТО";
+    let text = if crate::i18n::is_en() { "AUTO" } else { "АВТО" };
     let fg = theme::accent();
     let galley = ui.painter().layout_no_wrap(text.to_owned(), theme::semibold(9.5), fg);
     let size = Vec2::new(46.0, 18.0);

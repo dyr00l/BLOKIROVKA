@@ -70,7 +70,9 @@ pub fn body(ui: &mut egui::Ui, ctx: &mut UiCtx) {
     ui.horizontal(|ui| {
         status_dot(ui, health_color(s.health));
         ui.label(
-            egui::RichText::new(format!("общий статус: {}", s.health.label()))
+            egui::RichText::new(
+                crate::i18n::tr_dyn(&format!("общий статус: {}", s.health.label())).into_owned(),
+            )
                 .size(12.5)
                 .color(theme::text_dim()),
         );
@@ -150,7 +152,7 @@ fn chronology_card(ui: &mut egui::Ui, ctx: &mut UiCtx) {
     card(ui, |ui| {
         ui.horizontal(|ui| {
             ui.label(
-                egui::RichText::new("Хронология Auto")
+                egui::RichText::new(crate::i18n::tr("Хронология Auto"))
                     .font(theme::semibold(13.5))
                     .color(theme::text()),
             );
@@ -233,13 +235,13 @@ fn metrics_card(ui: &mut egui::Ui, ctx: &mut UiCtx) {
             let total_mb: f32 = m.app_processes.iter().map(|p| p.mem_mb).sum();
             ui.horizontal(|ui| {
                 ui.label(
-                    egui::RichText::new("Процессы BLOKIROVKA")
+                    egui::RichText::new(crate::i18n::tr("Процессы BLOKIROVKA"))
                         .font(theme::semibold(12.5))
                         .color(theme::text()),
                 );
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                     ui.label(
-                        egui::RichText::new(format!("всего {total_mb:.0} МБ"))
+                        egui::RichText::new(crate::i18n::tr_dyn(&format!("всего {total_mb:.0} МБ")).into_owned())
                             .size(11.5)
                             .color(theme::accent()),
                     );
@@ -255,14 +257,14 @@ fn metrics_card(ui: &mut egui::Ui, ctx: &mut UiCtx) {
                     );
                     ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                         ui.label(
-                            egui::RichText::new(format!("{:.1} МБ", proc.mem_mb))
+                            egui::RichText::new(crate::i18n::tr_dyn(&format!("{:.1} МБ", proc.mem_mb)).into_owned())
                                 .size(11.5)
                                 .color(theme::text_faint()),
                         );
                         if proc.cpu >= 0.5 {
                             ui.add_space(10.0);
                             ui.label(
-                                egui::RichText::new(format!("{:.1}% ЦП", proc.cpu))
+                                egui::RichText::new(crate::i18n::tr_dyn(&format!("{:.1}% ЦП", proc.cpu)).into_owned())
                                     .size(11.5)
                                     .color(theme::warn()),
                             );
@@ -287,14 +289,14 @@ fn metrics_card(ui: &mut egui::Ui, ctx: &mut UiCtx) {
                     );
                     ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                         ui.label(
-                            egui::RichText::new(format!("{:.0} МБ", proc.mem_mb))
+                            egui::RichText::new(crate::i18n::tr_dyn(&format!("{:.0} МБ", proc.mem_mb)).into_owned())
                                 .size(11.5)
                                 .color(theme::text_faint()),
                         );
                         if proc.cpu >= 1.0 {
                             ui.add_space(10.0);
                             ui.label(
-                                egui::RichText::new(format!("{:.0}% ЦП", proc.cpu))
+                                egui::RichText::new(crate::i18n::tr_dyn(&format!("{:.0}% ЦП", proc.cpu)).into_owned())
                                     .size(11.5)
                                     .color(theme::warn()),
                             );
@@ -398,7 +400,7 @@ fn service_row(
                     && ui
                         .add(
                             egui::Button::new(
-                                egui::RichText::new("Исправить")
+                                egui::RichText::new(crate::i18n::tr("Исправить"))
                                     .size(11.5)
                                     .color(theme::on_accent()),
                             )

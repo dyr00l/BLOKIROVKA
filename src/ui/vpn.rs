@@ -901,7 +901,7 @@ fn server_node_card(ui: &mut egui::Ui, ctx: &mut UiCtx, server: &ServerView, wid
         );
         if del_resp
             .on_hover_cursor(egui::CursorIcon::PointingHand)
-            .on_hover_text("Удалить сервер")
+            .on_hover_text(crate::i18n::tr("Удалить сервер"))
             .clicked()
         {
             delete_clicked = true;
@@ -911,7 +911,7 @@ fn server_node_card(ui: &mut egui::Ui, ctx: &mut UiCtx, server: &ServerView, wid
 
     let mut resp = resp.on_hover_cursor(egui::CursorIcon::PointingHand);
     if let Some(note) = &server.bench_note {
-        resp = resp.on_hover_text(format!("Проверка сервера: {note}"));
+        resp = resp.on_hover_text(crate::i18n::tr_dyn(&format!("Проверка сервера: {note}")).into_owned());
     }
     if resp.clicked()
         && !delete_clicked
@@ -1002,7 +1002,7 @@ fn routes_tab(ui: &mut egui::Ui, ctx: &mut UiCtx) {
                 card(ui, |ui| {
                     ui.horizontal(|ui| {
                         ui.label(
-                            egui::RichText::new(format!("Обнаружена игра: {exe}"))
+                            egui::RichText::new(crate::i18n::tr_dyn(&format!("Обнаружена игра: {exe}")).into_owned())
                                 .font(theme::medium(13.0))
                                 .color(theme::warn()),
                         );
@@ -1160,7 +1160,7 @@ fn settings_tab(ui: &mut egui::Ui, ctx: &mut UiCtx) {
         divider(ui);
         ui.horizontal(|ui| {
             ui.label(
-                egui::RichText::new("Локальный порт прокси")
+                egui::RichText::new(crate::i18n::tr("Локальный порт прокси"))
                     .size(13.0)
                     .color(theme::text()),
             );
@@ -1196,7 +1196,7 @@ fn settings_tab(ui: &mut egui::Ui, ctx: &mut UiCtx) {
                 None => (theme::text_faint(), "VPN выключен"),
             };
             ui.label(
-                egui::RichText::new("Проверка туннеля")
+                egui::RichText::new(crate::i18n::tr("Проверка туннеля"))
                     .size(12.5)
                     .color(theme::text_faint()),
             );
@@ -1247,7 +1247,7 @@ fn bypass_processes_card(ui: &mut egui::Ui, ctx: &mut UiCtx) {
 fn split_domains_card(ui: &mut egui::Ui, ctx: &mut UiCtx) {
     card(ui, |ui| {
         ui.label(
-            egui::RichText::new("Добавить домен")
+            egui::RichText::new(crate::i18n::tr("Добавить домен"))
                 .font(theme::semibold(15.0))
                 .color(theme::text()),
         );

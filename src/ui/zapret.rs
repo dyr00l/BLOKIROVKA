@@ -35,7 +35,7 @@ pub fn show(ui: &mut egui::Ui, ctx: &mut UiCtx) {
         card(ui, |ui| {
             ui.horizontal(|ui| {
                 ui.label(
-                    egui::RichText::new(format!("Доступно обновление Zapret (Flowseal) {version}"))
+                    egui::RichText::new(crate::i18n::tr_dyn(&format!("Доступно обновление Zapret (Flowseal) {version}")).into_owned())
                         .font(theme::semibold(14.0))
                         .color(theme::text()),
                 );
@@ -164,7 +164,7 @@ fn bypass_tab(
 
         ui.horizontal(|ui| {
             ui.label(
-                egui::RichText::new("Профили")
+                egui::RichText::new(crate::i18n::tr("Профили"))
                     .font(theme::semibold(15.0))
                     .color(theme::text()),
             );
@@ -876,7 +876,7 @@ pub(super) fn categorized_domains_card(
                     egui::TextEdit::singleline(search)
                         .id(ui.id().with((id_prefix, "domain_search_input")))
                         .hint_text(
-                            egui::RichText::new("Поиск")
+                            egui::RichText::new(crate::i18n::tr("Поиск"))
                                 .color(theme::text_faint().gamma_multiply(0.55)),
                         )
                         .desired_width(search_w)

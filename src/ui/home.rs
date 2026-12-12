@@ -43,7 +43,7 @@ fn app_update_banner(ui: &mut egui::Ui, ctx: &mut UiCtx, upd: AppUpdateState) {
             match &upd {
                 AppUpdateState::Available { version, .. } => {
                     ui.label(
-                        egui::RichText::new(format!("Доступно обновление BLOKIROVKA v{version}"))
+                        egui::RichText::new(crate::i18n::tr_dyn(&format!("Доступно обновление BLOKIROVKA v{version}")).into_owned())
                             .font(theme::semibold(14.0))
                             .color(theme::text()),
                     );
@@ -85,7 +85,7 @@ fn app_update_banner(ui: &mut egui::Ui, ctx: &mut UiCtx, upd: AppUpdateState) {
                 }
                 AppUpdateState::Failed { version, error, .. } => {
                     ui.label(
-                        egui::RichText::new(format!("Ошибка загрузки v{version}: {error}"))
+                        egui::RichText::new(crate::i18n::tr_dyn(&format!("Ошибка загрузки v{version}: {error}")).into_owned())
                             .size(13.0)
                             .color(theme::danger()),
                     );
@@ -376,7 +376,8 @@ fn hero(ui: &mut egui::Ui, ctx: &mut UiCtx) {
     } else {
         theme::text_faint()
     };
-    let sub_text = crate::util::clamp_text(&sub, 110);
+    let sub_tr = crate::i18n::tr_dyn(&sub);
+    let sub_text = crate::util::clamp_text(sub_tr.as_ref(), 110);
     let sub_galley = painter.layout_no_wrap(sub_text, egui::FontId::proportional(12.5), sub_color);
     let sub_pos = egui::pos2(rect.left(), rect.top() + 66.0);
     let sub_w = sub_galley.size().x;
@@ -939,7 +940,7 @@ fn admin_banner(ui: &mut egui::Ui, ctx: &mut UiCtx) {
                 |ui| {
                     ui.spacing_mut().item_spacing.y = 2.0;
                     ui.label(
-                        egui::RichText::new("Ограниченный режим")
+                        egui::RichText::new(crate::i18n::tr("Ограниченный режим"))
                             .font(theme::medium(13.5))
                             .color(theme::warn()),
                     );
@@ -997,7 +998,7 @@ fn install_card(ui: &mut egui::Ui, ctx: &mut UiCtx) {
             crate::ui::widgets::spinner(ui, 18.0, color);
             ui.add_space(6.0);
             ui.label(
-                egui::RichText::new(format!("Установка · {}", install.component))
+                egui::RichText::new(crate::i18n::tr_dyn(&format!("Установка · {}", install.component)).into_owned())
                     .font(theme::medium(13.0))
                     .color(theme::text()),
             );

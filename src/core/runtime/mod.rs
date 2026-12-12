@@ -345,6 +345,7 @@ pub struct Engine {
     sensor_retry_at: Option<Instant>,
     /// Счётчик повторных сбоев по домену/IP уже после включения Zapret (эскалация в VPN).
     sensor_strikes: HashMap<String, (u8, Instant)>,
+    pending_dpi_resets: Vec<((std::net::IpAddr, u16), (std::net::IpAddr, u16))>,
     /// Счётчик зависаний Telegram на нуле по подсети DC.
     tg_stall_strikes: HashMap<String, (u8, Instant)>,
     learned_dirty: bool,
@@ -812,6 +813,7 @@ impl Engine {
             sensor_wake: Arc::new(tokio::sync::Notify::new()),
             sensor_retry_at: None,
             sensor_strikes: HashMap::new(),
+            pending_dpi_resets: Vec::new(),
             tg_stall_strikes: HashMap::new(),
             learned_dirty: false,
             auto_action: None,
@@ -5181,7 +5183,12 @@ impl Engine {
                         .unwrap_or(false);
                     let discord_healthy = self.health.level("discord") == HealthLevel::Ok;
                     if !(is_discord_proc && discord_healthy) {
-                        let _ = sensor::close_tcp_connection(event.local, (event.ip, event.port));
+                        if self.dpi_native.is_some() {
+                            let _ = sensor::close_tcp_connection(event.local, (event.ip, event.port));
+                        } else if self.pending_dpi_resets.len() < 16 {
+                            self.pending_dpi_resets
+                                .push((event.local, (event.ip, event.port)));
+                        }
                     }
                     self.save_config();
                     self.set_auto_action(format!("Zapret: {domain}"));
@@ -5194,6 +5201,9 @@ impl Engine {
                             missing.join(", ")
                         ),
                     );
+                    if self.dpi_native.is_none() && self.flowseal_pack.is_some() {
+                        self.ensure_dpi().await;
+                    }
                     return;
                 }
 
@@ -6156,6 +6166,15 @@ impl Engine {
                 self.dpi_verify_at = Some(Instant::now() + Duration::from_millis(900));
                 self.settling_until = Some(Instant::now() + Duration::from_secs(4));
                 self.probe_epoch = self.probe_epoch.wrapping_add(1);
+                if !self.pending_dpi_resets.is_empty() {
+                    let resets = std::mem::take(&mut self.pending_dpi_resets);
+                    if self.flowseal_pack.is_some() {
+                        tokio::time::sleep(Duration::from_millis(120)).await;
+                    }
+                    for (local, remote) in resets {
+                        let _ = sensor::close_tcp_connection(local, remote);
+                    }
+                }
                 tokio::task::spawn_blocking(winapi::trim_memory);
             }
             Err(err) => {

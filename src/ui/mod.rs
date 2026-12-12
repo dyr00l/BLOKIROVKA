@@ -153,7 +153,9 @@ impl UiCtx<'_> {
     }
 
     pub fn toast(&mut self, text: impl Into<String>) {
-        *self.toast = Some((text.into(), Instant::now()));
+        let raw = text.into();
+        let tr_text = crate::i18n::tr_dyn(&raw).into_owned();
+        *self.toast = Some((tr_text, Instant::now()));
     }
 
     pub fn go(&mut self, screen: Screen) {
