@@ -1230,14 +1230,14 @@ body.simple-mode .scur { display: none !important; }
   z-index: 15;
   max-width: 1140px;
   margin: -4vh auto 0;
-  padding: 0 clamp(18px, 4vw, 48px) 36px;
+  padding: 0 clamp(18px, 4vw, 48px) 22px;
 }
 body.simple-mode .roadmap-sec {
   margin-top: 0 !important;
   padding-top: 12px !important;
 }
 .rm-bar {
-  padding: 22px 28px 24px;
+  padding: 16px 22px 18px;
   border-radius: 22px;
   background: var(--s1);
   border: 1px solid var(--line);
@@ -1248,7 +1248,7 @@ body.simple-mode .roadmap-sec {
   letter-spacing: 0.14em;
   text-transform: uppercase;
   color: var(--mut);
-  margin-bottom: 20px;
+  margin-bottom: 12px;
 }
 .rm-timeline {
   position: relative;
@@ -1257,7 +1257,7 @@ body.simple-mode .roadmap-sec {
   position: absolute;
   left: 0;
   right: 0;
-  bottom: 37px;
+  bottom: 33px;
   height: 2px;
   border-radius: 99px;
   background: var(--line);
@@ -1266,14 +1266,14 @@ body.simple-mode .roadmap-sec {
 }
 .rm-rail-fill {
   height: 100%;
-  width: 14%;
+  width: 7%;
   border-radius: 99px;
-  background: linear-gradient(90deg, rgba(126, 224, 164, 0.2), var(--g));
+  background: linear-gradient(90deg, rgba(126, 224, 164, 0.25), var(--g));
 }
 .rm-steps {
   display: grid;
   grid-template-columns: 1fr 1fr;
-  gap: 16px;
+  gap: 18px;
   align-items: end;
   position: relative;
   z-index: 2;
@@ -1281,9 +1281,10 @@ body.simple-mode .roadmap-sec {
 .rm-step {
   display: flex;
   flex-direction: column;
-  align-items: center;
-  gap: 13px;
-  padding: 2px 4px;
+  align-items: flex-start;
+  text-align: left;
+  gap: 9px;
+  padding: 0;
 }
 .rm-list {
   list-style: none;
@@ -1291,24 +1292,21 @@ body.simple-mode .roadmap-sec {
   padding: 0;
   display: flex;
   flex-direction: column;
-  align-items: center;
-  gap: 6px;
+  align-items: flex-start;
+  gap: 5px;
 }
 .rm-list li {
   display: inline-flex;
   align-items: center;
-  gap: 7px;
+  gap: 8px;
   font-size: 13.5px;
   font-weight: 500;
   color: var(--txt);
   line-height: 1.35;
 }
-.rm-list li::before {
-  content: "";
-  width: 4px;
-  height: 4px;
-  border-radius: 50%;
-  background: var(--dim);
+.rm-list .ic {
+  font-size: 14px;
+  color: var(--dim);
   flex-shrink: 0;
 }
 .rm-dot {
@@ -1807,20 +1805,20 @@ body.simple-mode .roadmap-sec {
       <div class="rm-steps">
         <div class="rm-step">
           <ul class="rm-list">
-            <li>Клиент для Android</li>
-            <li>Интеграция WARP</li>
-            <li>Поддержка новых протоколов</li>
-            <li>Горячие клавиши</li>
+            <li><svg class="ic" viewBox="0 0 24 24"><rect x="7" y="2" width="10" height="20" rx="2"/><path d="M12 18h.01"/></svg><span>Клиент для Android</span></li>
+            <li><svg class="ic" viewBox="0 0 24 24"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10Z"/></svg><span>Интеграция WARP</span></li>
+            <li><svg class="ic" viewBox="0 0 24 24"><circle cx="12" cy="5" r="2"/><circle cx="5" cy="19" r="2"/><circle cx="19" cy="19" r="2"/><path d="M12 7v5m0 0-5.5 5.5M12 12l5.5 5.5"/></svg><span>Поддержка новых протоколов</span></li>
+            <li><svg class="ic" viewBox="0 0 24 24"><path d="M18 3a3 3 0 0 0-3 3v12a3 3 0 0 0 3 3 3 3 0 0 0 3-3 3 3 0 0 0-3-3H6a3 3 0 0 0-3 3 3 3 0 0 0 3 3 3 3 0 0 0 3-3V6a3 3 0 0 0-3-3 3 3 0 0 0-3 3 3 3 0 0 0 3 3h12a3 3 0 0 0 3-3 3 3 0 0 0-3-3Z"/></svg><span>Горячие клавиши</span></li>
           </ul>
           <span class="rm-dot"></span>
           <span class="rm-date">Дек 2026</span>
         </div>
         <div class="rm-step">
           <ul class="rm-list">
-            <li>macOS &amp; Linux</li>
-            <li>Умный роутер</li>
-            <li>Расширение для браузеров</li>
-            <li>Ассистент</li>
+            <li><svg class="ic" viewBox="0 0 24 24"><rect x="2" y="4" width="20" height="14" rx="2"/><path d="M2 20h20"/></svg><span>macOS &amp; Linux</span></li>
+            <li><svg class="ic" viewBox="0 0 24 24"><path d="M5 12.55a11 11 0 0 1 14.08 0"/><path d="M1.42 9a16 16 0 0 1 21.16 0"/><path d="M8.53 16.11a6 6 0 0 1 6.95 0"/><line x1="12" y1="20" x2="12.01" y2="20"/></svg><span>Умный роутер</span></li>
+            <li><svg class="ic" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><line x1="2" y1="12" x2="22" y2="12"/><path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"/></svg><span>Расширение для браузеров</span></li>
+            <li><svg class="ic" viewBox="0 0 24 24"><path d="m12 3-1.9 5.8a2 2 0 0 1-1.3 1.3L3 12l5.8 1.9a2 2 0 0 1 1.3 1.3L12 21l1.9-5.8a2 2 0 0 1 1.3-1.3L21 12l-5.8-1.9a2 2 0 0 1-1.3-1.3Z"/></svg><span>Ассистент</span></li>
           </ul>
           <span class="rm-dot"></span>
           <span class="rm-date">2027</span>
