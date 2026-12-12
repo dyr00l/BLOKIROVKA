@@ -1371,9 +1371,23 @@ body.simple-mode .roadmap-sec {
   color: var(--dim);
   opacity: 0.65;
 }
+.rm-tick.is-wip .rm-dot {
+  border-color: var(--g);
+}
+.rm-tick.is-wip .rm-date {
+  color: var(--txt);
+  font-weight: 700;
+}
 .rm-tick.is-wip .rm-pct {
   color: var(--g);
-  opacity: 0.85;
+  opacity: 0.9;
+}
+.rm-tick.is-next .rm-date {
+  color: var(--dim);
+}
+.rm-tick.is-far .rm-date,
+.rm-tick.is-far .rm-pct {
+  opacity: 0.65;
 }
 .rm-tick.is-done .rm-date,
 .rm-tick.is-done .rm-pct {
@@ -1886,7 +1900,7 @@ body.simple-mode .roadmap-sec {
           <span class="rm-dot"></span>
           <div class="rm-meta"><span class="rm-date">1-15 дек</span><span class="rm-pct">10%</span></div>
         </div>
-        <div class="rm-tick">
+        <div class="rm-tick is-next">
           <span class="rm-dot"></span>
           <div class="rm-meta"><span class="rm-date">16-31 дек</span><span class="rm-pct">0%</span></div>
         </div>
@@ -1894,7 +1908,7 @@ body.simple-mode .roadmap-sec {
           <span class="rm-dot"></span>
           <div class="rm-meta"><span class="rm-date">Q1 2027</span><span class="rm-pct">0%</span></div>
         </div>
-        <div class="rm-tick">
+        <div class="rm-tick is-far">
           <span class="rm-dot"></span>
           <div class="rm-meta"><span class="rm-date">Q2 2027</span><span class="rm-pct">0%</span></div>
         </div>
