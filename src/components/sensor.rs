@@ -1017,6 +1017,7 @@ impl FlowTable {
                     && rec.out_pkts >= 1
                     && now.duration_since(rec.born) >= CONNECT_TIMEOUT
                     && (sni_or_dns.is_some()
+                        || matches!(rec.dport, 80 | 443)
                         || proc_name.as_deref().map(is_non_browser_user_app).unwrap_or(false))
                 {
                     // Блокировка на уровне TCP SYN (ClientHello не успел уйти).

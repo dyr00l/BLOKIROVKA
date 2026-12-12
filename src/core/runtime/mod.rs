@@ -1068,6 +1068,20 @@ impl Engine {
         self.check_app_update(false);
         // Первый снимок публикуем сразу: сеть и настройки видны до первых проб.
         self.publish();
+        // На самом первом запуске в новой сети (когда ещё нет сохранённого профиля Zapret)
+        // сразу запускаем Zapret и фоново подбираем лучший рабочий профиль под провайдера.
+        if self.admin
+            && !self.in_game()
+            && (self.cfg.dpi.enabled_on_start || self.cfg.auto.enabled)
+            && !self.cfg.dpi.best_by_network.contains_key(&self.network)
+            && !self.bench_is_fresh()
+        {
+            self.cfg.dpi.enabled_on_start = true;
+            self.ensure_dpi().await;
+            self.start_benchmark(false).await;
+            self.bench_restore_dpi = true;
+            self.publish();
+        }
         let mut ticker = tokio::time::interval(Duration::from_millis(350));
         ticker.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
         let sensor_wake = self.sensor_wake.clone();
@@ -1897,6 +1911,21 @@ impl Engine {
     }
 
     fn want_vpn_set(&mut self, on: bool) {
+        if on && self.effective_server().is_none() {
+            self.cfg.vpn.enabled_on_start = false;
+            self.manual_mute_vpn = false;
+            self.auto_vpn_active = false;
+            self.vpn_demand_until = None;
+            self.vpn.retry_at = None;
+            let detail = if self.cfg.servers.is_empty() {
+                "Добавьте подписку или сервер VPN"
+            } else {
+                "В подписке только заглушки - обновите её"
+            };
+            self.vpn.set(SubState::Off, detail);
+            self.log(LogLevel::Warn, "vpn", detail);
+            return;
+        }
         let desired_mute = !on && self.cfg.auto.enabled;
         let same_target = self.cfg.vpn.enabled_on_start == on && self.manual_mute_vpn == desired_mute;
         if same_target
@@ -5111,13 +5140,20 @@ impl Engine {
                         .map(winapi::is_zapret_music_process)
                         .unwrap_or(false);
                     if !is_music {
+                        let parts: Vec<&str> = domain.split('.').collect();
+                        let base_dom = if parts.len() >= 2 {
+                            format!("{}.{}", parts[parts.len() - 2], parts[parts.len() - 1])
+                        } else {
+                            domain.clone()
+                        };
                         let dpi_strikes = bump_strike(
                             &mut self.sensor_strikes,
-                            &format!("dpi:{domain}"),
+                            &format!("dpi:{base_dom}"),
                             now,
                             Duration::from_secs(90),
                         );
-                        if dpi_strikes < 2 {
+                        let needed_dpi = if event.kind == BlockKind::Reset { 1 } else { 2 };
+                        if dpi_strikes < needed_dpi {
                             return;
                         }
                     }
@@ -5199,9 +5235,9 @@ impl Engine {
                 // Домен уже в Zapret: ждём прогрева и подтверждённой работы Zapret,
                 // чтобы случайный лаг не утащил его в VPN.
                 let warmup = if Self::is_kittytune_audio_domain(&domain) {
-                    Duration::from_secs(10)
-                } else {
                     Duration::from_secs(8)
+                } else {
+                    Duration::from_secs(3)
                 };
                 let dpi_warmed = self.dpi.info.state == SubState::Running
                     && self.dpi_verified == Some(true)
@@ -5222,7 +5258,7 @@ impl Engine {
                 let needed = if Self::is_kittytune_audio_domain(&domain) {
                     4
                 } else {
-                    3
+                    2
                 };
                 if strikes >= needed
                     && !self.manual_mute_vpn
@@ -5244,6 +5280,7 @@ impl Engine {
                     self.vpn_demand_until = Some(now + Duration::from_secs(240));
                     self.escalate_domains_to_vpn(&[domain.clone()]);
                     let _ = sensor::close_tcp_connection(event.local, (event.ip, event.port));
+                    crate::core::ai::flush_dns();
                     self.set_auto_action(format!("VPN: {domain}"));
                     self.log(
                         LogLevel::Info,
@@ -6856,14 +6893,15 @@ impl Engine {
             return;
         }
         let Some(entry) = self.effective_server() else {
+            self.cfg.vpn.enabled_on_start = false;
             let detail = if self.cfg.servers.is_empty() {
-                "нет серверов - добавьте подписку или ссылку"
+                "Добавьте подписку или сервер VPN"
             } else {
                 "в подписке только заглушки - обновите её"
             };
-            self.vpn.set(SubState::Error, detail);
+            self.vpn.set(SubState::Off, detail);
             self.log(LogLevel::Warn, "vpn", detail);
-            self.vpn.retry_at = Some(Instant::now() + Duration::from_secs(30));
+            self.vpn.retry_at = None;
             return;
         };
         let server_id = entry.id.clone();

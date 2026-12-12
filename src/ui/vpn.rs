@@ -451,7 +451,13 @@ fn hero_stage(ui: &mut egui::Ui, ctx: &mut UiCtx) {
             // Зелёный - только когда через VPN открывается всё, что через
             // него ходит. Иначе жёлтый: узел жив, но подходит не полностью.
             let partial = running && s.vpn_partial && !switching;
-            let title = if s.vpn_searching {
+            let title = if s.servers.is_empty() && !running {
+                if s.vpn.detail.contains("Добавьте") || s.vpn.detail.contains("нет серверов") {
+                    "Добавьте VPN"
+                } else {
+                    "Отключено"
+                }
+            } else if s.vpn_searching {
                 "Проверяю серверы…"
             } else if s.vpn_switching {
                 "Переключаю сервер…"
