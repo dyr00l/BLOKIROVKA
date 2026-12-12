@@ -2353,6 +2353,7 @@ spotHero: stickyScreenRect($('#heroLockSpot'), ovStickyTop),
 dock0Pinned: { x: ic0R.left + ic0R.width / 2, y: (ic0R.top - tutStickyTop) + ic0R.height / 2, w: ic0R.width },
 stages: stList
 };
+dock4cap = null;
 }
 var prevHeroCardP = -1;
 var firstRenderDone = false;
@@ -2387,7 +2388,7 @@ var tutAbs = cachedGeo.tutAbs;
 var tutSpan = cachedGeo.tutSpan;
 var dock0Pinned = cachedGeo.dock0Pinned;
 var flightStartY = tutAbs + tutSpan * 0.905;
-if (tutSlidePos >= 3.98 && pApp < 0.91 && !dock4cap) {
+if (tutSlidePos >= 3.995 && pApp < 0.905) {
 var d4Live = rectCenter($('#bwinIcon4'));
 var tutStickyTopNow = Math.max(0, rAppTop);
 dock4cap = { x: d4Live.x, y: d4Live.y - tutStickyTopNow, w: d4Live.w };
