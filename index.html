@@ -2476,10 +2476,18 @@ targetOp = 1;
 hideAppIconIdx = 4;
 if (curLock.op < 0.05) immediateSnapPose = true;
 } else {
+var distToDock = Math.hypot(curLock.x - dock0Pinned.x, curLock.y - dock0Pinned.y) + Math.abs(curLock.size - dock0Pinned.w);
+if (curLock.op > 0.05 && distToDock > 1.5 && pApp < 0.14) {
+sx = dock0Pinned.x; sy = dock0Pinned.y; tilePx = dock0Pinned.w;
+rotY = Math.PI * 4; rotX = 0; rotZ = 0; aura = 0; floatAmp = 0;
+targetOp = 1;
+hideAppIconIdx = 0;
+} else {
 sx = dock0Pinned.x; sy = dock0Pinned.y; tilePx = dock0Pinned.w;
 rotY = Math.PI * 4; rotX = 0; rotZ = 0; aura = 0; floatAmp = 0;
 targetOp = 0;
 hideAppIconIdx = -1;
+}
 }
 }
 stages.forEach(function (it, j) {
@@ -2510,7 +2518,7 @@ curLock.x = sx; curLock.y = sy; curLock.size = tilePx;
 curLock.rotY = rotY; curLock.rotX = 0; curLock.rotZ = 0;
 curLock.aura = 0; curLock.op = 0;
 } else {
-var landBoost = (rAppTop > 0 && rAppTop < 0.18 * H) ? 2.4 : 1.0;
+var landBoost = (rAppTop <= 0 && targetOp === 1 && pApp < 0.14) ? 3.4 : (rAppTop > 0 && rAppTop < 0.18 * H) ? 2.4 : 1.0;
 var dampPos = 1 - Math.exp(-dt * 8.2 * landBoost);
 var dampRot = 1 - Math.exp(-dt * 7.4 * landBoost);
 curLock.x += (sx - curLock.x) * dampPos;
