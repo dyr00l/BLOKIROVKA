@@ -149,7 +149,7 @@ body.warping #lockAura { opacity: 0 !important; }
   transition: opacity 0.2s, transform 0.2s var(--ease);
 }
 .brand:hover { opacity: 0.85; transform: translateY(-1px); }
-.brand-tile { width: 28px; height: 28px; border-radius: 8px; background: var(--tile); overflow: hidden; flex-shrink: 0; }
+.brand-tile { width: 28px; height: 28px; border-radius: 7px; overflow: hidden; flex-shrink: 0; }
 .brand-tile img { width: 28px; height: 28px; display: block; }
 
 .hdr-nav {
@@ -578,7 +578,7 @@ body.simple-mode .scur { display: none !important; }
   overflow: hidden;
   transition: opacity 0.2s;
 }
-.bwin-icon-slot img { width: 20px; height: 20px; display: block; transition: opacity 0.16s; }
+.bwin-icon-slot img { width: 24px; height: 24px; border-radius: 6px; display: block; transition: opacity 0.16s; }
 .bwin.lock-empty .bwin-icon-slot img { opacity: 0; }
 
 .bwin-cb { display: flex; height: 36px; }
@@ -1196,7 +1196,6 @@ body.simple-mode .scur { display: none !important; }
   padding: 16px 22px;
   border-radius: 20px;
   background: var(--s1);
-  border: 1px solid var(--line);
   display: flex;
   justify-content: space-between;
   align-items: center;
@@ -1237,10 +1236,9 @@ body.simple-mode .roadmap-sec {
   padding-top: 12px !important;
 }
 .rm-bar {
-  padding: 16px 22px 18px;
+  padding: 16px 22px 20px;
   border-radius: 22px;
   background: var(--s1);
-  border: 1px solid var(--line);
 }
 .rm-head {
   display: flex;
@@ -1273,12 +1271,10 @@ body.simple-mode .roadmap-sec {
   padding: 14px 15px;
   border-radius: 16px;
   background: #0B0D12;
-  border: 1px solid var(--line);
-  transition: border-color 0.25s var(--ease), background 0.25s var(--ease);
+  transition: background 0.25s var(--ease);
 }
 .rm-box:hover {
   background: #0F131B;
-  border-color: rgba(255, 255, 255, 0.14);
 }
 .rm-list {
   list-style: none;
@@ -1306,18 +1302,22 @@ body.simple-mode .roadmap-sec {
   color: var(--dim);
 }
 .rm-list li.is-done {
-  text-decoration: none;
+  position: relative;
+  opacity: 0.48;
 }
-.rm-list li.is-done span {
-  opacity: 0.45;
-  text-decoration: line-through;
-}
-.rm-list li.is-done .ic {
-  opacity: 0.55;
+.rm-list li.is-done::after {
+  content: "";
+  position: absolute;
+  left: -2px;
+  right: -2px;
+  top: 50%;
+  height: 2px;
+  background: currentColor;
+  transform: translateY(-50%);
+  pointer-events: none;
 }
 .rm-list .ic {
   display: block;
-  text-decoration: none;
   font-size: 14px;
   color: var(--mut);
   flex-shrink: 0;
@@ -1359,6 +1359,18 @@ body.simple-mode .roadmap-sec {
   border-radius: 50%;
   background: var(--g);
   box-shadow: 0 0 10px rgba(126, 224, 164, 0.8);
+}
+.rm-head-pct {
+  position: absolute;
+  right: 0;
+  top: 10px;
+  transform: translateX(50%);
+  font-family: var(--mono);
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 16px;
+  color: var(--g);
+  white-space: nowrap;
 }
 .rm-tick {
   position: relative;
@@ -1973,22 +1985,22 @@ body.simple-mode .roadmap-sec .rm-track {
         </div>
       </div>
       <div class="rm-track">
-        <div class="rm-rail"><div class="rm-rail-fill" id="rmTrackFill"></div></div>
+        <div class="rm-rail"><div class="rm-rail-fill" id="rmTrackFill"><span class="rm-head-pct" id="rmHeadPct">33%</span></div></div>
         <div class="rm-tick is-wip" data-rm-tick="0">
           <span class="rm-dot"></span>
-          <div class="rm-meta"><span class="rm-date">1-15 дек</span><span class="rm-pct">33%</span></div>
+          <div class="rm-meta"><span class="rm-date">1-15 дек</span></div>
         </div>
         <div class="rm-tick is-next" data-rm-tick="1">
           <span class="rm-dot"></span>
-          <div class="rm-meta"><span class="rm-date">16-31 дек</span><span class="rm-pct"></span></div>
+          <div class="rm-meta"><span class="rm-date">16-31 дек</span></div>
         </div>
         <div class="rm-tick" data-rm-tick="2">
           <span class="rm-dot"></span>
-          <div class="rm-meta"><span class="rm-date">Q1 2027</span><span class="rm-pct"></span></div>
+          <div class="rm-meta"><span class="rm-date">Q1 2027</span></div>
         </div>
         <div class="rm-tick is-far" data-rm-tick="3">
           <span class="rm-dot"></span>
-          <div class="rm-meta"><span class="rm-date">Q2 2027</span><span class="rm-pct"></span></div>
+          <div class="rm-meta"><span class="rm-date">Q2 2027</span></div>
         </div>
       </div>
     </div>
@@ -3677,7 +3689,16 @@ function applyRoadmapProgress(releaseTexts) {
     }
   });
   var fillEl = $('#rmTrackFill');
+  var headPctEl = $('#rmHeadPct');
   var railEl = $('.rm-rail');
+  var activeStageIdx = wipIdx >= 0 ? wipIdx : 0;
+  for (var si = 0; si < fracs.length; si++) {
+    if (fracs[si] < 1) { activeStageIdx = si; break; }
+  }
+  if (wipIdx > activeStageIdx) activeStageIdx = wipIdx;
+  if (headPctEl) {
+    headPctEl.textContent = Math.round((fracs[activeStageIdx] || 0) * 100) + '%';
+  }
   if (fillEl && railEl) {
     var railW = railEl.offsetWidth || 1;
     var railLeft = railEl.getBoundingClientRect().left;
