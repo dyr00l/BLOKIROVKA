@@ -199,6 +199,9 @@ pub struct UiConfig {
     pub nav_collapsed: bool,
     /// Ширина левой панели в пикселях: тянется за правый край.
     pub nav_width: f32,
+    /// Глобальные горячие клавиши (изначально не назначены).
+    #[serde(default)]
+    pub hotkeys: HotkeysConfig,
 }
 
 impl Default for UiConfig {
@@ -218,8 +221,51 @@ impl Default for UiConfig {
             window_maximized: false,
             nav_collapsed: false,
             nav_width: 144.0,
+            hotkeys: HotkeysConfig::default(),
         }
     }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct HotkeyBind {
+    pub ctrl: bool,
+    pub alt: bool,
+    pub shift: bool,
+    #[serde(default)]
+    pub win: bool,
+    pub vk: u32,
+    pub key_name: String,
+}
+
+impl HotkeyBind {
+    pub fn format_label(&self) -> String {
+        let mut parts = Vec::new();
+        if self.ctrl {
+            parts.push("Ctrl");
+        }
+        if self.alt {
+            parts.push("Alt");
+        }
+        if self.shift {
+            parts.push("Shift");
+        }
+        if self.win {
+            parts.push("Win");
+        }
+        parts.push(&self.key_name);
+        parts.join(" + ")
+    }
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct HotkeysConfig {
+    pub toggle_window: Option<HotkeyBind>,
+    pub toggle_auto: Option<HotkeyBind>,
+    pub toggle_vpn: Option<HotkeyBind>,
+    pub toggle_dpi: Option<HotkeyBind>,
+    pub toggle_tg: Option<HotkeyBind>,
+    pub fix_internet: Option<HotkeyBind>,
 }
 
 #[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq, Default)]

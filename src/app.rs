@@ -2,8 +2,9 @@ use std::time::{Duration, Instant};
 
 use eframe::egui;
 
-use crate::core::config::{AppConfig, Paths};
+use crate::core::config::{AppConfig, HotkeysConfig, Paths};
 use crate::core::runtime::{Command, Handle, Snapshot};
+use crate::platform::hotkeys::{HotkeyAction, HotkeysHandle};
 use crate::platform::tray::{TrayAction, TrayState};
 use crate::ui::{Inputs, Screen, UiCtx};
 
@@ -52,6 +53,8 @@ pub struct App {
     last_subtab_key: (Screen, usize),
     last_scroll_y: f32,
     scroll_reset_from: Option<(f32, Instant)>,
+    hotkeys: HotkeysHandle,
+    applied_hotkeys: HotkeysConfig,
 }
 
 impl App {
@@ -73,6 +76,8 @@ impl App {
         let handle = crate::core::runtime::spawn(cc.egui_ctx.clone(), paths.clone(), cfg.clone());
         let snapshot = handle.snapshot();
         spawn_tray(handle.clone(), tray_state(&snapshot), cc.egui_ctx.clone());
+        let hotkeys = spawn_hotkeys(handle.clone(), cfg.ui.hotkeys.clone(), cc.egui_ctx.clone());
+        let applied_hotkeys = cfg.ui.hotkeys.clone();
         let (screen, tab) = match start_page {
             Some((screen, tab)) => (screen, tab),
             None => (Screen::Home, None),
@@ -121,6 +126,8 @@ impl App {
             last_subtab_key: (screen, tab.unwrap_or(0)),
             last_scroll_y: 0.0,
             scroll_reset_from: None,
+            hotkeys,
+            applied_hotkeys,
         }
     }
 
@@ -545,6 +552,10 @@ impl App {
 
 impl eframe::App for App {
     fn update(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
+        if self.cfg.ui.hotkeys != self.applied_hotkeys {
+            self.applied_hotkeys = self.cfg.ui.hotkeys.clone();
+            self.hotkeys.update(&self.applied_hotkeys);
+        }
         // Тема Windows может смениться на лету: перечитываем редко (реестр),
         // чтобы не дёргать его каждый кадр, и переустанавливаем палитру.
         let check_theme = self
@@ -1055,6 +1066,45 @@ fn schedule_trim() {
             crate::platform::winapi::trim_memory();
         }
     });
+}
+
+fn spawn_hotkeys(handle: Handle, initial: HotkeysConfig, ui_ctx: egui::Context) -> HotkeysHandle {
+    let action_handle = handle;
+    let wake_ctx = ui_ctx;
+    crate::platform::hotkeys::spawn(initial, move |action| match action {
+        HotkeyAction::ToggleWindow => {
+            if crate::platform::winapi::window_visible_by_title("BLOKIROVKA") {
+                crate::platform::winapi::hide_window_by_title("BLOKIROVKA");
+            } else {
+                crate::platform::winapi::show_window_by_title("BLOKIROVKA");
+                wake_ctx.request_repaint();
+            }
+        }
+        HotkeyAction::ToggleAuto => {
+            let snap = action_handle.snapshot();
+            action_handle.send(Command::SetAuto(!snap.auto));
+            wake_ctx.request_repaint();
+        }
+        HotkeyAction::ToggleVpn => {
+            let snap = action_handle.snapshot();
+            action_handle.send(Command::SetVpn(!snap.want_vpn));
+            wake_ctx.request_repaint();
+        }
+        HotkeyAction::ToggleDpi => {
+            let snap = action_handle.snapshot();
+            action_handle.send(Command::SetDpi(!snap.want_dpi));
+            wake_ctx.request_repaint();
+        }
+        HotkeyAction::ToggleTg => {
+            let snap = action_handle.snapshot();
+            action_handle.send(Command::SetTg(!snap.want_tg));
+            wake_ctx.request_repaint();
+        }
+        HotkeyAction::FixInternet => {
+            action_handle.send(Command::RepairInternet);
+            wake_ctx.request_repaint();
+        }
+    })
 }
 
 fn spawn_tray(handle: Handle, initial: TrayState, ui_ctx: egui::Context) {

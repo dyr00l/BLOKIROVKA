@@ -101,8 +101,9 @@ pub struct Inputs {
     pub zapret_show_all_profiles: bool,
     pub vpn_show_all_servers: bool,
     pub zapret_expanded_cats: std::collections::BTreeSet<String>,
-    /// Вкладка настроек: 0 - параметры, 1 - журнал, 2 - диагностика.
+    /// Вкладка настроек: 0 - параметры, 1 - горячие клавиши, 2 - журнал.
     pub settings_tab: usize,
+    pub hotkey_capture: Option<usize>,
     pub errors_only: bool,
     /// В журнале показывать только решения Auto.
     pub auto_only: bool,

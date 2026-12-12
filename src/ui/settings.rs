@@ -14,16 +14,238 @@ pub fn show(ui: &mut egui::Ui, ctx: &mut UiCtx) {
     ui.add_space(19.0);
     ui.add_space(14.0);
 
-    let mut tab = ctx.inputs.settings_tab.min(1);
-    tabs(ui, &mut tab, &["Основное", "Журнал"]);
+    let mut tab = ctx.inputs.settings_tab.min(2);
+    tabs(ui, &mut tab, &["Основное", "Горячие клавиши", "Журнал"]);
     ctx.inputs.settings_tab = tab;
     ui.add_space(10.0);
 
     let tab_snap = tab;
     tab_transition(ui, "settings_tabs", tab_snap, |ui| match tab_snap {
-        1 => crate::ui::logs::body(ui, ctx),
+        1 => hotkeys_tab(ui, ctx),
+        2 => crate::ui::logs::body(ui, ctx),
         _ => params_tab(ui, ctx),
     });
+}
+
+fn hotkeys_tab(ui: &mut egui::Ui, ctx: &mut UiCtx) {
+    use crate::core::config::{HotkeyBind, HotkeysConfig};
+
+    let mut dirty = false;
+    if let Some(slot) = ctx.inputs.hotkey_capture {
+        let mut cancel = false;
+        let mut captured: Option<HotkeyBind> = None;
+        ui.input(|i| {
+            if i.key_pressed(egui::Key::Escape) {
+                cancel = true;
+                return;
+            }
+            for ev in &i.events {
+                if let egui::Event::Key {
+                    key,
+                    pressed: true,
+                    repeat: false,
+                    modifiers,
+                    ..
+                } = ev
+                {
+                    if let Some((vk, name)) = egui_key_to_vk(*key) {
+                        captured = Some(HotkeyBind {
+                            ctrl: modifiers.ctrl,
+                            alt: modifiers.alt,
+                            shift: modifiers.shift,
+                            win: false,
+                            vk,
+                            key_name: name.to_string(),
+                        });
+                        break;
+                    }
+                }
+            }
+        });
+        if cancel {
+            ctx.inputs.hotkey_capture = None;
+        } else if let Some(bind) = captured {
+            let hk = &mut ctx.cfg.ui.hotkeys;
+            match slot {
+                0 => hk.toggle_window = Some(bind),
+                1 => hk.toggle_auto = Some(bind),
+                2 => hk.toggle_vpn = Some(bind),
+                3 => hk.toggle_dpi = Some(bind),
+                4 => hk.toggle_tg = Some(bind),
+                5 => hk.fix_internet = Some(bind),
+                _ => {}
+            }
+            ctx.inputs.hotkey_capture = None;
+            dirty = true;
+        }
+    }
+
+    card(ui, |ui| {
+        section(
+            ui,
+            "Глобальные горячие клавиши",
+            Some("Работают в фоне, даже когда окно свёрнуто в трей или не в фокусе"),
+        );
+
+        let labels = [
+            "Показать / скрыть окно",
+            "Автоматический режим",
+            "VPN",
+            "Zapret (обход DPI)",
+            "TgWsProxy",
+            "Починить интернет",
+        ];
+
+        for (idx, label) in labels.iter().enumerate() {
+            if idx > 0 {
+                divider(ui);
+            }
+            let current = match idx {
+                0 => ctx.cfg.ui.hotkeys.toggle_window.clone(),
+                1 => ctx.cfg.ui.hotkeys.toggle_auto.clone(),
+                2 => ctx.cfg.ui.hotkeys.toggle_vpn.clone(),
+                3 => ctx.cfg.ui.hotkeys.toggle_dpi.clone(),
+                4 => ctx.cfg.ui.hotkeys.toggle_tg.clone(),
+                5 => ctx.cfg.ui.hotkeys.fix_internet.clone(),
+                _ => None,
+            };
+            let recording = ctx.inputs.hotkey_capture == Some(idx);
+
+            ui.horizontal(|ui| {
+                ui.label(egui::RichText::new(crate::i18n::tr(label)).color(theme::text()));
+                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                    if current.is_some() && !recording {
+                        if action_button(ui, "×", theme::text_dim(), false) {
+                            let hk = &mut ctx.cfg.ui.hotkeys;
+                            match idx {
+                                0 => hk.toggle_window = None,
+                                1 => hk.toggle_auto = None,
+                                2 => hk.toggle_vpn = None,
+                                3 => hk.toggle_dpi = None,
+                                4 => hk.toggle_tg = None,
+                                5 => hk.fix_internet = None,
+                                _ => {}
+                            }
+                            dirty = true;
+                        }
+                    }
+                    let btn_label = if recording {
+                        crate::i18n::tr("Нажмите клавиши...").to_string()
+                    } else if let Some(b) = &current {
+                        b.format_label()
+                    } else {
+                        crate::i18n::tr("Не назначено").to_string()
+                    };
+                    let color = if recording {
+                        theme::accent()
+                    } else if current.is_some() {
+                        theme::text()
+                    } else {
+                        theme::text_dim()
+                    };
+                    if action_button(ui, &btn_label, color, recording) {
+                        ctx.inputs.hotkey_capture = if recording { None } else { Some(idx) };
+                    }
+                });
+            });
+        }
+
+        let has_any = ctx.cfg.ui.hotkeys != HotkeysConfig::default();
+        if has_any {
+            ui.add_space(10.0);
+            ui.horizontal(|ui| {
+                if action_button(ui, "Сбросить все", theme::text_dim(), false) {
+                    ctx.cfg.ui.hotkeys = HotkeysConfig::default();
+                    ctx.inputs.hotkey_capture = None;
+                    dirty = true;
+                }
+            });
+        }
+    });
+
+    if dirty {
+        ctx.save();
+    }
+}
+
+fn egui_key_to_vk(key: egui::Key) -> Option<(u32, &'static str)> {
+    use egui::Key;
+    Some(match key {
+        Key::A => (0x41, "A"),
+        Key::B => (0x42, "B"),
+        Key::C => (0x43, "C"),
+        Key::D => (0x44, "D"),
+        Key::E => (0x45, "E"),
+        Key::F => (0x46, "F"),
+        Key::G => (0x47, "G"),
+        Key::H => (0x48, "H"),
+        Key::I => (0x49, "I"),
+        Key::J => (0x4A, "J"),
+        Key::K => (0x4B, "K"),
+        Key::L => (0x4C, "L"),
+        Key::M => (0x4D, "M"),
+        Key::N => (0x4E, "N"),
+        Key::O => (0x4F, "O"),
+        Key::P => (0x50, "P"),
+        Key::Q => (0x51, "Q"),
+        Key::R => (0x52, "R"),
+        Key::S => (0x53, "S"),
+        Key::T => (0x54, "T"),
+        Key::U => (0x55, "U"),
+        Key::V => (0x56, "V"),
+        Key::W => (0x57, "W"),
+        Key::X => (0x58, "X"),
+        Key::Y => (0x59, "Y"),
+        Key::Z => (0x5A, "Z"),
+        Key::Num0 => (0x30, "0"),
+        Key::Num1 => (0x31, "1"),
+        Key::Num2 => (0x32, "2"),
+        Key::Num3 => (0x33, "3"),
+        Key::Num4 => (0x34, "4"),
+        Key::Num5 => (0x35, "5"),
+        Key::Num6 => (0x36, "6"),
+        Key::Num7 => (0x37, "7"),
+        Key::Num8 => (0x38, "8"),
+        Key::Num9 => (0x39, "9"),
+        Key::F1 => (0x70, "F1"),
+        Key::F2 => (0x71, "F2"),
+        Key::F3 => (0x72, "F3"),
+        Key::F4 => (0x73, "F4"),
+        Key::F5 => (0x74, "F5"),
+        Key::F6 => (0x75, "F6"),
+        Key::F7 => (0x76, "F7"),
+        Key::F8 => (0x77, "F8"),
+        Key::F9 => (0x78, "F9"),
+        Key::F10 => (0x79, "F10"),
+        Key::F11 => (0x7A, "F11"),
+        Key::F12 => (0x7B, "F12"),
+        Key::Space => (0x20, "Space"),
+        Key::Enter => (0x0D, "Enter"),
+        Key::Tab => (0x09, "Tab"),
+        Key::Backspace => (0x08, "Backspace"),
+        Key::Insert => (0x2D, "Insert"),
+        Key::Delete => (0x2E, "Delete"),
+        Key::Home => (0x24, "Home"),
+        Key::End => (0x23, "End"),
+        Key::PageUp => (0x21, "PageUp"),
+        Key::PageDown => (0x22, "PageDown"),
+        Key::ArrowUp => (0x26, "Up"),
+        Key::ArrowDown => (0x28, "Down"),
+        Key::ArrowLeft => (0x25, "Left"),
+        Key::ArrowRight => (0x27, "Right"),
+        Key::Minus => (0xBD, "-"),
+        Key::Equals => (0xBB, "="),
+        Key::OpenBracket => (0xDB, "["),
+        Key::CloseBracket => (0xDD, "]"),
+        Key::Semicolon => (0xBA, ";"),
+        Key::Quote => (0xDE, "'"),
+        Key::Comma => (0xBC, ","),
+        Key::Period => (0xBE, "."),
+        Key::Slash => (0xBF, "/"),
+        Key::Backslash => (0xDC, "\\"),
+        Key::Backtick => (0xC0, "`"),
+        _ => return None,
+    })
 }
 
 fn params_tab(ui: &mut egui::Ui, ctx: &mut UiCtx) {

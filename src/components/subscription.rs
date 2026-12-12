@@ -1,6 +1,6 @@
 //! Парсинг share-ссылок и подписок в outbound-конфиг sing-box.
 //!
-//! Поддержка: vless (включая REALITY), vmess, trojan, shadowsocks, hysteria2, tuic.
+//! Поддержка: vless (включая REALITY), vmess, trojan, shadowsocks, hysteria, hysteria2, tuic, anytls, ssh, wireguard, socks, http.
 //! Возвращаем готовый JSON-объект outbound с тегом `proxy`, чтобы движок просто
 //! подставлял выбранный сервер в конфиг.
 
@@ -21,6 +21,8 @@ pub enum Protocol {
     WireGuard,
     Socks,
     Http,
+    AnyTls,
+    Ssh,
 }
 
 impl Protocol {
@@ -36,6 +38,8 @@ impl Protocol {
             Protocol::WireGuard => "wireguard",
             Protocol::Socks => "socks",
             Protocol::Http => "http",
+            Protocol::AnyTls => "anytls",
+            Protocol::Ssh => "ssh",
         }
     }
 }
@@ -110,10 +114,11 @@ fn parse_link_inner(link: &str) -> Result<ParsedServer, String> {
         .trim_matches(['[', ']'])
         .to_string();
     let port = url.port().unwrap_or_else(|| match url.scheme() {
-        "https" => 443,
+        "https" | "anytls" => 443,
         "http" => 8080,
         "socks" | "socks5" => 1080,
         "wg" | "wireguard" => 51820,
+        "ssh" => 22,
         _ => 0,
     });
     if port == 0 {
@@ -139,6 +144,8 @@ fn parse_link_inner(link: &str) -> Result<ParsedServer, String> {
         "wg" | "wireguard" => parse_wireguard_url(&url, host, port, name),
         "socks" | "socks5" => parse_socks(&url, host, port, name),
         "http" | "https" => parse_http(&url, host, port, name),
+        "anytls" => parse_anytls(&url, host, port, name),
+        "ssh" => parse_ssh(&url, host, port, name),
         other => Err(format!("протокол {other} пока не поддерживается")),
     }
 }
@@ -500,6 +507,56 @@ fn parse_tuic(url: &Url, host: String, port: u16, name: String) -> Result<Parsed
     Ok(ParsedServer {
         name,
         protocol: Protocol::Tuic,
+        host,
+        port,
+        outbound: Value::Object(ob),
+        raw_link: String::new(),
+    })
+}
+
+fn parse_anytls(url: &Url, host: String, port: u16, name: String) -> Result<ParsedServer, String> {
+    let password = percent_decode(url.username());
+    if password.is_empty() {
+        return Err("anytls: отсутствует пароль".into());
+    }
+    let q = query_map(url);
+    let mut ob = Map::new();
+    ob.insert("type".into(), json!("anytls"));
+    ob.insert("tag".into(), json!("proxy"));
+    ob.insert("server".into(), json!(host));
+    ob.insert("server_port".into(), json!(port));
+    ob.insert("password".into(), json!(password));
+    ob.insert("tls".into(), tls_block(&q, &host, false));
+    Ok(ParsedServer {
+        name,
+        protocol: Protocol::AnyTls,
+        host,
+        port,
+        outbound: Value::Object(ob),
+        raw_link: String::new(),
+    })
+}
+
+fn parse_ssh(url: &Url, host: String, port: u16, name: String) -> Result<ParsedServer, String> {
+    let user = percent_decode(url.username());
+    if user.is_empty() {
+        return Err("ssh: отсутствует имя пользователя".into());
+    }
+    let mut ob = Map::new();
+    ob.insert("type".into(), json!("ssh"));
+    ob.insert("tag".into(), json!("proxy"));
+    ob.insert("server".into(), json!(host));
+    ob.insert("server_port".into(), json!(port));
+    ob.insert("user".into(), json!(user));
+    if let Some(pw) = url.password() {
+        let pass = percent_decode(pw);
+        if !pass.is_empty() {
+            ob.insert("password".into(), json!(pass));
+        }
+    }
+    Ok(ParsedServer {
+        name,
+        protocol: Protocol::Ssh,
         host,
         port,
         outbound: Value::Object(ob),
@@ -1039,5 +1096,23 @@ mod tests {
         assert_eq!(hy.outbound["obfs"], "obfskey");
         assert_eq!(hy.outbound["tls"]["server_name"], "sni.example.com");
         assert_eq!(hy.outbound["tls"]["insecure"], true);
+    }
+
+    #[test]
+    fn anytls_and_ssh_links() {
+        let anytls = parse_link("anytls://secret-pass@node.example.com:8443?sni=cdn.example.com&insecure=1#AnyTLS").unwrap();
+        assert_eq!(anytls.protocol, Protocol::AnyTls);
+        assert_eq!(anytls.port, 8443);
+        assert_eq!(anytls.outbound["type"], "anytls");
+        assert_eq!(anytls.outbound["password"], "secret-pass");
+        assert_eq!(anytls.outbound["tls"]["server_name"], "cdn.example.com");
+        assert_eq!(anytls.outbound["tls"]["insecure"], true);
+
+        let ssh = parse_link("ssh://tunnel:sshpass@1.2.3.4#MySSH").unwrap();
+        assert_eq!(ssh.protocol, Protocol::Ssh);
+        assert_eq!(ssh.port, 22);
+        assert_eq!(ssh.outbound["type"], "ssh");
+        assert_eq!(ssh.outbound["user"], "tunnel");
+        assert_eq!(ssh.outbound["password"], "sshpass");
     }
 }

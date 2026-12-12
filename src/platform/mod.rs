@@ -1,5 +1,6 @@
 pub mod autostart;
 pub mod elevate;
+pub mod hotkeys;
 pub mod icon;
 pub mod job;
 pub mod logging;
