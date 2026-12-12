@@ -1267,25 +1267,16 @@ body.simple-mode .scur { display: none !important; }
   .ver { grid-template-columns: 78px 1fr auto; padding: 5px 0; }
   .ver ul { font-size: 11.5px; }
 }
-.ver.ver-hidden { display: none; }
-.hist-more {
-  margin-top: 10px;
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  background: rgba(255,255,255,0.04);
-  border: 1px solid rgba(255,255,255,0.12);
-  color: #C6CCD8;
-  border-radius: 999px;
-  padding: 6px 13px;
-  font-size: 12px;
-  font-weight: 500;
-  cursor: pointer;
-  transition: background .18s ease, color .18s ease, border-color .18s ease;
+.hist {
+  max-height: 256px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding-right: 8px;
 }
-.hist-more:hover { background: rgba(255,255,255,0.09); color: #F2F4F8; border-color: rgba(255,255,255,0.22); }
-.hist-more .hist-arr { font-size: 11px; transition: transform .2s ease; }
-.hist-more.open .hist-arr { transform: rotate(180deg); }
+.hist::-webkit-scrollbar { width: 4px; }
+.hist::-webkit-scrollbar-track { background: transparent; }
+.hist::-webkit-scrollbar-thumb { background: rgba(255,255,255,0.16); border-radius: 999px; }
+.hist::-webkit-scrollbar-thumb:hover { background: rgba(255,255,255,0.3); }
 </style>
 </head>
 <body>
@@ -1625,7 +1616,7 @@ body.simple-mode .scur { display: none !important; }
               <svg class="ic arr" viewBox="0 0 24 24"><polyline points="9 18 15 12 9 6"/></svg>
             </a>
 
-            <div class="hist tx-reveal tx-d3">
+            <div class="hist tx-reveal tx-d3" data-lenis-prevent>
               <h4>История версий</h4>
               <div class="ver">
                 <b>v0.2.3<span class="vtag">новая</span></b>
@@ -1648,7 +1639,7 @@ body.simple-mode .scur { display: none !important; }
                 </ul>
                 <a href="https://github.com/dyr00l/BLOKIROVKA/releases/tag/v0.2.1" target="_blank" rel="noopener">GitHub</a>
               </div>
-              <div class="ver ver-hidden">
+              <div class="ver">
                 <b>v0.2.0</b>
                 <ul>
                   <li>Новый пошаговый мастер установки Windows с выбором языка и задач</li>
@@ -1656,21 +1647,20 @@ body.simple-mode .scur { display: none !important; }
                 </ul>
                 <a href="https://github.com/dyr00l/BLOKIROVKA/releases/tag/v0.2.0" target="_blank" rel="noopener">GitHub</a>
               </div>
-              <div class="ver ver-hidden">
+              <div class="ver">
                 <b>v0.1.2</b>
                 <ul>
                   <li>Добавлено обновление приложения прямо из главного окна</li>
                 </ul>
                 <a href="https://github.com/dyr00l/BLOKIROVKA/releases/tag/v0.1.2" target="_blank" rel="noopener">GitHub</a>
               </div>
-              <div class="ver ver-hidden">
+              <div class="ver">
                 <b>v0.1.1</b>
                 <ul>
                   <li>Поддержка Hysteria2, перенос всех серверов подписки и умный подбор VPN</li>
                 </ul>
                 <a href="https://github.com/dyr00l/BLOKIROVKA/releases/tag/v0.1.1" target="_blank" rel="noopener">GitHub</a>
               </div>
-              <button type="button" class="hist-more" id="histMoreBtn"><span id="histMoreTxt">Показать ещё 3</span> <span class="hist-arr">▾</span></button>
             </div>
           </div>
         </div>
@@ -3186,47 +3176,9 @@ function applyLang(lang) {
     });
     if (typeof ScrollTrigger !== 'undefined') ScrollTrigger.update();
   }
-  updateHistMoreBtn();
   requestAnimationFrame(function () {
     if (typeof onResize === 'function') onResize();
     if (typeof measureGeo === 'function') measureGeo();
-    if (typeof ScrollTrigger !== 'undefined') ScrollTrigger.refresh();
-  });
-}
-
-var histShownExtra = 0;
-function updateHistMoreBtn() {
-  var btn = $('#histMoreBtn');
-  var txt = $('#histMoreTxt');
-  if (!btn || !txt) return;
-  var hidden = $$('.hist .ver.ver-hidden');
-  var allVers = $$('.hist .ver');
-  if (allVers.length <= 3) {
-    btn.style.display = 'none';
-    return;
-  }
-  btn.style.display = 'inline-flex';
-  if (hidden.length > 0) {
-    var nextBatch = Math.min(3, hidden.length);
-    btn.classList.remove('open');
-    txt.textContent = curLang === 'en' ? ('Show ' + nextBatch + ' more') : ('Показать ещё ' + nextBatch);
-  } else {
-    btn.classList.add('open');
-    txt.textContent = curLang === 'en' ? 'Show less' : 'Свернуть историю';
-  }
-}
-var histMoreBtn = $('#histMoreBtn');
-if (histMoreBtn) {
-  histMoreBtn.addEventListener('click', function () {
-    var hidden = $$('.hist .ver.ver-hidden');
-    if (hidden.length > 0) {
-      hidden.slice(0, 3).forEach(function (el) { el.classList.remove('ver-hidden'); });
-    } else {
-      $$('.hist .ver').forEach(function (el, idx) {
-        if (idx >= 3) el.classList.add('ver-hidden');
-      });
-    }
-    updateHistMoreBtn();
     if (typeof ScrollTrigger !== 'undefined') ScrollTrigger.refresh();
   });
 }
