@@ -1257,7 +1257,7 @@ body.simple-mode .roadmap-sec {
   position: absolute;
   left: 0;
   right: 0;
-  top: 42px;
+  bottom: 37px;
   height: 2px;
   border-radius: 99px;
   background: var(--line);
@@ -1266,14 +1266,15 @@ body.simple-mode .roadmap-sec {
 }
 .rm-rail-fill {
   height: 100%;
-  width: 9%;
+  width: 14%;
   border-radius: 99px;
   background: linear-gradient(90deg, rgba(126, 224, 164, 0.2), var(--g));
 }
 .rm-steps {
   display: grid;
-  grid-template-columns: 1fr 1fr 2fr;
-  gap: 8px;
+  grid-template-columns: 1fr 1fr;
+  gap: 16px;
+  align-items: end;
   position: relative;
   z-index: 2;
 }
@@ -1284,20 +1285,31 @@ body.simple-mode .roadmap-sec {
   gap: 13px;
   padding: 2px 4px;
 }
-.rm-title {
+.rm-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+}
+.rm-list li {
   display: inline-flex;
   align-items: center;
   gap: 7px;
-  height: 22px;
-  line-height: 22px;
-  font-size: 14px;
-  font-weight: 600;
+  font-size: 13.5px;
+  font-weight: 500;
   color: var(--txt);
-  white-space: nowrap;
+  line-height: 1.35;
 }
-.rm-title .ic {
-  font-size: 15px;
-  color: var(--dim);
+.rm-list li::before {
+  content: "";
+  width: 4px;
+  height: 4px;
+  border-radius: 50%;
+  background: var(--dim);
+  flex-shrink: 0;
 }
 .rm-dot {
   width: 12px;
@@ -1314,6 +1326,7 @@ body.simple-mode .roadmap-sec {
 .rm-date {
   font-family: var(--mono);
   font-size: 12.5px;
+  line-height: 19px;
   font-weight: 500;
   color: var(--mut);
 }
@@ -1326,16 +1339,17 @@ body.simple-mode .roadmap-sec {
 @media (max-width: 740px) {
   .rm-bar { padding: 18px; border-radius: 20px; }
   .rm-rail { display: none; }
-  .rm-steps { grid-template-columns: 1fr; gap: 10px; }
+  .rm-steps { grid-template-columns: 1fr; gap: 10px; align-items: stretch; }
   .rm-step {
-    flex-direction: row;
-    justify-content: space-between;
-    padding: 10px 14px;
+    align-items: flex-start;
+    gap: 10px;
+    padding: 14px 16px;
     border-radius: 14px;
     background: var(--s2);
   }
-  .rm-dot { order: -1; flex-shrink: 0; }
-  .rm-title { margin-right: auto; margin-left: 6px; }
+  .rm-list { align-items: flex-start; }
+  .rm-dot { display: none; }
+  .rm-date { order: -1; color: var(--g); }
 }
 
 /* =========================================================
@@ -1792,19 +1806,24 @@ body.simple-mode .roadmap-sec {
       <div class="rm-rail"><div class="rm-rail-fill" id="rmTrackFill"></div></div>
       <div class="rm-steps">
         <div class="rm-step">
-          <span class="rm-title"><svg class="ic" viewBox="0 0 24 24"><rect x="7" y="2" width="10" height="20" rx="2"/><path d="M12 18h.01"/></svg><span>Android</span></span>
+          <ul class="rm-list">
+            <li>Клиент для Android</li>
+            <li>Интеграция WARP</li>
+            <li>Поддержка новых протоколов</li>
+            <li>Горячие клавиши</li>
+          </ul>
           <span class="rm-dot"></span>
           <span class="rm-date">Дек 2026</span>
         </div>
         <div class="rm-step">
-          <span class="rm-title"><svg class="ic" viewBox="0 0 24 24"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10Z"/></svg><span>Поддержка WARP</span></span>
+          <ul class="rm-list">
+            <li>macOS &amp; Linux</li>
+            <li>Умный роутер</li>
+            <li>Расширение для браузеров</li>
+            <li>Ассистент</li>
+          </ul>
           <span class="rm-dot"></span>
-          <span class="rm-date">Янв 2027</span>
-        </div>
-        <div class="rm-step">
-          <span class="rm-title"><svg class="ic" viewBox="0 0 24 24"><rect x="2" y="4" width="20" height="14" rx="2"/><path d="M2 20h20"/></svg><span>macOS &amp; Linux</span></span>
-          <span class="rm-dot"></span>
-          <span class="rm-date">Q1 2027</span>
+          <span class="rm-date">2027</span>
         </div>
       </div>
     </div>
@@ -3074,9 +3093,13 @@ var EN_MAP = {
   'История версий': 'Version History',
   'Дорожная карта': 'Roadmap',
   'Дек 2026': 'Dec 2026',
-  'Янв 2027': 'Jan 2027',
-  'Поддержка WARP': 'WARP Support',
-  'Правила для .exe': 'Per-app Rules',
+  'Клиент для Android': 'Android client',
+  'Интеграция WARP': 'WARP integration',
+  'Поддержка новых протоколов': 'New protocols support',
+  'Горячие клавиши': 'Hotkeys',
+  'Умный роутер': 'Smart router',
+  'Расширение для браузеров': 'Browser extension',
+  'Ассистент': 'Assistant',
   'новая': 'latest',
   'Открытый исходный код · MIT · Windows 10 / 11': 'Open Source · MIT · Windows 10 / 11',
   'Сообщить об ошибке': 'Report an Issue',
