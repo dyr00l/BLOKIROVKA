@@ -12,12 +12,63 @@ fn accent_rgb() -> [u8; 3] {
     [c.r(), c.g(), c.b()]
 }
 
-/// RGBA-иконка приложения: нейтральный серый фон #242527 без обводки
-/// и белый разомкнутый замок - 1-в-1 как в левом верхнем углу окна.
+const LOGO_3D_128: &[u8] = include_bytes!("../../assets/logo_128.rgba");
+
+fn sample_3d(x: f32, y: f32, ch: usize) -> f32 {
+    let x0 = (x.floor() as i32).clamp(0, 127) as usize;
+    let y0 = (y.floor() as i32).clamp(0, 127) as usize;
+    let x1 = (x0 + 1).min(127);
+    let y1 = (y0 + 1).min(127);
+    let fx = x - x.floor();
+    let fy = y - y.floor();
+    let p00 = LOGO_3D_128[(y0 * 128 + x0) * 4 + ch] as f32;
+    let p10 = LOGO_3D_128[(y0 * 128 + x1) * 4 + ch] as f32;
+    let p01 = LOGO_3D_128[(y1 * 128 + x0) * 4 + ch] as f32;
+    let p11 = LOGO_3D_128[(y1 * 128 + x1) * 4 + ch] as f32;
+    lerp(lerp(p00, p10, fx), lerp(p01, p11, fx), fy)
+}
+
+fn render_3d_logo(size: u32, status: Option<[u8; 3]>) -> Vec<u8> {
+    let n = size as f32;
+    let mut out = Vec::with_capacity((size * size * 4) as usize);
+    for y in 0..size {
+        for x in 0..size {
+            let sx = ((x as f32 + 0.5) / n) * 128.0 - 0.5;
+            let sy = ((y as f32 + 0.5) / n) * 128.0 - 0.5;
+            let mut r = sample_3d(sx, sy, 0);
+            let mut g = sample_3d(sx, sy, 1);
+            let mut b = sample_3d(sx, sy, 2);
+            let mut a = sample_3d(sx, sy, 3);
+            if let Some(s) = status {
+                let px = x as f32 + 0.5;
+                let py = y as f32 + 0.5;
+                let cx = n * 0.84;
+                let cy = n * 0.16;
+                let d = ((px - cx).powi(2) + (py - cy).powi(2)).sqrt();
+                let sa = smooth_alpha(n * 0.125 - d, 1.0);
+                if sa > 0.0 {
+                    r = lerp(r, s[0] as f32, sa);
+                    g = lerp(g, s[1] as f32, sa);
+                    b = lerp(b, s[2] as f32, sa);
+                    a = a.max(sa * 255.0);
+                }
+            }
+            out.push(r.round() as u8);
+            out.push(g.round() as u8);
+            out.push(b.round() as u8);
+            out.push(a.round() as u8);
+        }
+    }
+    out
+}
+
+/// RGBA-иконка приложения: 3D-замок BLOKIROVKA.
 pub fn app_icon(size: u32) -> egui::IconData {
-    let bg = [0x24, 0x25, 0x27];
-    let glyph = [0xF6, 0xF7, 0xF9];
-    let rgba = render_logo(size, bg, bg, glyph, 0.0, None);
+    let rgba = if size == 128 {
+        LOGO_3D_128.to_vec()
+    } else {
+        render_3d_logo(size, None)
+    };
     egui::IconData {
         rgba,
         width: size,
@@ -26,18 +77,12 @@ pub fn app_icon(size: u32) -> egui::IconData {
 }
 
 /// Иконка трея; `status` - цвет точки статуса (None - без точки).
-///
-/// Полностью повторяет иконку приложения: серый скруглённый квадрат #242527
-/// без обводки и белый разомкнутый замок.
 pub fn tray_icon(size: u32, status: Option<[u8; 3]>) -> tray_icon::Icon {
-    let bg = [0x24, 0x25, 0x27];
-    let glyph = [0xF6, 0xF7, 0xF9];
-    let rgba = render_logo(size, bg, bg, glyph, 0.0, status);
+    let rgba = render_3d_logo(size, status);
     tray_icon::Icon::from_rgba(rgba, size, size).expect("valid tray icon")
 }
 
-/// Рисует логотип в левом верхнем углу окна - 1-в-1 копия иконки из панели задач
-/// (`render_logo`, закешированная в текстуре GPU с линейной фильтрацией).
+/// Рисует 3D-логотип в левом верхнем углу окна.
 pub fn draw_logo(ctx: &egui::Context, painter: &egui::Painter, rect: egui::Rect) {
     let id = egui::Id::new("blokirovka_titlebar_logo_tex");
     let tex = if let Some(cached) = ctx.data(|d| d.get_temp::<egui::TextureHandle>(id)) {
@@ -45,11 +90,11 @@ pub fn draw_logo(ctx: &egui::Context, painter: &egui::Painter, rect: egui::Rect)
     } else {
         // Загружаем текстуру вне блокировки `ctx.data_mut`, иначе в egui
         // возникает взаимная блокировка (re-entrant RwLock) и чёрное окно.
-        let size = 64u32;
-        let bg = [0x24, 0x25, 0x27];
-        let glyph = [0xF6, 0xF7, 0xF9];
-        let rgba = render_logo(size, bg, bg, glyph, 0.0, None);
-        let image = egui::ColorImage::from_rgba_unmultiplied([size as usize, size as usize], &rgba);
+        let size = 128u32;
+        let image = egui::ColorImage::from_rgba_unmultiplied(
+            [size as usize, size as usize],
+            LOGO_3D_128,
+        );
         let handle = ctx.load_texture(
             "blokirovka_titlebar_logo",
             image,
