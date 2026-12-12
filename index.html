@@ -2404,9 +2404,9 @@ var trafBytes = [1420, 680, 520];
 var liveConnected = [false, false, false];
 function fmtBytes(kb) { return kb >= 1024 ? (kb / 1024).toFixed(1) + ' ' + tr('МБ') : Math.round(kb) + ' ' + tr('КБ'); }
 setInterval(function () {
-if (liveConnected[0]) { trafBytes[0] += 85 + Math.random() * 140; $('#w0Traf').textContent = 'Трафик: ' + fmtBytes(trafBytes[0]); }
-if (liveConnected[1]) { trafBytes[1] += 60 + Math.random() * 110; $('#w1Traf').textContent = 'Трафик: ' + fmtBytes(trafBytes[1]); }
-if (liveConnected[2]) { trafBytes[2] += 35 + Math.random() * 75; $('#w2Traf').textContent = 'Трафик: ' + fmtBytes(trafBytes[2]); }
+if (liveConnected[0]) { trafBytes[0] += 85 + Math.random() * 140; $('#w0Traf').textContent = tr('Трафик:') + ' ' + fmtBytes(trafBytes[0]); }
+if (liveConnected[1]) { trafBytes[1] += 60 + Math.random() * 110; $('#w1Traf').textContent = tr('Трафик:') + ' ' + fmtBytes(trafBytes[1]); }
+if (liveConnected[2]) { trafBytes[2] += 35 + Math.random() * 75; $('#w2Traf').textContent = tr('Трафик:') + ' ' + fmtBytes(trafBytes[2]); }
 }, 480);
 $('#w0Add').onclick = function () { $('#w0ClipPop').classList.toggle('on'); };
 $('#w0ClipPop').onclick = function () { this.classList.remove('on'); $('#w0SubCard').classList.add('on'); $('#w0Goals').textContent = 'Целей: 48'; };
@@ -2416,7 +2416,7 @@ $('#w2AddTg').onclick = function () { $('#w2TgPop').classList.toggle('on'); };
 $('#w2TgClient').onclick = $('#w2Ayu').onclick = function () { $('#w2TgPop').classList.remove('on'); };
 $('#w2Pwr').onclick = function () { var on = !this.classList.contains('on'); this.classList.toggle('on', on); liveConnected[2] = on; $('#w2Aura').classList.toggle('on', on); $('#w2St').textContent = on ? 'Подключено' : 'Отключено'; };
 $('#w3Auto').onclick = function () { var on = !this.classList.contains('on'); this.classList.toggle('on', on); ['w3Vpn', 'w3Zap', 'w3Tg'].forEach(function (id) { $('#' + id).classList.toggle('on', on); }); $('#w3H').textContent = on ? 'Интернет под контролем' : 'Всё выключено'; $('#w3Aura').classList.toggle('on', on); };
-$('#w4Fix').onclick = function () { $('#w4Aura').classList.remove('warn'); $('#w4H').textContent = 'Интернет под контролем'; ['w4Vpn', 'w4Zap', 'w4Tg'].forEach(function (id) { $('#' + id).className = 'b-ovcard on'; }); };
+$('#w4Fix').onclick = function () { $('#w4Aura').classList.remove('warn'); $('#w4H').textContent = tr('Интернет под контролем'); ['w4Vpn', 'w4Zap', 'w4Tg'].forEach(function (id) { $('#' + id).className = 'b-ovcard on'; }); };
 var curTitleTxt = 'Настраиваем VPN';
 var curSubTxt = 'Наводимся на кнопку «+», чтобы добавить подписку';
 var titleTimer = null, subTimer = null;
@@ -2971,6 +2971,7 @@ var EN_MAP = {
   '256 КБ · 4 потока': '256 KB · 4 threads',
   'Автоматически': 'Automatic',
   'Починить интернет': 'Fix Internet',
+  'Интернет под контролем': 'Internet under control',
   'Всё выключено': 'All disabled',
   'Нет доступа к сети': 'No network access',
   'VPN, Zapret и TgWsProxy в одном приложении': 'VPN, Zapret and TgWsProxy in one',
@@ -3183,6 +3184,11 @@ function applyLang(lang) {
     if (typeof ScrollTrigger !== 'undefined') ScrollTrigger.update();
   }
   updateHistMoreBtn();
+  requestAnimationFrame(function () {
+    if (typeof onResize === 'function') onResize();
+    if (typeof measureGeo === 'function') measureGeo();
+    if (typeof ScrollTrigger !== 'undefined') ScrollTrigger.refresh();
+  });
 }
 
 var histShownExtra = 0;
