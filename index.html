@@ -1274,6 +1274,11 @@ body.simple-mode .roadmap-sec {
   border-radius: 16px;
   background: #0B0D12;
   border: 1px solid var(--line);
+  transition: border-color 0.25s var(--ease), background 0.25s var(--ease);
+}
+.rm-box:hover {
+  background: #0F131B;
+  border-color: rgba(255, 255, 255, 0.14);
 }
 .rm-list {
   list-style: none;
@@ -1292,20 +1297,25 @@ body.simple-mode .roadmap-sec {
   font-weight: 500;
   color: var(--dim);
   line-height: 1.35;
+  transition: color 0.2s var(--ease);
+}
+.rm-list li:not(.is-done):hover {
+  color: var(--txt);
+}
+.rm-list li:not(.is-done):hover .ic {
+  color: var(--dim);
 }
 .rm-list li.is-done {
-  color: var(--mut);
-  text-decoration: line-through;
-  text-decoration-color: rgba(126, 224, 164, 0.55);
+  opacity: 0.45;
 }
-.rm-list li.is-done .ic {
-  color: var(--g);
-  opacity: 0.75;
+.rm-list li.is-done span {
+  text-decoration: line-through;
 }
 .rm-list .ic {
   font-size: 14px;
   color: var(--mut);
   flex-shrink: 0;
+  transition: color 0.2s var(--ease);
 }
 .rm-track {
   position: relative;
@@ -1323,14 +1333,26 @@ body.simple-mode .roadmap-sec {
   border-radius: 99px;
   background: var(--line);
   pointer-events: none;
-  overflow: hidden;
 }
 .rm-rail-fill {
+  position: relative;
   height: 100%;
   width: 22px;
   border-radius: 99px;
   background: linear-gradient(90deg, rgba(126, 224, 164, 0.25), var(--g));
   transition: width 0.5s var(--ease);
+}
+.rm-rail-fill::after {
+  content: "";
+  position: absolute;
+  right: -4px;
+  top: 50%;
+  transform: translateY(-50%);
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--g);
+  box-shadow: 0 0 10px rgba(126, 224, 164, 0.8);
 }
 .rm-tick {
   position: relative;
@@ -1381,6 +1403,9 @@ body.simple-mode .roadmap-sec {
   line-height: 18px;
   color: var(--dim);
   opacity: 0.65;
+}
+.rm-pct:empty {
+  display: none;
 }
 .rm-tick.is-wip .rm-dot {
   border-color: var(--g);
@@ -1875,30 +1900,30 @@ body.simple-mode .roadmap-sec {
     </div>
     <div class="rm-timeline">
       <div class="rm-boxes">
-        <div class="rm-box" data-rm-box="0">
-          <span class="rm-box-date">1-15 дек · 33%</span>
+        <div class="rm-box" data-rm-box="0" data-rm-start="2026-12-01" data-rm-end="2026-12-15">
+          <span class="rm-box-date" data-rm-label="1-15 дек">1-15 дек · 33%</span>
           <ul class="rm-list">
             <li data-rm-keys="протокол,amnezia,shadowtls,tuic,naive,juicity,anytls"><svg class="ic" viewBox="0 0 24 24"><circle cx="12" cy="5" r="2"/><circle cx="5" cy="19" r="2"/><circle cx="19" cy="19" r="2"/><path d="M12 7v5m0 0-5.5 5.5M12 12l5.5 5.5"/></svg><span>Новые протоколы</span></li>
             <li data-rm-keys="горячие клавиши,хоткеи,hotkey,hotkeys,клавиатур"><svg class="ic" viewBox="0 0 24 24"><path d="M18 3a3 3 0 0 0-3 3v12a3 3 0 0 0 3 3 3 3 0 0 0 3-3 3 3 0 0 0-3-3H6a3 3 0 0 0-3 3 3 3 0 0 0 3 3 3 3 0 0 0 3-3V6a3 3 0 0 0-3-3 3 3 0 0 0-3 3 3 3 0 0 0 3 3h12a3 3 0 0 0 3-3 3 3 0 0 0-3-3Z"/></svg><span>Горячие клавиши</span></li>
             <li class="is-done" data-rm-done="1" data-rm-keys="баг-фикс,багфикс,фикс,исправлен,bugfix,bug fix,fixed"><svg class="ic" viewBox="0 0 24 24"><path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z"/></svg><span>Баг-фикс</span></li>
           </ul>
         </div>
-        <div class="rm-box" data-rm-box="1">
-          <span class="rm-box-date">16-31 дек · 0%</span>
+        <div class="rm-box" data-rm-box="1" data-rm-start="2026-12-16" data-rm-end="2026-12-31">
+          <span class="rm-box-date" data-rm-label="16-31 дек">16-31 дек</span>
           <ul class="rm-list">
             <li data-rm-keys="android,андроид,apk"><svg class="ic" viewBox="0 0 24 24"><rect x="7" y="2" width="10" height="20" rx="2"/><path d="M12 18h.01"/></svg><span>Клиент для Android</span></li>
             <li data-rm-keys="интеграция warp,cloudflare warp,warp"><svg class="ic" viewBox="0 0 24 24"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10Z"/></svg><span>Интеграция WARP</span></li>
           </ul>
         </div>
-        <div class="rm-box" data-rm-box="2">
-          <span class="rm-box-date">Q1 2027 · 0%</span>
+        <div class="rm-box" data-rm-box="2" data-rm-start="2027-01-01" data-rm-end="2027-03-31">
+          <span class="rm-box-date" data-rm-label="Q1 2027">Q1 2027</span>
           <ul class="rm-list">
             <li data-rm-keys="ассистент,assistant,ai-помощник,ии-помощник"><svg class="ic" viewBox="0 0 24 24"><path d="m12 3-1.9 5.8a2 2 0 0 1-1.3 1.3L3 12l5.8 1.9a2 2 0 0 1 1.3 1.3L12 21l1.9-5.8a2 2 0 0 1 1.3-1.3L21 12l-5.8-1.9a2 2 0 0 1-1.3-1.3Z"/></svg><span>Ассистент</span></li>
             <li data-rm-keys="умный роутер,smart router,роутер"><svg class="ic" viewBox="0 0 24 24"><path d="M5 12.55a11 11 0 0 1 14.08 0"/><path d="M1.42 9a16 16 0 0 1 21.16 0"/><path d="M8.53 16.11a6 6 0 0 1 6.95 0"/><line x1="12" y1="20" x2="12.01" y2="20"/></svg><span>Умный роутер</span></li>
           </ul>
         </div>
-        <div class="rm-box" data-rm-box="3">
-          <span class="rm-box-date">Q2 2027 · 0%</span>
+        <div class="rm-box" data-rm-box="3" data-rm-start="2027-04-01" data-rm-end="2027-06-30">
+          <span class="rm-box-date" data-rm-label="Q2 2027">Q2 2027</span>
           <ul class="rm-list">
             <li data-rm-keys="macos,linux,appimage,.dmg"><svg class="ic" viewBox="0 0 24 24"><rect x="2" y="4" width="20" height="14" rx="2"/><path d="M2 20h20"/></svg><span>macOS &amp; Linux</span></li>
             <li data-rm-keys="расширение для браузер,browser extension,chrome extension,firefox"><svg class="ic" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><line x1="2" y1="12" x2="22" y2="12"/><path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"/></svg><span>Расширение для браузеров</span></li>
@@ -1909,19 +1934,19 @@ body.simple-mode .roadmap-sec {
         <div class="rm-rail"><div class="rm-rail-fill" id="rmTrackFill"></div></div>
         <div class="rm-tick is-wip" data-rm-tick="0">
           <span class="rm-dot"></span>
-          <div class="rm-meta"><span class="rm-date">1-15 дек</span><span class="rm-pct">0%</span></div>
+          <div class="rm-meta"><span class="rm-date">1-15 дек</span><span class="rm-pct">33%</span></div>
         </div>
         <div class="rm-tick is-next" data-rm-tick="1">
           <span class="rm-dot"></span>
-          <div class="rm-meta"><span class="rm-date">16-31 дек</span><span class="rm-pct">0%</span></div>
+          <div class="rm-meta"><span class="rm-date">16-31 дек</span><span class="rm-pct"></span></div>
         </div>
         <div class="rm-tick" data-rm-tick="2">
           <span class="rm-dot"></span>
-          <div class="rm-meta"><span class="rm-date">Q1 2027</span><span class="rm-pct">0%</span></div>
+          <div class="rm-meta"><span class="rm-date">Q1 2027</span><span class="rm-pct"></span></div>
         </div>
         <div class="rm-tick is-far" data-rm-tick="3">
           <span class="rm-dot"></span>
-          <div class="rm-meta"><span class="rm-date">Q2 2027</span><span class="rm-pct">0%</span></div>
+          <div class="rm-meta"><span class="rm-date">Q2 2027</span><span class="rm-pct"></span></div>
         </div>
       </div>
     </div>
@@ -3543,8 +3568,21 @@ function parseVer(tag) {
 function applyRoadmapProgress(releaseTexts) {
   var corpus = releaseTexts.join('\n').toLowerCase();
   var boxes = $$('.rm-box[data-rm-box]');
+  var now = new Date();
+  var todayYmd = now.getFullYear() * 10000 + (now.getMonth() + 1) * 100 + now.getDate();
+  function ymdNum(s) {
+    var p = String(s || '').split('-');
+    return p.length === 3 ? (+p[0] * 10000 + +p[1] * 100 + +p[2]) : 0;
+  }
   var fracs = [];
-  boxes.forEach(function (box) {
+  var wipIdx = -1;
+  boxes.forEach(function (box, bIdx) {
+    var startN = ymdNum(box.dataset.rmStart);
+    var endN = ymdNum(box.dataset.rmEnd);
+    var started = todayYmd >= startN;
+    var current = todayYmd >= startN && todayYmd <= endN;
+    if (current) wipIdx = bIdx;
+
     var idx = box.dataset.rmBox;
     var items = $$('li[data-rm-keys]', box);
     var done = 0;
@@ -3557,15 +3595,20 @@ function applyRoadmapProgress(releaseTexts) {
     var frac = items.length ? (done / items.length) : 0;
     fracs.push(frac);
     var pct = Math.round(frac * 100);
+    var showPct = started || done > 0;
     var tick = $('.rm-tick[data-rm-tick="' + idx + '"]');
     if (tick) {
-      var pctEl = $('.rm-pct', tick);
-      if (pctEl) pctEl.textContent = pct + '%';
+      tick.classList.toggle('is-wip', current);
+      tick.classList.toggle('is-next', !started && wipIdx >= 0 && bIdx === wipIdx + 1);
+      tick.classList.toggle('is-far', !started && (wipIdx < 0 || bIdx > wipIdx + 1));
       tick.classList.toggle('is-done', items.length > 0 && done === items.length);
+      var pctEl = $('.rm-pct', tick);
+      if (pctEl) pctEl.textContent = showPct ? (pct + '%') : '';
     }
     var mobDate = $('.rm-box-date', box);
     if (mobDate) {
-      mobDate.textContent = mobDate.textContent.replace(/\d+%$/, pct + '%');
+      var lbl = mobDate.dataset.rmLabel || mobDate.textContent.replace(/\s*·\s*\d+%$/, '');
+      mobDate.textContent = showPct ? (lbl + ' · ' + pct + '%') : lbl;
     }
   });
   var fillEl = $('#rmTrackFill');
@@ -3588,6 +3631,9 @@ function applyRoadmapProgress(releaseTexts) {
           targetX = xs[i] + (nextX - xs[i]) * fracs[i];
           break;
         }
+      }
+      if (wipIdx > 0 && targetX < xs[wipIdx]) {
+        targetX = xs[wipIdx];
       }
       fillEl.style.width = Math.max(22, Math.round(targetX)) + 'px';
     } else {
