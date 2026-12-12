@@ -1221,7 +1221,7 @@ body.simple-mode .scur { display: none !important; }
   transition: transform 0.2s var(--ease), background 0.2s;
 }
 .foot-pill:hover { transform: translateY(-1px); background: #222834; }
-.foot-pill.issue { background: var(--s2); color: var(--dim); border: 1px solid var(--line); }
+.foot-pill.issue { background: var(--s2); color: var(--dim); }
 .foot-pill.issue:hover { background: #222834; color: var(--txt); }
 .foot-pill .ic { font-size: 14px; }
 
@@ -1267,6 +1267,7 @@ body.simple-mode .roadmap-sec {
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
   gap: 12px;
+  align-items: end;
 }
 .rm-box {
   padding: 14px 15px;
@@ -1328,7 +1329,8 @@ body.simple-mode .roadmap-sec {
   height: 100%;
   width: 22px;
   border-radius: 99px;
-  background: linear-gradient(90deg, rgba(126, 224, 164, 0.2), var(--g));
+  background: linear-gradient(90deg, rgba(126, 224, 164, 0.25), var(--g));
+  transition: width 0.5s var(--ease);
 }
 .rm-tick {
   position: relative;
@@ -1870,16 +1872,15 @@ body.simple-mode .roadmap-sec {
   <div class="rm-bar">
     <div class="rm-head">
       <div class="rm-label">Roadmap</div>
-      <div class="rm-total" id="rmTotalPct">0%</div>
     </div>
     <div class="rm-timeline">
       <div class="rm-boxes">
         <div class="rm-box" data-rm-box="0">
-          <span class="rm-box-date">1-15 дек · 0%</span>
+          <span class="rm-box-date">1-15 дек · 33%</span>
           <ul class="rm-list">
             <li data-rm-keys="протокол,amnezia,shadowtls,tuic,naive,juicity,anytls"><svg class="ic" viewBox="0 0 24 24"><circle cx="12" cy="5" r="2"/><circle cx="5" cy="19" r="2"/><circle cx="19" cy="19" r="2"/><path d="M12 7v5m0 0-5.5 5.5M12 12l5.5 5.5"/></svg><span>Новые протоколы</span></li>
             <li data-rm-keys="горячие клавиши,хоткеи,hotkey,hotkeys,клавиатур"><svg class="ic" viewBox="0 0 24 24"><path d="M18 3a3 3 0 0 0-3 3v12a3 3 0 0 0 3 3 3 3 0 0 0 3-3 3 3 0 0 0-3-3H6a3 3 0 0 0-3 3 3 3 0 0 0 3 3 3 3 0 0 0 3-3V6a3 3 0 0 0-3-3 3 3 0 0 0-3 3 3 3 0 0 0 3 3h12a3 3 0 0 0 3-3 3 3 0 0 0-3-3Z"/></svg><span>Горячие клавиши</span></li>
-            <li data-rm-keys="баг-фикс,багфикс,фикс,исправлен,bugfix,bug fix,fixed"><svg class="ic" viewBox="0 0 24 24"><path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z"/></svg><span>Баг-фикс</span></li>
+            <li class="is-done" data-rm-done="1" data-rm-keys="баг-фикс,багфикс,фикс,исправлен,bugfix,bug fix,fixed"><svg class="ic" viewBox="0 0 24 24"><path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z"/></svg><span>Баг-фикс</span></li>
           </ul>
         </div>
         <div class="rm-box" data-rm-box="1">
@@ -3542,20 +3543,20 @@ function parseVer(tag) {
 function applyRoadmapProgress(releaseTexts) {
   var corpus = releaseTexts.join('\n').toLowerCase();
   var boxes = $$('.rm-box[data-rm-box]');
-  var totalItems = 0, totalDone = 0;
+  var fracs = [];
   boxes.forEach(function (box) {
     var idx = box.dataset.rmBox;
     var items = $$('li[data-rm-keys]', box);
     var done = 0;
     items.forEach(function (li) {
       var keys = (li.dataset.rmKeys || '').split(',').map(function (k) { return k.trim().toLowerCase(); }).filter(Boolean);
-      var hit = corpus && keys.some(function (k) { return corpus.indexOf(k) !== -1; });
+      var hit = li.dataset.rmDone === '1' || (corpus && keys.some(function (k) { return corpus.indexOf(k) !== -1; }));
       li.classList.toggle('is-done', !!hit);
       if (hit) done++;
     });
-    totalItems += items.length;
-    totalDone += done;
-    var pct = items.length ? Math.round((done / items.length) * 100) : 0;
+    var frac = items.length ? (done / items.length) : 0;
+    fracs.push(frac);
+    var pct = Math.round(frac * 100);
     var tick = $('.rm-tick[data-rm-tick="' + idx + '"]');
     if (tick) {
       var pctEl = $('.rm-pct', tick);
@@ -3567,11 +3568,33 @@ function applyRoadmapProgress(releaseTexts) {
       mobDate.textContent = mobDate.textContent.replace(/\d+%$/, pct + '%');
     }
   });
-  var totalPct = totalItems ? Math.round((totalDone / totalItems) * 100) : 0;
-  var totalEl = $('#rmTotalPct');
-  if (totalEl) totalEl.textContent = totalPct + '%';
   var fillEl = $('#rmTrackFill');
-  if (fillEl) fillEl.style.width = totalPct > 0 ? totalPct + '%' : '22px';
+  var railEl = $('.rm-rail');
+  if (fillEl && railEl) {
+    var railW = railEl.offsetWidth || 1;
+    var railLeft = railEl.getBoundingClientRect().left;
+    var dots = $$('.rm-tick .rm-dot');
+    var xs = dots.map(function (d) {
+      var r = d.getBoundingClientRect();
+      return (r.left + r.width / 2) - railLeft;
+    });
+    if (xs.length === fracs.length && railW > 10) {
+      var targetX = xs[0];
+      for (var i = 0; i < fracs.length; i++) {
+        var nextX = (i + 1 < xs.length) ? xs[i + 1] : railW;
+        if (fracs[i] >= 1) {
+          targetX = nextX;
+        } else {
+          targetX = xs[i] + (nextX - xs[i]) * fracs[i];
+          break;
+        }
+      }
+      fillEl.style.width = Math.max(22, Math.round(targetX)) + 'px';
+    } else {
+      var avg = fracs.length ? (fracs.reduce(function (a, b) { return a + b; }, 0) / fracs.length) : 0;
+      fillEl.style.width = Math.max(8, Math.round(avg * 100)) + '%';
+    }
+  }
 }
 (function syncRoadmapFromReleases() {
   var baseVer = 204; // v0.2.4
