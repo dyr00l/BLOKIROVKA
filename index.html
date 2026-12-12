@@ -18,6 +18,11 @@
 <meta property="og:title" content="BLOKIROVKA - VPN, Zapret и TgWsProxy в одном приложении" />
 <meta property="og:description" content="Одно приложение с открытым кодом вместо трёх разных программ. YouTube, Discord, Telegram и ChatGPT работают сами." />
 <meta property="og:image" content="https://dyr00l.github.io/BLOKIROVKA/og.png" />
+<meta property="og:image:secure_url" content="https://dyr00l.github.io/BLOKIROVKA/og.png" />
+<meta property="og:image:type" content="image/png" />
+<meta property="og:image:width" content="1400" />
+<meta property="og:image:height" content="560" />
+<meta property="og:image:alt" content="BLOKIROVKA - VPN, Zapret и TgWsProxy в одном приложении" />
 <meta name="twitter:card" content="summary_large_image" />
 <meta name="twitter:title" content="BLOKIROVKA - VPN, Zapret и TgWsProxy в одном приложении" />
 <meta name="twitter:description" content="Одно приложение с открытым кодом вместо трёх разных программ." />
@@ -29,12 +34,14 @@
 
 <link rel="preconnect" href="https://fonts.googleapis.com" />
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet" />
+<link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin />
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet" media="print" onload="this.media='all'" />
+<noscript><link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet" /></noscript>
 
-<script src="https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.min.js"></script>
-<script src="https://cdn.jsdelivr.net/npm/gsap@3.12.5/dist/gsap.min.js"></script>
-<script src="https://cdn.jsdelivr.net/npm/gsap@3.12.5/dist/ScrollTrigger.min.js"></script>
-<script src="https://cdn.jsdelivr.net/npm/@studio-freight/lenis@1.0.42/dist/lenis.min.js"></script>
+<script defer src="https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.min.js"></script>
+<script defer src="https://cdn.jsdelivr.net/npm/gsap@3.12.5/dist/gsap.min.js"></script>
+<script defer src="https://cdn.jsdelivr.net/npm/gsap@3.12.5/dist/ScrollTrigger.min.js"></script>
+<script defer src="https://cdn.jsdelivr.net/npm/@studio-freight/lenis@1.0.42/dist/lenis.min.js"></script>
 
 <style>
 :root {
@@ -1186,7 +1193,7 @@ body.warping #lockAura { opacity: 0 !important; }
 
     <div class="hero-center" id="heroCenter">
       <div id="avSquircle" aria-label="BLOKIROVKA"></div>
-      <h1 class="hero-title" id="heroTitle" aria-label="BLOKIROVKA"></h1>
+      <h1 class="hero-title" id="heroTitle"><span class="hw"><span class="hch">B</span></span><span class="hw"><span class="hch">L</span></span><span class="hw"><span class="hch">O</span></span><span class="hw"><span class="hch">K</span></span><span class="hw"><span class="hch">I</span></span><span class="hw"><span class="hch">R</span></span><span class="hw"><span class="hch">O</span></span><span class="hw"><span class="hch">V</span></span><span class="hw"><span class="hch">K</span></span><span class="hw"><span class="hch">A</span></span></h1>
       <p id="heroSub">VPN, Zapret и TgWsProxy в одном приложении <b>с открытым кодом</b> для Windows</p>
       <a href="#download" id="heroCta" data-jump-sec="download">
         <svg class="ic" viewBox="0 0 24 24" style="font-size:18px"><path d="M3 5.5 10.5 4.5v7H3zM11.5 4.4 21 3v8.5h-9.5zM3 12.5h7.5v7L3 18.5zM11.5 12.5H21V21l-9.5-1.4z" fill="currentColor" stroke="none"/></svg>
@@ -1534,7 +1541,7 @@ body.warping #lockAura { opacity: 0 !important; }
 </div><!-- /#pageWrap -->
 
 <script>
-(function () {
+window.addEventListener('DOMContentLoaded', function () {
   'use strict';
   var $ = function (s, r) { return (r || document).querySelector(s); };
   var $$ = function (s, r) { return Array.prototype.slice.call((r || document).querySelectorAll(s)); };
@@ -1643,15 +1650,17 @@ body.warping #lockAura { opacity: 0 !important; }
   }
 
   var hTitle = $('#heroTitle');
-  'BLOKIROVKA'.split('').forEach(function (ch) {
-    var w = document.createElement('span');
-    w.className = 'hw';
-    var s = document.createElement('span');
-    s.className = 'hch';
-    s.textContent = ch;
-    w.appendChild(s);
-    hTitle.appendChild(w);
-  });
+  if (hTitle && !hTitle.children.length) {
+    'BLOKIROVKA'.split('').forEach(function (ch) {
+      var w = document.createElement('span');
+      w.className = 'hw';
+      var s = document.createElement('span');
+      s.className = 'hch';
+      s.textContent = ch;
+      w.appendChild(s);
+      hTitle.appendChild(w);
+    });
+  }
 
   /* =========================================================
      2. THREE.JS 1:1 WHITE LOCK
@@ -2746,7 +2755,7 @@ body.warping #lockAura { opacity: 0 !important; }
       }, 80);
     }
   }
-})();
+});
 </script>
 </body>
 </html>
