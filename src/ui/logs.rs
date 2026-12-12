@@ -131,6 +131,7 @@ pub fn body(ui: &mut egui::Ui, ctx: &mut UiCtx) {
                             }
                             let clean = crate::util::strip_emoji(&line.text)
                                 .replace(['\r', '\n'], " ");
+                            let clean = crate::i18n::tr_log(&clean);
                             ui.add(
                                 egui::Label::new(
                                     egui::RichText::new(clean)

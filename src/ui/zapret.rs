@@ -219,7 +219,7 @@ fn bypass_tab(
                     let hovered_now;
                     let fill;
                     let galley = ui.painter().layout_no_wrap(
-                        name.as_str().to_owned(),
+                        crate::i18n::tr_dyn(name.as_str()).into_owned(),
                         theme::medium(12.5),
                         fg,
                     );
@@ -357,7 +357,7 @@ fn hero_stage(ui: &mut egui::Ui, ctx: &mut UiCtx, bench_action: &mut Option<bool
                 };
                 ui.horizontal(|ui| {
                     ui.label(
-                        egui::RichText::new(title)
+                        egui::RichText::new(crate::i18n::tr(title))
                             .font(theme::semibold(20.0))
                             .color(theme::text()),
                     );
@@ -1023,7 +1023,7 @@ fn domain_category_block(
         let title_resp = ui
             .add(
                 egui::Label::new(
-                    egui::RichText::new(title)
+                    egui::RichText::new(crate::i18n::tr_dyn(title).as_ref())
                         .font(theme::semibold(14.5))
                         .color(theme::text()),
                 )

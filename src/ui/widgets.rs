@@ -1336,14 +1336,16 @@ pub fn dark_action_button_cancelable(
     }
     let fg_dim = theme::text_dim();
     let fg_cancel = theme::danger();
+    let text_tr = crate::i18n::tr_dyn(text).into_owned();
+    let cancel_tr = crate::i18n::tr_dyn(cancel_text).into_owned();
     let w_idle = ui
         .painter()
-        .layout_no_wrap(text.to_owned(), theme::medium(12.5), fg_dim)
+        .layout_no_wrap(text_tr.clone(), theme::medium(12.5), fg_dim)
         .size()
         .x;
     let w_cancel = ui
         .painter()
-        .layout_no_wrap(cancel_text.to_owned(), theme::medium(12.5), fg_cancel)
+        .layout_no_wrap(cancel_tr.clone(), theme::medium(12.5), fg_cancel)
         .size()
         .x;
     let size = Vec2::new(w_idle.max(w_cancel) + 56.0, theme::control_height());
@@ -1380,7 +1382,7 @@ pub fn dark_action_button_cancelable(
     }
     if ease < 0.99 {
         let col = fg_dim.gamma_multiply(1.0 - ease);
-        let galley = painter.layout_no_wrap(text.to_owned(), theme::medium(12.5), col);
+        let galley = painter.layout_no_wrap(text_tr, theme::medium(12.5), col);
         painter.galley(
             Pos2::new(rect.left() + 34.0, rect.center().y - galley.size().y / 2.0),
             galley,
@@ -1389,7 +1391,7 @@ pub fn dark_action_button_cancelable(
     }
     if ease > 0.01 {
         let col = fg_cancel.gamma_multiply(ease);
-        let galley = painter.layout_no_wrap(cancel_text.to_owned(), theme::medium(12.5), col);
+        let galley = painter.layout_no_wrap(cancel_tr, theme::medium(12.5), col);
         painter.galley(
             Pos2::new(
                 rect.center().x - galley.size().x * 0.5,
@@ -1575,7 +1577,7 @@ pub fn action_card(ui: &mut Ui, width: f32, data: &CardData<'_>) -> Response {
     painter.text(
         Pos2::new(rect.left() + 18.0, rect.top() + 78.0),
         Align2::LEFT_TOP,
-        data.title,
+        crate::i18n::tr_dyn(data.title).as_ref(),
         theme::semibold(17.0),
         theme::text(),
     );
@@ -1587,14 +1589,15 @@ pub fn action_card(ui: &mut Ui, width: f32, data: &CardData<'_>) -> Response {
     painter.text(
         Pos2::new(rect.left() + 34.0, rect.top() + 104.0),
         Align2::LEFT_TOP,
-        data.state,
+        crate::i18n::tr_dyn(data.state).as_ref(),
         FontId::proportional(12.0),
         theme::text_dim(),
     );
+    let detail_tr = crate::i18n::tr_dyn(data.detail);
     painter.text(
         Pos2::new(rect.left() + 18.0, rect.top() + 130.0),
         Align2::LEFT_TOP,
-        crate::util::clamp_text(data.detail, detail_limit(width)),
+        crate::util::clamp_text(detail_tr.as_ref(), detail_limit(width)),
         FontId::proportional(11.0),
         theme::text_faint(),
     );
@@ -2478,14 +2481,15 @@ pub fn draw_overview_card(ui: &mut Ui, rect: Rect, spec: &OverviewCardSpec<'_>) 
     painter.text(
         Pos2::new(rect.left() + 64.0, cy - 11.0),
         Align2::LEFT_CENTER,
-        spec.title,
+        crate::i18n::tr_dyn(spec.title).as_ref(),
         theme::semibold(16.5),
         title_col,
     );
+    let ov_detail = crate::i18n::tr_dyn(spec.detail);
     painter.text(
         Pos2::new(rect.left() + 64.0, cy + 12.0),
         Align2::LEFT_CENTER,
-        crate::util::clamp_text(spec.detail, 34),
+        crate::util::clamp_text(ov_detail.as_ref(), 34),
         FontId::proportional(12.0),
         detail_col,
     );

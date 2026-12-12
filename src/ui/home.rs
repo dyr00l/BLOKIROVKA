@@ -595,7 +595,8 @@ fn overview(ui: &mut egui::Ui, ctx: &mut UiCtx) {
         });
         if let Some((text, _)) = cached {
             let max_txt_w = (auto_w - 18.0).max(80.0);
-            let mut label = crate::util::clamp_text(&text, 34);
+            let tr_text = crate::i18n::tr_dyn(&text);
+            let mut label = crate::util::clamp_text(tr_text.as_ref(), 34);
             let txt_col = theme::text_dim().linear_multiply(ease);
             let mut galley = ui.painter().layout_no_wrap(
                 label.clone(),

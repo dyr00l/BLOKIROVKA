@@ -492,7 +492,7 @@ fn hero_stage(ui: &mut egui::Ui, ctx: &mut UiCtx) {
                 ui.spacing_mut().item_spacing.y = 3.0;
                 ui.horizontal(|ui| {
                     ui.label(
-                        egui::RichText::new(title)
+                        egui::RichText::new(crate::i18n::tr_dyn(title).as_ref())
                             .font(theme::semibold(20.0))
                             // Процесс - жёлтым: пересадка на другой узел, запуск.
                             // Надписи цвет не меняют: жёлтым и красным горят
@@ -1368,7 +1368,7 @@ fn split_list_card(
                 ui.spacing_mut().item_spacing.y = 1.0;
                 ui.horizontal(|ui| {
                     ui.label(
-                        egui::RichText::new(title)
+                        egui::RichText::new(crate::i18n::tr_dyn(title).as_ref())
                             .font(theme::semibold(15.0))
                             .color(theme::text()),
                     );

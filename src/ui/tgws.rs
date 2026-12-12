@@ -136,7 +136,7 @@ fn connect_tab(ui: &mut egui::Ui, ctx: &mut UiCtx, dirty: &mut bool) {
 
                 ui.horizontal(|ui| {
                     ui.label(
-                        egui::RichText::new(title)
+                        egui::RichText::new(crate::i18n::tr(title))
                             .font(theme::semibold(20.0))
                             .color(theme::text()),
                     );
@@ -169,7 +169,7 @@ fn connect_tab(ui: &mut egui::Ui, ctx: &mut UiCtx, dirty: &mut bool) {
                             ui.allocate_exact_size(egui::vec2(15.0, 15.0), egui::Sense::hover());
                         draw_icon(ui.painter(), icon_rect, Icon::Bolt, orb_color);
                         ui.label(
-                            egui::RichText::new(mode_label)
+                            egui::RichText::new(crate::i18n::tr_dyn(mode_label).as_ref())
                                 .font(theme::medium(13.5))
                                 .color(theme::text_dim().linear_multiply(meta_a)),
                         );

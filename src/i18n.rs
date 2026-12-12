@@ -44,6 +44,9 @@ pub fn tr_dyn(text: &str) -> Cow<'_, str> {
     }
 
     // Короткие составные префиксы / суффиксы
+    if let Some(rest) = text.strip_prefix("Включаю Zapret для ") {
+        return Cow::Owned(format!("Enabling Zapret for {rest}"));
+    }
     if let Some(rest) = text.strip_prefix("профиль ") {
         return Cow::Owned(format!("profile {rest}"));
     }
@@ -511,6 +514,20 @@ fn translate_exact(s: &str) -> Option<&'static str> {
         "Отключить Zapret" => "Disable Zapret",
         "Включить Zapret" => "Enable Zapret",
         "Цели не открываются" => "Targets unreachable",
+        "цели не открываются" => "targets unreachable",
+        "подбираю профиль…" => "picking profile…",
+        "подбираю узел…" => "picking server…",
+        "сервер не отвечает" => "server not responding",
+        "ошибка запуска" => "start error",
+        "не установлен" => "not installed",
+        "Включаю VPN по требованию" => "Enabling VPN on demand",
+        "Перезапускаю TgWsProxy" => "Restarting TgWsProxy",
+        "Медиа TG через VPN" => "TG media via VPN",
+        "Звонки TG через VPN" => "TG calls via VPN",
+        "Сброс QUIC (443)" => "Drop QUIC (443)",
+        "TgWsProxy включён" => "TgWsProxy enabled",
+        "Быстрый Cloudflare" => "Fast Cloudflare",
+        "Прочие" => "Other",
         "Подключаю…" => "Connecting…",
         "несколько через пробел или запятую" => "multiple separated by space or comma",
         "По умолчанию" => "Default",
@@ -543,7 +560,6 @@ fn translate_exact(s: &str) -> Option<&'static str> {
         "Блокировать QUIC (UDP 443)" => "Block QUIC (UDP 443)",
         "Включать ИИ-сервисы в список Zapret" => "Include AI services in Zapret list",
         "Закреплять ИИ-домены в hosts" => "Pin AI domains in hosts",
-        "Прочие" => "Other",
         "Тексты песен" => "Lyrics",
         "Поиск" => "Search",
         "Очистить поиск" => "Clear search",
@@ -634,4 +650,61 @@ fn translate_exact(s: &str) -> Option<&'static str> {
 
         _ => return None,
     })
+}
+
+/// Переводит системные записи журнала событий на английский, когда выбран EN.
+pub fn tr_log(text: &str) -> String {
+    if !is_en() {
+        return text.to_string();
+    }
+    let direct = tr_dyn(text);
+    if direct.as_ref() != text {
+        return direct.into_owned();
+    }
+    let mut out = text.to_string();
+    const PAIRS: &[(&str, &str)] = &[
+        ("сенсор блокировок запущен", "block sensor started"),
+        ("сенсор блокировок остановлен", "block sensor stopped"),
+        ("сенсор не запустился:", "sensor failed to start:"),
+        ("нет ответа от сервера", "server timeout"),
+        ("RST после запроса", "RST after request"),
+        ("тишина", "silence"),
+        ("добавлен в Zapret", "added to Zapret"),
+        ("авто-добавлены домены в Zapret", "auto-added domains to Zapret"),
+        ("включаю Zapret по требованию", "enabling Zapret on demand"),
+        ("включаю Zapret", "enabling Zapret"),
+        ("включаю VPN по требованию", "enabling VPN on demand"),
+        ("Zapret не пробил - перенесён в VPN", "Zapret bypassed failed - moved to VPN"),
+        ("Zapret не помог, а VPN-серверов нет", "Zapret failed and no VPN servers configured"),
+        ("обнаружен ", "detected "),
+        ("sing-box запущен", "sing-box started"),
+        ("запущен sing-box", "sing-box started"),
+        ("раздельный туннель", "split tunnel"),
+        ("весь трафик", "full tunnel"),
+        ("локальный прокси", "local proxy"),
+        ("TgWsProxy запущен", "TgWsProxy started"),
+        ("TgWsProxy остановлен", "TgWsProxy stopped"),
+        ("выбран лучший профиль", "best profile selected"),
+        ("выбран лучший сервер", "best server selected"),
+        ("выбран профиль", "profile selected"),
+        ("профиль ", "profile "),
+        ("подбираю профиль", "picking profile"),
+        ("подбираю лучший", "picking fastest"),
+        ("цели не открываются", "targets unreachable"),
+        ("цели открываются", "targets reachable"),
+        ("проверка обновлений", "checking updates"),
+        ("обновлений нет", "no updates"),
+        ("доступно обновление", "update available"),
+        ("разрешены конфликты правил", "rule conflicts resolved"),
+        ("сохранено", "saved"),
+        ("сокет сброшен", "socket reset"),
+        ("с ", "s "),
+        ("мс", "ms"),
+    ];
+    for (ru, en) in PAIRS {
+        if out.contains(ru) {
+            out = out.replace(ru, en);
+        }
+    }
+    out
 }
