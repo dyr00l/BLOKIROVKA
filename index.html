@@ -1255,8 +1255,8 @@ body.simple-mode .roadmap-sec {
 }
 .rm-rail {
   position: absolute;
-  left: 10%;
-  right: 10%;
+  left: 12.5%;
+  right: 25%;
   top: 43px;
   height: 2px;
   border-radius: 99px;
@@ -1272,7 +1272,7 @@ body.simple-mode .roadmap-sec {
 }
 .rm-steps {
   display: grid;
-  grid-template-columns: repeat(5, minmax(0, 1fr));
+  grid-template-columns: 1fr 1fr 2fr;
   gap: 8px;
   position: relative;
   z-index: 2;
@@ -1404,7 +1404,6 @@ body.simple-mode .roadmap-sec {
 .hist {
   max-height: 256px;
   overflow-y: auto;
-  overscroll-behavior: contain;
   padding-right: 8px;
 }
 .hist::-webkit-scrollbar { width: 4px; }
@@ -1751,7 +1750,7 @@ body.simple-mode .roadmap-sec {
               <svg class="ic arr" viewBox="0 0 24 24"><polyline points="9 18 15 12 9 6"/></svg>
             </a>
 
-            <div class="hist tx-reveal tx-d3" data-lenis-prevent>
+            <div class="hist tx-reveal tx-d3">
               <h4>История версий</h4>
               <div class="ver">
                 <b>v0.2.3<span class="vtag">новая</span></b>
@@ -1823,20 +1822,10 @@ body.simple-mode .roadmap-sec {
           <span class="rm-dot"></span>
           <span class="rm-date">Янв 2027</span>
         </button>
-        <button type="button" class="rm-step" data-rm-idx="2">
-          <span class="rm-title"><svg class="ic" viewBox="0 0 24 24"><path d="M12 20V10"/><path d="M18 20V4"/><path d="M6 20v-4"/></svg><span>Правила для .exe</span></span>
+        <button type="button" class="rm-step is-wide" data-rm-idx="2">
+          <span class="rm-title"><svg class="ic" viewBox="0 0 24 24"><rect x="2" y="4" width="20" height="14" rx="2"/><path d="M2 20h20"/></svg><span>macOS &amp; Linux</span></span>
           <span class="rm-dot"></span>
           <span class="rm-date">Q1 2027</span>
-        </button>
-        <button type="button" class="rm-step" data-rm-idx="3">
-          <span class="rm-title"><svg class="ic" viewBox="0 0 24 24"><rect x="2" y="4" width="20" height="14" rx="2"/><path d="M2 20h20"/></svg><span>macOS</span></span>
-          <span class="rm-dot"></span>
-          <span class="rm-date">Q2 2027</span>
-        </button>
-        <button type="button" class="rm-step" data-rm-idx="4">
-          <span class="rm-title"><svg class="ic" viewBox="0 0 24 24"><polyline points="4 17 10 11 4 5"/><line x1="12" y1="19" x2="20" y2="19"/></svg><span>Linux</span></span>
-          <span class="rm-dot"></span>
-          <span class="rm-date">Q3 2027</span>
         </button>
       </div>
     </div>
@@ -3436,11 +3425,21 @@ $$('#simpleTutTabs .simple-tab').forEach(function (b) {
   });
 });
 
+var histEl = $('.hist');
+if (histEl) {
+  histEl.addEventListener('wheel', function (e) {
+    var up = e.deltaY < 0 && histEl.scrollTop > 0;
+    var down = e.deltaY > 0 && (histEl.scrollTop + histEl.clientHeight < histEl.scrollHeight - 1);
+    if (up || down) e.stopPropagation();
+  }, { passive: true });
+}
+
 var rmSteps = $$('.rm-step[data-rm-idx]');
 var rmFill = $('#rmTrackFill');
+var rmFills = [0, 40, 100];
 function setActiveRm(idx) {
   rmSteps.forEach(function (s, i) { s.classList.toggle('is-active', i <= idx); });
-  if (rmFill) rmFill.style.width = (idx * 25) + '%';
+  if (rmFill) rmFill.style.width = (rmFills[idx] || 0) + '%';
 }
 rmSteps.forEach(function (el) {
   var idx = parseInt(el.dataset.rmIdx, 10) || 0;
