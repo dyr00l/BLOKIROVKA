@@ -11,13 +11,13 @@
     <img src="https://img.shields.io/github/v/release/dyr00l/BLOKIROVKA?style=for-the-badge&color=7EE0A4&labelColor=0F1116&label=%D0%A1%D0%BA%D0%B0%D1%87%D0%B0%D1%82%D1%8C" alt="Скачать" />
   </a>
   <a href="https://dyr00l.github.io/BLOKIROVKA/">
-    <img src="https://img.shields.io/badge/%D0%A1%D0%B0%D0%B9%D1%82-%D0%98%D0%BD%D1%82%D0%B5%D1%80%D0%B0%D0%BA%D1%82%D0%B8%D0%B2%D0%BD%D0%BE%D0%B5_%D0%B4%D0%B5%D0%BC%D0%BE-7EE0A4?style=for-the-badge&labelColor=0F1116" alt="Сайт" />
+    <img src="https://img.shields.io/badge/%D0%A1%D0%B0%D0%B9%D1%82-7EE0A4?style=for-the-badge&labelColor=0F1116" alt="Сайт" />
   </a>
   <a href="https://t.me/BLOKIROVKA_APP">
-    <img src="https://img.shields.io/badge/Telegram-%D0%9A%D0%B0%D0%BD%D0%B0%D0%BB-26A5E4?style=for-the-badge&logo=telegram&logoColor=white&labelColor=0F1116" alt="Telegram" />
+    <img src="https://img.shields.io/badge/Telegram-26A5E4?style=for-the-badge&logo=telegram&logoColor=white&labelColor=0F1116" alt="Telegram" />
   </a>
   <a href="https://discord.gg/B86BVyqn6D">
-    <img src="https://img.shields.io/badge/Discord-%D0%A1%D0%B5%D1%80%D0%B2%D0%B5%D1%80-5865F2?style=for-the-badge&logo=discord&logoColor=white&labelColor=0F1116" alt="Discord" />
+    <img src="https://img.shields.io/badge/Discord-5865F2?style=for-the-badge&logo=discord&logoColor=white&labelColor=0F1116" alt="Discord" />
   </a>
   <a href="LICENSE">
     <img src="https://img.shields.io/badge/%D0%9B%D0%B8%D1%86%D0%B5%D0%BD%D0%B7%D0%B8%D1%8F-MIT-7EE0A4?style=for-the-badge&labelColor=0F1116" alt="MIT" />

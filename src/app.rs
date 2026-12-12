@@ -187,6 +187,7 @@ impl App {
             }
             if window_button(ui, Caption::Minimize, self.maximized) {
                 // Тире - обычное сворачивание в панель задач, не в трей.
+                crate::platform::winapi::minimize_window_by_title("BLOKIROVKA");
                 ctx.send_viewport_cmd(egui::ViewportCommand::Minimized(true));
             }
         });

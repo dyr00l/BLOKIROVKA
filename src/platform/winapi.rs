@@ -1378,6 +1378,37 @@ pub fn kill_stale_vpn_processes() -> usize {
     killed
 }
 
+/// Сворачивает окно нашего процесса в панель задач через Win32 `ShowWindow(SW_MINIMIZE)`.
+pub fn minimize_window_by_title(title: &str) {
+    let wtitle = wide(title);
+    let me = std::process::id();
+    unsafe {
+        let mut hwnd = FindWindowExW(
+            std::ptr::null_mut(),
+            std::ptr::null_mut(),
+            std::ptr::null(),
+            wtitle.as_ptr(),
+        );
+        while !hwnd.is_null() {
+            let mut pid = 0u32;
+            GetWindowThreadProcessId(hwnd, &mut pid);
+            if pid == me {
+                windows_sys::Win32::UI::WindowsAndMessaging::ShowWindow(
+                    hwnd,
+                    windows_sys::Win32::UI::WindowsAndMessaging::SW_MINIMIZE,
+                );
+                return;
+            }
+            hwnd = FindWindowExW(
+                std::ptr::null_mut(),
+                hwnd,
+                std::ptr::null(),
+                wtitle.as_ptr(),
+            );
+        }
+    }
+}
+
 /// Возвращает `true`, если системный язык Windows - русский (`ru-*`).
 pub fn is_system_russian() -> bool {
     let hkcu = winreg::RegKey::predef(winreg::enums::HKEY_CURRENT_USER);

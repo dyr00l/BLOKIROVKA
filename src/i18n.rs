@@ -57,9 +57,15 @@ pub fn tr_dyn(text: &str) -> Cow<'_, str> {
         };
         return Cow::Owned(format!("System ({en_inner})"));
     }
-    if text.contains("Восстановлено: ") && text.contains("Трафик: ") {
+    if text.contains("Восстановлено: ")
+        || text.contains("Целей: ")
+        || text.contains("Ошибок: ")
+        || text.contains("Трафик: ")
+    {
         let out = text
             .replace("Восстановлено: ", "Recovered: ")
+            .replace("Целей: ", "Targets: ")
+            .replace("Ошибок: ", "Errors: ")
             .replace("Трафик: ", "Traffic: ");
         return Cow::Owned(out);
     }

@@ -11,13 +11,13 @@
     <img src="https://img.shields.io/github/v/release/dyr00l/BLOKIROVKA?style=for-the-badge&color=7EE0A4&labelColor=0F1116&label=Download" alt="Download" />
   </a>
   <a href="https://dyr00l.github.io/BLOKIROVKA/?lang=en">
-    <img src="https://img.shields.io/badge/Website-Live_Demo-7EE0A4?style=for-the-badge&labelColor=0F1116" alt="Website" />
+    <img src="https://img.shields.io/badge/Website-7EE0A4?style=for-the-badge&labelColor=0F1116" alt="Website" />
   </a>
   <a href="https://t.me/BLOKIROVKA_APP">
-    <img src="https://img.shields.io/badge/Telegram-Channel-26A5E4?style=for-the-badge&logo=telegram&logoColor=white&labelColor=0F1116" alt="Telegram" />
+    <img src="https://img.shields.io/badge/Telegram-26A5E4?style=for-the-badge&logo=telegram&logoColor=white&labelColor=0F1116" alt="Telegram" />
   </a>
   <a href="https://discord.gg/B86BVyqn6D">
-    <img src="https://img.shields.io/badge/Discord-Community-5865F2?style=for-the-badge&logo=discord&logoColor=white&labelColor=0F1116" alt="Discord" />
+    <img src="https://img.shields.io/badge/Discord-5865F2?style=for-the-badge&logo=discord&logoColor=white&labelColor=0F1116" alt="Discord" />
   </a>
   <a href="LICENSE">
     <img src="https://img.shields.io/badge/License-MIT-7EE0A4?style=for-the-badge&labelColor=0F1116" alt="MIT License" />
