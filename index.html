@@ -1552,6 +1552,12 @@ body.simple-mode .roadmap-sec .rm-track {
   overflow-y: auto;
   padding-right: 8px;
 }
+#dlStage:not(.dl-settled) .hist {
+  overflow-y: hidden;
+}
+body.simple-mode #dlStage .hist {
+  overflow-y: auto;
+}
 .hist::-webkit-scrollbar { width: 4px; }
 .hist::-webkit-scrollbar-track { background: transparent; }
 .hist::-webkit-scrollbar-thumb { background: rgba(255,255,255,0.16); border-radius: 999px; }
@@ -2350,6 +2356,7 @@ stages: stList
 }
 var prevHeroCardP = -1;
 var firstRenderDone = false;
+var dlSettled = false;
 function renderLockFrame(now) {
 requestAnimationFrame(renderLockFrame);
 if (simpleMode) {
@@ -2486,6 +2493,8 @@ if (!holdStageVis) {
 it.stage.classList.toggle('stage-vis', visIn > 0.45 && visOut > 0.45 && sY >= flightStartY);
 }
 });
+dlSettled = (sY >= flightStartY && uArr[4] >= 0.96);
+if (stages[4]) stages[4].stage.classList.toggle('dl-settled', dlSettled);
 for (var wi = 0; wi < 5; wi++) {
 var wEl = $('#bwin' + wi);
 if (wEl) wEl.classList.toggle('lock-empty', wi === hideAppIconIdx);
@@ -3653,6 +3662,7 @@ $$('#simpleTutTabs .simple-tab').forEach(function (b) {
 var histEl = $('.hist');
 if (histEl) {
   histEl.addEventListener('wheel', function (e) {
+    if (!simpleMode && !dlSettled) return;
     var up = e.deltaY < 0 && histEl.scrollTop > 0;
     var down = e.deltaY > 0 && (histEl.scrollTop + histEl.clientHeight < histEl.scrollHeight - 1);
     if (up || down) e.stopPropagation();
