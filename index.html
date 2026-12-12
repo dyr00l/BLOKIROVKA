@@ -1225,6 +1225,101 @@ body.simple-mode .scur { display: none !important; }
 .foot-pill.issue:hover { background: #1B3027; }
 .foot-pill .ic { font-size: 14px; }
 
+.roadmap-sec {
+  position: relative;
+  z-index: 15;
+  max-width: 1140px;
+  margin: 0 auto;
+  padding: 28px clamp(18px, 4vw, 48px) 84px;
+}
+.roadmap-wrap {
+  padding: 28px;
+  border-radius: 26px;
+  background: var(--s1);
+  border: 1px solid var(--line);
+}
+.roadmap-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-end;
+  gap: 16px;
+  flex-wrap: wrap;
+  margin-bottom: 22px;
+}
+.roadmap-eyebrow {
+  font-family: var(--mono);
+  font-size: 11.5px;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--g);
+  margin-bottom: 6px;
+}
+.roadmap-head h2 {
+  font-size: clamp(24px, 3vw, 32px);
+  font-weight: 800;
+  letter-spacing: -0.03em;
+  margin: 0;
+}
+.roadmap-head p {
+  font-size: 14px;
+  color: var(--dim);
+  margin: 6px 0 0;
+}
+.roadmap-list {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.rm-item {
+  display: grid;
+  grid-template-columns: 124px 1fr auto;
+  align-items: center;
+  gap: 16px;
+  padding: 16px 20px;
+  border-radius: 18px;
+  background: #0B0D12;
+  border: 1px solid var(--line);
+}
+.rm-date {
+  font-family: var(--mono);
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--g);
+  padding: 6px 12px;
+  border-radius: 999px;
+  background: var(--gbg);
+  border: 1px solid var(--gline);
+  text-align: center;
+}
+.rm-body b {
+  display: block;
+  font-size: 16px;
+  font-weight: 700;
+  color: var(--txt);
+  margin-bottom: 4px;
+}
+.rm-body span {
+  display: block;
+  font-size: 13.5px;
+  color: var(--dim);
+  line-height: 1.45;
+}
+.rm-badge {
+  font-family: var(--mono);
+  font-size: 11.5px;
+  color: var(--mut);
+  padding: 5px 11px;
+  border-radius: 999px;
+  background: var(--s2);
+  border: 1px solid var(--line);
+  white-space: nowrap;
+}
+@media (max-width: 720px) {
+  .roadmap-wrap { padding: 20px; border-radius: 20px; }
+  .rm-item { grid-template-columns: 1fr; gap: 10px; align-items: start; }
+  .rm-date, .rm-badge { justify-self: start; }
+}
+
 /* =========================================================
    ITEM 12: DEDICATED MOBILE OPTIMIZATION (ZERO DESKTOP IMPACT!)
    ========================================================= */
@@ -1301,6 +1396,7 @@ body.simple-mode .scur { display: none !important; }
     <a href="#auto" class="hdr-link" data-jump-sec="auto">Авто</a>
     <a href="#smartpick" class="hdr-link" data-jump-sec="smartpick">Подбор</a>
     <a href="#gamemode" class="hdr-link" data-jump-sec="gamemode">Игры</a>
+    <a href="#roadmap" class="hdr-link" data-jump-sec="roadmap">Roadmap</a>
   </nav>
 
   <div class="hdr-right">
@@ -1693,6 +1789,31 @@ body.simple-mode .scur { display: none !important; }
   </div>
 </section>
 
+<!-- =========================================================
+     STAGE 8 (#roadmap): ROADMAP
+     ========================================================= -->
+<section class="roadmap-sec" id="roadmap">
+  <div class="roadmap-wrap">
+    <div class="roadmap-head">
+      <div>
+        <div class="roadmap-eyebrow">Дорожная карта</div>
+        <h2>Планы развития</h2>
+        <p>Что появится в следующих обновлениях BLOKIROVKA.</p>
+      </div>
+    </div>
+    <div class="roadmap-list">
+      <div class="rm-item">
+        <span class="rm-date">Дек 2026</span>
+        <div class="rm-body">
+          <b>Android app</b>
+          <span>Нативное приложение BLOKIROVKA для Android с поддержкой VPN-подписок и обхода ограничений.</span>
+        </div>
+        <span class="rm-badge">В планах</span>
+      </div>
+    </div>
+  </div>
+</section>
+
 </div><!-- /#pageWrap -->
 
 <script>
@@ -1731,6 +1852,7 @@ if (secId === 'auto') return top + span * 0.50;
 if (secId === 'smartpick') return top + span * 0.55;
 if (secId === 'gamemode') return top + span * 0.44;
 if (secId === 'download') return top + span * 0.48;
+if (secId === 'roadmap') return Math.max(0, top - 86);
 return top + span * 0.34;
 }
 function warpToSection(secId, pushHash) {
@@ -1787,7 +1909,7 @@ e.preventDefault();
 if (window.scrollY < 40) return;
 warpToSection('overview', true);
 });
-var SEC_IDS = ['overview', 'tutorial', 'compare', 'auto', 'smartpick', 'gamemode', 'download'];
+var SEC_IDS = ['overview', 'tutorial', 'compare', 'auto', 'smartpick', 'gamemode', 'download', 'roadmap'];
 var lastHashId = 'overview';
 function syncActiveSectionHash() {
 if (tabSwitching) return;
@@ -2924,6 +3046,12 @@ var EN_MAP = {
   'Портативная версия (.zip)': 'Portable Archive (.zip)',
   'Архив без установки: распакуй в любую папку и запускай': 'No setup needed: extract anywhere and run',
   'История версий': 'Version History',
+  'Дорожная карта': 'Roadmap',
+  'Планы развития': 'Development Roadmap',
+  'Что появится в следующих обновлениях BLOKIROVKA.': 'What is coming in upcoming BLOKIROVKA releases.',
+  'Дек 2026': 'Dec 2026',
+  'Нативное приложение BLOKIROVKA для Android с поддержкой VPN-подписок и обхода ограничений.': 'Native BLOKIROVKA app for Android with VPN subscription support and restriction bypass.',
+  'В планах': 'Planned',
   'новая': 'latest',
   'Открытый исходный код · MIT · Windows 10 / 11': 'Open Source · MIT · Windows 10 / 11',
   'Сообщить об ошибке': 'Report an Issue',
