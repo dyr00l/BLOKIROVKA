@@ -35,9 +35,7 @@
 
 ## Зачем нужна BLOKIROVKA
 
-Обычно на Windows приходится держать сразу три разные программы: клиент VPN, папку с `.bat`-скриптами Zapret и отдельный прокси для Telegram. В итоге в панели задач висят чёрные окна `cmd.exe`, VPN перехватывает трафик игр и поднимает пинг до 200+ мс, а фильтры конфликтуют друг с другом и с античитами.
-
-**BLOKIROVKA** объединяет всё это в одном нативном приложении в системном трее:
+Один лёгкий клиент в трее для **Windows 10 / 11** вместо связки из VPN, Zapret и отдельного прокси для Telegram: без чёрных консолей `cmd.exe`, с точечной маршрутизацией сайтов и без лагов в играх.
 
 <div align="center">
   <a href="https://dyr00l.github.io/BLOKIROVKA/#compare">
@@ -49,88 +47,44 @@
 
 ## Установка
 
-Скачай последний релиз для **Windows 10 / 11 (x64)** со страницы [Releases](https://github.com/dyr00l/BLOKIROVKA/releases/latest):
-
-| Сборка | Для кого подходит | Ссылка |
+| Сборка | Описание | Скачать |
 | :--- | :--- | :--- |
-| **Установщик (.exe)** | Привычный мастер установки Windows с выбором ярлыка и автозапуска без лишних запросов UAC | [Скачать BLOKIROVKA-Setup.exe](https://github.com/dyr00l/BLOKIROVKA/releases/latest/download/BLOKIROVKA-Setup.exe) |
-| **Портативная (.zip)** | Архив без установки: распакуй в любую папку и запускай | [Скачать BLOKIROVKA-Portable.zip](https://github.com/dyr00l/BLOKIROVKA/releases/latest/download/BLOKIROVKA-Portable.zip) |
+| **Установщик (.exe)** | Мастер установки с ярлыками и автозапуском | [BLOKIROVKA-Setup.exe](https://github.com/dyr00l/BLOKIROVKA/releases/latest/download/BLOKIROVKA-Setup.exe) |
+| **Портативная (.zip)** | Распаковка в любую папку без установки | [BLOKIROVKA-Portable.zip](https://github.com/dyr00l/BLOKIROVKA/releases/latest/download/BLOKIROVKA-Portable.zip) |
 
-При каждом входе приложение само проверяет выход новых версий. Когда выходит обновление, прямо в окне появляется кнопка **«Загрузить»**, а затем **«Перезагрузить»**.
-
-<br />
-
-## Интерфейс приложения
-
-### Главный экран
-
-Единая панель управления всеми тремя службами и режим **Автоматически**: программа сама определяет, какие сервисы не открываются напрямую, и включает нужный модуль.
-
-<p align="center">
-  <a href="https://dyr00l.github.io/BLOKIROVKA/#overview">
-    <img src="docs/screenshots/card-overview.png" alt="Главный экран BLOKIROVKA" width="100%" />
-  </a>
-</p>
-
-### VPN
-
-Точечный VPN на базе `sing-box` (VLESS, Hysteria2, WireGuard, Shadowsocks, Trojan): добавляйте подписки из буфера обмена, подбирайте самый быстрый узел по реальному отклику и не трогайте игры и российские сайты.
-
-<p align="center">
-  <a href="https://dyr00l.github.io/BLOKIROVKA/#vpn">
-    <img src="docs/screenshots/card-vpn.png" alt="Раздел VPN в BLOKIROVKA" width="100%" />
-  </a>
-</p>
-
-### Zapret
-
-Встроенный обход DPI для YouTube и Discord без чёрных окон консоли `cmd.exe`: умный подбор рабочего профиля, список доменов и защита от конфликтов с античитами.
-
-<p align="center">
-  <a href="https://dyr00l.github.io/BLOKIROVKA/#zapret">
-    <img src="docs/screenshots/card-zapret.png" alt="Раздел Zapret в BLOKIROVKA" width="100%" />
-  </a>
-</p>
-
-### TgWsProxy
-
-Локальный WebSocket-прокси для стабильной работы Telegram Desktop, звонков, кружков и быстрой загрузки медиа с настройкой подключения в один клик.
-
-<p align="center">
-  <a href="https://dyr00l.github.io/BLOKIROVKA/#tgws">
-    <img src="docs/screenshots/card-tgws.png" alt="Раздел TgWsProxy в BLOKIROVKA" width="100%" />
-  </a>
-</p>
+Обновления проверяются автоматически и устанавливаются в один клик прямо из приложения.
 
 <br />
 
-## Сборка из исходников
+## Экраны
 
-Проект написан на Rust (используется GNU-тулчейн `x86_64-pc-windows-gnu`):
+- **Обзор**: кнопка **Автоматически** сама определяет заблокированные сайты и включает нужный модуль, а **Починить интернет** сбрасывает DNS и поднимает связь в один клик.
+<p align="center"><a href="https://dyr00l.github.io/BLOKIROVKA/#overview"><img src="docs/screenshots/card-overview.png" alt="Обзор" width="100%" /></a></p>
+
+- **VPN**: точечный `sing-box` (VLESS, Hysteria2, WireGuard, Trojan, Shadowsocks) только для выбранных доменов, умный подбор узла и исключения для игр.
+<p align="center"><a href="https://dyr00l.github.io/BLOKIROVKA/#vpn"><img src="docs/screenshots/card-vpn.png" alt="VPN" width="100%" /></a></p>
+
+- **Zapret**: встроенный обход DPI с подбором рабочей стратегии и защитой от конфликтов с античитами.
+<p align="center"><a href="https://dyr00l.github.io/BLOKIROVKA/#zapret"><img src="docs/screenshots/card-zapret.png" alt="Zapret" width="100%" /></a></p>
+
+- **TgWsProxy**: встроенный локальный WebSocket-прокси для стабильной работы Telegram Desktop, звонков и медиа.
+<p align="center"><a href="https://dyr00l.github.io/BLOKIROVKA/#tgws"><img src="docs/screenshots/card-tgws.png" alt="TgWsProxy" width="100%" /></a></p>
+
+<details>
+<summary>Сборка из исходников (Rust / GNU)</summary>
 
 ```powershell
 git clone https://github.com/dyr00l/BLOKIROVKA.git
 cd BLOKIROVKA
 cargo build --release
-```
-
-Для полной сборки релизного пакета вместе с установщиком `BLOKIROVKA-Setup.exe` и архивом `BLOKIROVKA-Portable.zip`:
-
-```powershell
 .\build.ps1 -Check -Dist
 ```
 
-<br />
+</details>
 
-## Источники и благодарности
+## Благодарности
 
-BLOKIROVKA развивается благодаря открытым разработкам сообщества:
-
-- **[Flowseal / zapret-discord-youtube](https://github.com/Flowseal/zapret-discord-youtube)** и **[bol-van / zapret](https://github.com/bol-van/zapret)**: профили, стратегии и списки обхода DPI для YouTube, Discord и голосовых каналов.
-- **[Flowseal / tg-ws-proxy](https://github.com/Flowseal/tg-ws-proxy)**: идея и архитектура локального WebSocket-прокси для стабильной работы Telegram.
-- **[SagerNet / sing-box](https://github.com/SagerNet/sing-box)**: сетевое ядро маршрутизации VPN (VLESS, VMess, Trojan, Shadowsocks, WireGuard, Hysteria2).
-- **[basil00 / WinDivert](https://github.com/basil00/WinDivert)**: драйвер перехвата сетевых пакетов на уровне ядра Windows (LGPL-3.0).
-- **[emilk / egui](https://github.com/emilk/egui)**, **[Lucide Icons](https://lucide.dev/)** и **[Inter](https://rsms.me/inter/)**: нативный графический интерфейс, иконки и типографика.
+[Flowseal / zapret-discord-youtube](https://github.com/Flowseal/zapret-discord-youtube) · [bol-van / zapret](https://github.com/bol-van/zapret) · [Flowseal / tg-ws-proxy](https://github.com/Flowseal/tg-ws-proxy) · [sing-box](https://github.com/SagerNet/sing-box) · [WinDivert](https://github.com/basil00/WinDivert) · [egui](https://github.com/emilk/egui) · [Lucide](https://lucide.dev/)
 
 <br />
 

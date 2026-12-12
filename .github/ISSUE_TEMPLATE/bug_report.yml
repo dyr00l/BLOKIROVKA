@@ -1,25 +1,25 @@
-name: Report a bug / Сообщить об ошибке
-description: Something is broken, crashes, or bypass does not work / Если что-то сломалось, вылетает или не работает обход
+name: Сообщить об ошибке / Report a bug
+description: Если что-то сломалось, вылетает или не работает обход / Something is broken, crashes, or bypass does not work
 title: "[Bug]: "
 labels: ["bug"]
 body:
   - type: markdown
     attributes:
       value: |
-        Make sure you are using the latest version from **Releases** and checked **Settings -> Logs** in the app.
         Перед отправкой убедитесь, что вы используете последнюю версию из **Releases** и проверили вкладку **Настройки -> Журнал**.
+        Make sure you are using the latest version from **Releases** and checked **Settings -> Logs** in the app.
   - type: input
     id: version
     attributes:
-      label: BLOKIROVKA version / Версия BLOKIROVKA
-      description: Found in Settings / Посмотреть можно в Настройках приложения
-      placeholder: "v0.2.3"
+      label: Версия BLOKIROVKA / BLOKIROVKA version
+      description: Посмотреть можно в Настройках приложения / Found in Settings
+      placeholder: "v0.2.4"
     validations:
       required: true
   - type: dropdown
     id: windows
     attributes:
-      label: Windows version / Версия Windows
+      label: Версия Windows / Windows version
       options:
         - Windows 11 (x64)
         - Windows 10 (x64)
@@ -28,26 +28,26 @@ body:
   - type: dropdown
     id: module
     attributes:
-      label: Affected module / Какой модуль затронут
+      label: Какой модуль затронут / Affected module
       options:
-        - Auto / Автоматически
+        - Автоматически / Auto
         - VPN
         - Zapret
         - TgWsProxy
-        - Installer (BLOKIROVKA-Setup.exe) / Установщик
-        - UI / Tray / Updates / Интерфейс / трей / обновления
+        - Установщик / Installer (BLOKIROVKA-Setup.exe)
+        - Интерфейс / трей / обновления / UI / Tray / Updates
     validations:
       required: true
   - type: textarea
     id: description
     attributes:
-      label: What happened / Что произошло
-      description: Briefly describe the bug and steps to reproduce / Кратко опишите ошибку и при каких действиях она появляется
+      label: Что произошло / What happened
+      description: Кратко опишите ошибку и при каких действиях она появляется / Briefly describe the bug and steps to reproduce
     validations:
       required: true
   - type: textarea
     id: logs
     attributes:
-      label: Logs (if possible) / Логи (по возможности)
-      description: Copy last lines from `%LOCALAPPDATA%\Blokirovka\logs` or attach a file. Do not share subscription links or keys. / Скопируйте последние строки из `%LOCALAPPDATA%\Blokirovka\logs`. Не публикуйте свои ссылки подписок и ключи.
+      label: Логи (по возможности) / Logs (if possible)
+      description: Скопируйте последние строки из `%LOCALAPPDATA%\Blokirovka\logs`. Не публикуйте свои ссылки подписок и ключи. / Copy last lines from `%LOCALAPPDATA%\Blokirovka\logs` without subscription links or keys.
       render: text

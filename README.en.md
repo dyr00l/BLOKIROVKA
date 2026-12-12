@@ -35,9 +35,7 @@
 
 ## Why BLOKIROVKA
 
-Running a VPN client, a folder of Zapret `.bat` scripts, and a separate Telegram proxy at the same time on Windows usually means black `cmd.exe` windows on the taskbar, 200+ ms ping spikes when games get routed into a global TUN adapter, and driver conflicts with anti-cheat software.
-
-**BLOKIROVKA** brings VPN routing, built-in DPI bypass, and a local Telegram WebSocket proxy together into a single native tray app for Windows 10 and 11:
+A single lightweight **Windows 10 / 11** tray app combining VPN, built-in DPI bypass (Zapret), and a Telegram proxy: zero black `cmd.exe` windows, split-domain routing, and zero lag in games.
 
 <div align="center">
   <a href="https://dyr00l.github.io/BLOKIROVKA/?lang=en#compare">
@@ -47,88 +45,46 @@ Running a VPN client, a folder of Zapret `.bat` scripts, and a separate Telegram
 
 <br />
 
-## Download
+## Installation
 
-Get the latest **Windows 10 / 11 (x64)** build from [Releases](https://github.com/dyr00l/BLOKIROVKA/releases/latest):
-
-| Package | Description | Link |
+| Build | Description | Download |
 | :--- | :--- | :--- |
-| **Installer (.exe)** | Standard Windows setup wizard with desktop shortcut and elevated autostart | [Download BLOKIROVKA-Setup.exe](https://github.com/dyr00l/BLOKIROVKA/releases/latest/download/BLOKIROVKA-Setup.exe) |
-| **Portable (.zip)** | No installation needed: extract anywhere and run | [Download BLOKIROVKA-Portable.zip](https://github.com/dyr00l/BLOKIROVKA/releases/latest/download/BLOKIROVKA-Portable.zip) |
+| **Installer (.exe)** | Windows setup wizard with shortcuts and autostart | [BLOKIROVKA-Setup.exe](https://github.com/dyr00l/BLOKIROVKA/releases/latest/download/BLOKIROVKA-Setup.exe) |
+| **Portable (.zip)** | Extract anywhere and run without installation | [BLOKIROVKA-Portable.zip](https://github.com/dyr00l/BLOKIROVKA/releases/latest/download/BLOKIROVKA-Portable.zip) |
+
+Updates are checked automatically and installed in one click inside the app.
 
 <br />
 
-## App Interface
+## Overview
 
-### Overview
+- **Overview**: **Automatic** mode detects blocked sites and activates the right tool, while **Fix Internet** resets DNS and recovers connectivity in one click.
+<p align="center"><a href="https://dyr00l.github.io/BLOKIROVKA/?lang=en#overview"><img src="docs/screenshots/en/card-overview.png" alt="Overview" width="100%" /></a></p>
 
-Unified control panel for all three modules with **Auto Mode**: BLOKIROVKA automatically detects what needs bypass and activates only the required service.
+- **VPN**: split-tunnel `sing-box` (VLESS, Hysteria2, WireGuard, Trojan, Shadowsocks) for selected domains only, smart node picker, and automatic game bypass.
+<p align="center"><a href="https://dyr00l.github.io/BLOKIROVKA/?lang=en#vpn"><img src="docs/screenshots/en/card-vpn.png" alt="VPN" width="100%" /></a></p>
 
-<p align="center">
-  <a href="https://dyr00l.github.io/BLOKIROVKA/?lang=en#overview">
-    <img src="docs/screenshots/en/card-overview.png" alt="BLOKIROVKA Overview" width="100%" />
-  </a>
-</p>
+- **Zapret**: built-in DPI bypass with automatic profile testing and anti-cheat conflict protection.
+<p align="center"><a href="https://dyr00l.github.io/BLOKIROVKA/?lang=en#zapret"><img src="docs/screenshots/en/card-zapret.png" alt="Zapret" width="100%" /></a></p>
 
-### VPN
+- **TgWsProxy**: built-in local WebSocket proxy for Telegram Desktop calls, media, and fast setup.
+<p align="center"><a href="https://dyr00l.github.io/BLOKIROVKA/?lang=en#tgws"><img src="docs/screenshots/en/card-tgws.png" alt="TgWsProxy" width="100%" /></a></p>
 
-Split-tunnel VPN powered by `sing-box` (VLESS, Hysteria2, WireGuard, Shadowsocks, Trojan) with one-click clipboard import, smart node benchmarking, and direct routing for games.
-
-<p align="center">
-  <a href="https://dyr00l.github.io/BLOKIROVKA/?lang=en#vpn">
-    <img src="docs/screenshots/en/card-vpn.png" alt="BLOKIROVKA VPN" width="100%" />
-  </a>
-</p>
-
-### Zapret
-
-Built-in DPI bypass for YouTube and Discord without `cmd.exe` console windows, featuring automated profile benchmarking and anti-cheat conflict detection.
-
-<p align="center">
-  <a href="https://dyr00l.github.io/BLOKIROVKA/?lang=en#zapret">
-    <img src="docs/screenshots/en/card-zapret.png" alt="BLOKIROVKA Zapret" width="100%" />
-  </a>
-</p>
-
-### TgWsProxy
-
-Local WebSocket proxy for Telegram Desktop calls, media, and fast file transfers with one-click client configuration.
-
-<p align="center">
-  <a href="https://dyr00l.github.io/BLOKIROVKA/?lang=en#tgws">
-    <img src="docs/screenshots/en/card-tgws.png" alt="BLOKIROVKA TgWsProxy" width="100%" />
-  </a>
-</p>
-
-<br />
-
-## Build from Source
-
-Requires Rust (`x86_64-pc-windows-gnu` toolchain):
+<details>
+<summary>Build from source (Rust / GNU)</summary>
 
 ```powershell
 git clone https://github.com/dyr00l/BLOKIROVKA.git
 cd BLOKIROVKA
 cargo build --release
-```
-
-To build the full release bundle (`BLOKIROVKA-Setup.exe` + `BLOKIROVKA-Portable.zip`):
-
-```powershell
 .\build.ps1 -Check -Dist
 ```
 
-<br />
+</details>
 
-## Credits & Upstream Projects
+## Credits
 
-BLOKIROVKA builds upon open-source projects from the community:
-
-- **[Flowseal / zapret-discord-youtube](https://github.com/Flowseal/zapret-discord-youtube)** & **[bol-van / zapret](https://github.com/bol-van/zapret)**: DPI bypass profiles, strategies, and domain lists for YouTube and Discord.
-- **[Flowseal / tg-ws-proxy](https://github.com/Flowseal/tg-ws-proxy)**: local WebSocket MTProto proxy concept and protocol for Telegram.
-- **[SagerNet / sing-box](https://github.com/SagerNet/sing-box)**: universal VPN routing core (VLESS, VMess, Trojan, Shadowsocks, WireGuard, Hysteria2).
-- **[basil00 / WinDivert](https://github.com/basil00/WinDivert)**: Windows packet capture and diversion driver (LGPL-3.0).
-- **[emilk / egui](https://github.com/emilk/egui)**, **[Lucide Icons](https://lucide.dev/)**, and **[Inter](https://rsms.me/inter/)**: native immediate-mode GUI, iconography, and typography.
+[Flowseal / zapret-discord-youtube](https://github.com/Flowseal/zapret-discord-youtube) · [bol-van / zapret](https://github.com/bol-van/zapret) · [Flowseal / tg-ws-proxy](https://github.com/Flowseal/tg-ws-proxy) · [sing-box](https://github.com/SagerNet/sing-box) · [WinDivert](https://github.com/basil00/WinDivert) · [egui](https://github.com/emilk/egui) · [Lucide](https://lucide.dev/)
 
 <br />
 
