@@ -15,19 +15,13 @@
   <a href="https://dyr00l.github.io/BLOKIROVKA/?lang=en">
     <img src="https://img.shields.io/badge/Website-1A7F4B?style=for-the-badge&logo=data%3Aimage%2Fsvg%2Bxml%3Bbase64%2CPHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAyNCAyNCIgZmlsbD0ibm9uZSI%2BPHBhdGggZD0iTTggMTBWNy41YTQgNCAwIDAgMSA3LjYtMS43IiBzdHJva2U9IiNmZmYiIHN0cm9rZS13aWR0aD0iMi40IiBzdHJva2UtbGluZWNhcD0icm91bmQiLz48cmVjdCB4PSI0IiB5PSIxMCIgd2lkdGg9IjE2IiBoZWlnaHQ9IjExIiByeD0iMy4yIiBmaWxsPSIjZmZmIi8%2BPGNpcmNsZSBjeD0iMTIiIGN5PSIxNS41IiByPSIxLjYiIGZpbGw9IiMwRjExMTYiLz48L3N2Zz4%3D&labelColor=0F1116" alt="Website" />
   </a>
-</p>
-<p>
+  &nbsp;
   <a href="https://t.me/BLOKIROVKA_APP">
     <img src="https://img.shields.io/badge/Telegram-26A5E4?style=for-the-badge&logo=telegram&logoColor=white&labelColor=0F1116" alt="Telegram" />
   </a>
   &nbsp;
   <a href="https://discord.gg/B86BVyqn6D">
     <img src="https://img.shields.io/badge/Discord-5865F2?style=for-the-badge&logo=discord&logoColor=white&labelColor=0F1116" alt="Discord" />
-  </a>
-</p>
-<p>
-  <a href="LICENSE">
-    <img src="https://img.shields.io/badge/License-MIT-7EE0A4?style=for-the-badge&labelColor=0F1116" alt="MIT License" />
   </a>
 </p>
 
@@ -139,8 +133,12 @@ BLOKIROVKA builds upon open-source projects from the community:
 <br />
 
 <div align="center">
-  <a href="https://dyr00l.github.io/BLOKIROVKA/">Website</a> ·
+  <a href="https://dyr00l.github.io/BLOKIROVKA/?lang=en">Website</a> ·
   <a href="https://t.me/BLOKIROVKA_APP">Telegram</a> ·
   <a href="https://discord.gg/B86BVyqn6D">Discord</a> ·
   <a href="https://github.com/dyr00l/BLOKIROVKA/releases">Releases</a>
+  <br /><br />
+  <a href="LICENSE">
+    <img src="https://img.shields.io/badge/License-MIT-7EE0A4?style=for-the-badge&labelColor=0F1116" alt="MIT License" />
+  </a>
 </div>
