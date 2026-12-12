@@ -592,6 +592,7 @@ struct WizardState {
     page: WizardPage,
     opts: InstallOpts,
     install_dir: PathBuf,
+    is_update: bool,
     admin: bool,
     scale: f32,
     white_brush: *mut core::ffi::c_void,
@@ -754,25 +755,46 @@ unsafe fn apply_wizard_page(hwnd: HWND, st: &mut WizardState) {
             SetFocus(st.btn_next);
         },
         WizardPage::Ready => unsafe {
+            let upd = st.is_update;
             set_text(
                 st.lbl_title,
-                tr(lang, "Всё готово к установке", "Ready to Install"),
+                if upd {
+                    tr(lang, "Обновление BLOKIROVKA", "Update BLOKIROVKA")
+                } else {
+                    tr(lang, "Всё готово к установке", "Ready to Install")
+                },
             );
             set_text(
                 st.lbl_sub,
-                tr(
-                    lang,
-                    "Программа установки готова начать установку BLOKIROVKA на ваш компьютер.",
-                    "Setup is now ready to begin installing BLOKIROVKA on your computer.",
-                ),
+                if upd {
+                    tr(
+                        lang,
+                        "BLOKIROVKA уже установлена на вашем компьютере.",
+                        "BLOKIROVKA is already installed on your computer.",
+                    )
+                } else {
+                    tr(
+                        lang,
+                        "Программа установки готова начать установку BLOKIROVKA на ваш компьютер.",
+                        "Setup is now ready to begin installing BLOKIROVKA on your computer.",
+                    )
+                },
             );
             set_text(
                 st.lbl_desc,
-                tr(
-                    lang,
-                    "Нажмите «Установить», чтобы продолжить, или «Назад», если вы хотите просмотреть или изменить опции установки.",
-                    "Click Install to continue with the installation, or click Back if you want to review or change any settings.",
-                ),
+                if upd {
+                    tr(
+                        lang,
+                        "Нажмите «Обновить», чтобы заменить файлы приложения (настройки и подписки сохранятся).",
+                        "Click Update to replace the app files (your settings and subscriptions will be kept).",
+                    )
+                } else {
+                    tr(
+                        lang,
+                        "Нажмите «Установить», чтобы продолжить, или «Назад», если вы хотите просмотреть или изменить опции установки.",
+                        "Click Install to continue with the installation, or click Back if you want to review or change any settings.",
+                    )
+                },
             );
 
             let mut summary = String::new();
@@ -813,18 +835,41 @@ unsafe fn apply_wizard_page(hwnd: HWND, st: &mut WizardState) {
             show(st.btn_cancel, true);
             EnableWindow(st.btn_cancel, 1);
             set_text(st.btn_back, tr(lang, "Назад", "Back"));
-            set_text(st.btn_next, tr(lang, "Установить", "Install"));
+            set_text(
+                st.btn_next,
+                if upd {
+                    tr(lang, "Обновить", "Update")
+                } else {
+                    tr(lang, "Установить", "Install")
+                },
+            );
             SetFocus(st.btn_next);
         },
         WizardPage::Installing => unsafe {
-            set_text(st.lbl_title, tr(lang, "Установка", "Installing"));
+            let upd = st.is_update;
+            set_text(
+                st.lbl_title,
+                if upd {
+                    tr(lang, "Обновление", "Updating")
+                } else {
+                    tr(lang, "Установка", "Installing")
+                },
+            );
             set_text(
                 st.lbl_sub,
-                tr(
-                    lang,
-                    "Пожалуйста, подождите, пока BLOKIROVKA устанавливается на ваш компьютер.",
-                    "Please wait while Setup installs BLOKIROVKA on your computer.",
-                ),
+                if upd {
+                    tr(
+                        lang,
+                        "Пожалуйста, подождите, пока BLOKIROVKA обновляется на вашем компьютере.",
+                        "Please wait while Setup updates BLOKIROVKA on your computer.",
+                    )
+                } else {
+                    tr(
+                        lang,
+                        "Пожалуйста, подождите, пока BLOKIROVKA устанавливается на ваш компьютер.",
+                        "Please wait while Setup installs BLOKIROVKA on your computer.",
+                    )
+                },
             );
             show(st.btn_back, false);
             show(st.btn_next, false);
@@ -853,21 +898,38 @@ unsafe fn apply_wizard_page(hwnd: HWND, st: &mut WizardState) {
             SetTimer(hwnd, ID_TIMER_INSTALL, 60, None);
         },
         WizardPage::Finished => unsafe {
+            let upd = st.is_update;
             set_text(
                 st.lbl_title,
-                tr(
-                    lang,
-                    "Завершение мастера установки BLOKIROVKA",
-                    "Completing the BLOKIROVKA Setup Wizard",
-                ),
+                if upd {
+                    tr(
+                        lang,
+                        "Обновление BLOKIROVKA завершено",
+                        "Completing the BLOKIROVKA Update",
+                    )
+                } else {
+                    tr(
+                        lang,
+                        "Завершение мастера установки BLOKIROVKA",
+                        "Completing the BLOKIROVKA Setup Wizard",
+                    )
+                },
             );
             set_text(
                 st.lbl_sub,
-                tr(
-                    lang,
-                    "Установка BLOKIROVKA завершена.",
-                    "Setup has finished installing BLOKIROVKA.",
-                ),
+                if upd {
+                    tr(
+                        lang,
+                        "Обновление BLOKIROVKA завершено.",
+                        "Setup has finished updating BLOKIROVKA.",
+                    )
+                } else {
+                    tr(
+                        lang,
+                        "Установка BLOKIROVKA завершена.",
+                        "Setup has finished installing BLOKIROVKA.",
+                    )
+                },
             );
             set_text(
                 st.lbl_desc,
@@ -1360,10 +1422,12 @@ fn run_setup_wizard(
         let footer_brush = CreateSolidBrush(rgb(240, 240, 240));
         let summary_brush = CreateSolidBrush(rgb(242, 242, 242));
 
+        let is_update = install_dir.join("blokirovka.exe").exists();
         let wiz = WizardState {
             page: start_page,
             opts: initial_opts,
             install_dir,
+            is_update,
             admin,
             scale,
             white_brush,
@@ -2037,5 +2101,10 @@ fn main() {
         lang: chosen_lang,
         ..InstallOpts::default()
     };
-    run_setup_wizard(install_dir, opts, WizardPage::Tasks, admin, scale);
+    let start_page = if install_dir.join("blokirovka.exe").exists() {
+        WizardPage::Ready
+    } else {
+        WizardPage::Tasks
+    };
+    run_setup_wizard(install_dir, opts, start_page, admin, scale);
 }

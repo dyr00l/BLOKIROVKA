@@ -207,7 +207,7 @@ pub struct UiConfig {
 impl Default for UiConfig {
     fn default() -> Self {
         Self {
-            language: Language::System,
+            language: Language::En,
             start_minimized: false,
             close_to_tray: true,
             autostart: true,
@@ -271,9 +271,9 @@ pub struct HotkeysConfig {
 #[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq, Default)]
 #[serde(rename_all = "snake_case")]
 pub enum Language {
-    #[default]
     System,
     Ru,
+    #[default]
     En,
 }
 

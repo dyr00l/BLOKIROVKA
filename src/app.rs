@@ -799,7 +799,12 @@ impl eframe::App for App {
                         pts.push(egui::pos2(top_cx + r * a.cos(), top_cy + r * a.sin()));
                     }
                     pts.push(egui::pos2(screen.right(), ty));
-                    bp.add(egui::epaint::PathShape::line(
+                    let mut fg_bp = ctx.layer_painter(egui::LayerId::new(
+                        egui::Order::Foreground,
+                        egui::Id::new("nav_s_border"),
+                    ));
+                    fg_bp.set_clip_rect(screen);
+                    fg_bp.add(egui::epaint::PathShape::line(
                         pts,
                         egui::Stroke::new(1.0_f32, crate::theme::stroke()),
                     ));
