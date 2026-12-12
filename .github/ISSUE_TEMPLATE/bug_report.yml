@@ -1,0 +1,52 @@
+name: Сообщить об ошибке
+description: Если что-то сломалось, вылетает или не работает обход
+title: "[Bug]: "
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Перед отправкой убедитесь, что вы используете последнюю версию из раздела **Releases** и проверили вкладку **Настройки -> Журнал** в самом приложении.
+  - type: input
+    id: version
+    attributes:
+      label: Версия BLOKIROVKA
+      description: Посмотреть можно в Настройках приложения
+      placeholder: "v0.2.2"
+    validations:
+      required: true
+  - type: dropdown
+    id: windows
+    attributes:
+      label: Версия Windows
+      options:
+        - Windows 11 (x64)
+        - Windows 10 (x64)
+    validations:
+      required: true
+  - type: dropdown
+    id: module
+    attributes:
+      label: Какой модуль затронут
+      options:
+        - Автоматически
+        - VPN
+        - Zapret
+        - TgWsProxy
+        - Установщик (BLOKIROVKA-Setup.exe)
+        - Интерфейс / трей / обновления
+    validations:
+      required: true
+  - type: textarea
+    id: description
+    attributes:
+      label: Что произошло
+      description: Кратко опишите ошибку и при каких действиях она появляется
+    validations:
+      required: true
+  - type: textarea
+    id: logs
+    attributes:
+      label: Логи (по возможности)
+      description: Скопируйте последние строки из `%LOCALAPPDATA%\Blokirovka\logs` или прикрепите файл. Не публикуйте свои ссылки подписок и ключи.
+      render: text

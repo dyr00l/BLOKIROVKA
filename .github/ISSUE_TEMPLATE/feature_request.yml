@@ -1,0 +1,19 @@
+name: Предложить идею
+description: Предложение новой функции или улучшения интерфейса
+title: "[Feature]: "
+labels: ["enhancement"]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: Какую задачу это решает
+      description: Опишите, чего сейчас не хватает при повседневном использовании
+    validations:
+      required: true
+  - type: textarea
+    id: solution
+    attributes:
+      label: Как вы это видите
+      description: Как должна работать функция или где она должна находиться
+    validations:
+      required: true
