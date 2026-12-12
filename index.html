@@ -1237,7 +1237,7 @@ body.simple-mode .roadmap-sec {
   padding-top: 12px !important;
 }
 .rm-bar {
-  padding: 20px 26px 22px;
+  padding: 22px 28px 24px;
   border-radius: 22px;
   background: var(--s1);
   border: 1px solid var(--line);
@@ -1248,27 +1248,27 @@ body.simple-mode .roadmap-sec {
   letter-spacing: 0.14em;
   text-transform: uppercase;
   color: var(--mut);
-  margin-bottom: 18px;
+  margin-bottom: 20px;
 }
 .rm-timeline {
   position: relative;
 }
 .rm-rail {
   position: absolute;
-  left: 12.5%;
-  right: 25%;
-  top: 43px;
+  left: 0;
+  right: 0;
+  top: 42px;
   height: 2px;
   border-radius: 99px;
   background: var(--line);
   pointer-events: none;
+  overflow: hidden;
 }
 .rm-rail-fill {
   height: 100%;
-  width: 0%;
+  width: 9%;
   border-radius: 99px;
-  background: var(--g);
-  transition: width 0.35s var(--ease);
+  background: linear-gradient(90deg, rgba(126, 224, 164, 0.2), var(--g));
 }
 .rm-steps {
   display: grid;
@@ -1282,12 +1282,7 @@ body.simple-mode .roadmap-sec {
   flex-direction: column;
   align-items: center;
   gap: 13px;
-  background: none;
-  border: 0;
   padding: 2px 4px;
-  cursor: pointer;
-  color: inherit;
-  font-family: inherit;
 }
 .rm-title {
   display: inline-flex;
@@ -1297,55 +1292,39 @@ body.simple-mode .roadmap-sec {
   line-height: 22px;
   font-size: 14px;
   font-weight: 600;
-  color: var(--dim);
+  color: var(--txt);
   white-space: nowrap;
-  transition: color 0.25s var(--ease), transform 0.25s var(--ease);
 }
 .rm-title .ic {
   font-size: 15px;
-  color: var(--mut);
-  transition: color 0.25s var(--ease);
+  color: var(--dim);
 }
 .rm-dot {
-  width: 14px;
-  height: 14px;
+  width: 12px;
+  height: 12px;
   border-radius: 50%;
   background: var(--s1);
-  border: 2px solid rgba(255, 255, 255, 0.22);
-  transition: border-color 0.25s var(--ease), background 0.25s var(--ease), transform 0.25s var(--ease), box-shadow 0.25s var(--ease);
+  border: 2px solid rgba(255, 255, 255, 0.2);
+}
+.rm-step.is-done .rm-dot {
+  border-color: var(--g);
+  background: var(--g);
+  box-shadow: 0 0 10px rgba(126, 224, 164, 0.4);
 }
 .rm-date {
   font-family: var(--mono);
   font-size: 12.5px;
   font-weight: 500;
   color: var(--mut);
-  transition: color 0.25s var(--ease);
 }
-.rm-step.is-active .rm-title,
-.rm-step:hover .rm-title {
-  color: var(--txt);
-  transform: translateY(-1px);
-}
-.rm-step.is-active .rm-title .ic,
-.rm-step:hover .rm-title .ic {
-  color: var(--g);
-}
-.rm-step.is-active .rm-dot,
-.rm-step:hover .rm-dot {
-  border-color: var(--g);
-  background: var(--g);
-  transform: scale(1.15);
-  box-shadow: 0 0 12px rgba(126, 224, 164, 0.45);
-}
-.rm-step.is-active .rm-date,
-.rm-step:hover .rm-date {
+.rm-step.is-done .rm-date {
   color: var(--g);
 }
 @media (max-width: 860px), (max-height: 760px) {
   .roadmap-sec { margin-top: 0; }
 }
 @media (max-width: 740px) {
-  .rm-bar { padding: 18px 18px; border-radius: 20px; }
+  .rm-bar { padding: 18px; border-radius: 20px; }
   .rm-rail { display: none; }
   .rm-steps { grid-template-columns: 1fr; gap: 10px; }
   .rm-step {
@@ -1356,7 +1335,7 @@ body.simple-mode .roadmap-sec {
     background: var(--s2);
   }
   .rm-dot { order: -1; flex-shrink: 0; }
-  .rm-title { margin-right: auto; margin-left: 6px; transform: none !important; }
+  .rm-title { margin-right: auto; margin-left: 6px; }
 }
 
 /* =========================================================
@@ -1812,21 +1791,21 @@ body.simple-mode .roadmap-sec {
     <div class="rm-timeline">
       <div class="rm-rail"><div class="rm-rail-fill" id="rmTrackFill"></div></div>
       <div class="rm-steps">
-        <button type="button" class="rm-step is-active" data-rm-idx="0">
+        <div class="rm-step">
           <span class="rm-title"><svg class="ic" viewBox="0 0 24 24"><rect x="7" y="2" width="10" height="20" rx="2"/><path d="M12 18h.01"/></svg><span>Android</span></span>
           <span class="rm-dot"></span>
           <span class="rm-date">Дек 2026</span>
-        </button>
-        <button type="button" class="rm-step" data-rm-idx="1">
+        </div>
+        <div class="rm-step">
           <span class="rm-title"><svg class="ic" viewBox="0 0 24 24"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10Z"/></svg><span>Поддержка WARP</span></span>
           <span class="rm-dot"></span>
           <span class="rm-date">Янв 2027</span>
-        </button>
-        <button type="button" class="rm-step is-wide" data-rm-idx="2">
+        </div>
+        <div class="rm-step">
           <span class="rm-title"><svg class="ic" viewBox="0 0 24 24"><rect x="2" y="4" width="20" height="14" rx="2"/><path d="M2 20h20"/></svg><span>macOS &amp; Linux</span></span>
           <span class="rm-dot"></span>
           <span class="rm-date">Q1 2027</span>
-        </button>
+        </div>
       </div>
     </div>
   </div>
@@ -3433,20 +3412,6 @@ if (histEl) {
     if (up || down) e.stopPropagation();
   }, { passive: true });
 }
-
-var rmSteps = $$('.rm-step[data-rm-idx]');
-var rmFill = $('#rmTrackFill');
-var rmFills = [0, 40, 100];
-function setActiveRm(idx) {
-  rmSteps.forEach(function (s, i) { s.classList.toggle('is-active', i <= idx); });
-  if (rmFill) rmFill.style.width = (rmFills[idx] || 0) + '%';
-}
-rmSteps.forEach(function (el) {
-  var idx = parseInt(el.dataset.rmIdx, 10) || 0;
-  el.addEventListener('mouseenter', function () { setActiveRm(idx); });
-  el.addEventListener('click', function () { setActiveRm(idx); });
-});
-setActiveRm(0);
 
 applyLang(curLang);
 try {
