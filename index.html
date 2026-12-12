@@ -2412,8 +2412,15 @@ break;
 }
 }
 if (!pose) {
+var pastDl = Math.max(0, sY - (stages[4].absTop + stages[4].span));
+if (pastDl > 0) {
+var dlRect = stages[4].tile.getBoundingClientRect();
+pose = { x: dlRect.left + dlRect.width / 2, y: dlRect.top + dlRect.height / 2, size: dlRect.width, rotY: Math.PI * 14, rotX: 0, rotZ: 0, settled: true };
+immediateSnapPose = true;
+} else {
 var T4 = stages[4].T;
 pose = { x: T4.x, y: T4.y, size: T4.w, rotY: Math.PI * 14, rotX: 0, rotZ: 0, settled: true };
+}
 }
 sx = pose.x; sy = pose.y; tilePx = pose.size; rotY = pose.rotY; rotX = pose.rotX; rotZ = pose.rotZ;
 aura = pose.settled ? 0.25 : 0.45;
