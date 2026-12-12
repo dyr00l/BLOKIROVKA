@@ -1228,15 +1228,21 @@ body.simple-mode .scur { display: none !important; }
 .roadmap-sec {
   position: relative;
   z-index: 15;
-  max-width: 1140px;
+  max-width: 1180px;
   margin: 0 auto;
-  padding: 28px clamp(18px, 4vw, 48px) 84px;
+  padding: 28px clamp(18px, 4vw, 48px) 92px;
 }
 .roadmap-wrap {
-  padding: 28px;
-  border-radius: 26px;
-  background: var(--s1);
-  border: 1px solid var(--line);
+  position: relative;
+  overflow: hidden;
+  padding: clamp(24px, 3.2vw, 38px);
+  border-radius: 28px;
+  background:
+    radial-gradient(680px 320px at 14% -8%, rgba(71, 224, 160, 0.13), transparent 65%),
+    radial-gradient(520px 280px at 88% 110%, rgba(76, 154, 224, 0.08), transparent 65%),
+    #11151E;
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  box-shadow: 0 28px 70px rgba(0, 0, 0, 0.45), inset 0 1px 0 rgba(255, 255, 255, 0.06);
 }
 .roadmap-head {
   display: flex;
@@ -1244,80 +1250,238 @@ body.simple-mode .scur { display: none !important; }
   align-items: flex-end;
   gap: 16px;
   flex-wrap: wrap;
-  margin-bottom: 22px;
+  margin-bottom: 28px;
 }
 .roadmap-eyebrow {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
   font-family: var(--mono);
   font-size: 11.5px;
   letter-spacing: 0.14em;
   text-transform: uppercase;
   color: var(--g);
-  margin-bottom: 6px;
+  margin-bottom: 8px;
+}
+.roadmap-eyebrow i {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--g);
+  box-shadow: 0 0 12px var(--g);
 }
 .roadmap-head h2 {
-  font-size: clamp(24px, 3vw, 32px);
+  font-size: clamp(26px, 3.2vw, 36px);
   font-weight: 800;
   letter-spacing: -0.03em;
   margin: 0;
 }
 .roadmap-head p {
-  font-size: 14px;
+  font-size: 14.5px;
   color: var(--dim);
   margin: 6px 0 0;
 }
-.roadmap-list {
+.roadmap-span-pill {
+  font-family: var(--mono);
+  font-size: 12px;
+  color: var(--dim);
+  padding: 7px 14px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.04);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+}
+.rm-grid {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 12px;
+  position: relative;
+}
+.rm-card {
+  position: relative;
   display: flex;
   flex-direction: column;
   gap: 12px;
+  padding: 18px 16px 16px;
+  border-radius: 20px;
+  background: rgba(11, 13, 18, 0.86);
+  border: 1px solid rgba(255, 255, 255, 0.07);
+  transition: transform 0.35s var(--ease), border-color 0.35s var(--ease), box-shadow 0.35s var(--ease), background 0.35s var(--ease);
+  cursor: pointer;
 }
-.rm-item {
-  display: grid;
-  grid-template-columns: 124px 1fr auto;
+.rm-card:hover,
+.rm-card.is-active {
+  transform: translateY(-5px);
+  background: rgba(16, 22, 30, 0.96);
+  border-color: rgba(71, 224, 160, 0.42);
+  box-shadow: 0 18px 36px rgba(0, 0, 0, 0.36), 0 0 28px rgba(71, 224, 160, 0.11);
+}
+.rm-card-top {
+  display: flex;
   align-items: center;
-  gap: 16px;
-  padding: 16px 20px;
-  border-radius: 18px;
-  background: #0B0D12;
-  border: 1px solid var(--line);
+  justify-content: space-between;
+  gap: 8px;
 }
-.rm-date {
-  font-family: var(--mono);
-  font-size: 13px;
-  font-weight: 600;
-  color: var(--g);
-  padding: 6px 12px;
-  border-radius: 999px;
-  background: var(--gbg);
-  border: 1px solid var(--gline);
-  text-align: center;
-}
-.rm-body b {
-  display: block;
-  font-size: 16px;
-  font-weight: 700;
-  color: var(--txt);
-  margin-bottom: 4px;
-}
-.rm-body span {
-  display: block;
-  font-size: 13.5px;
+.rm-ico {
+  width: 34px;
+  height: 34px;
+  border-radius: 11px;
+  display: grid;
+  place-items: center;
+  background: rgba(255, 255, 255, 0.04);
+  border: 1px solid rgba(255, 255, 255, 0.07);
   color: var(--dim);
-  line-height: 1.45;
+  transition: background 0.3s var(--ease), color 0.3s var(--ease), border-color 0.3s var(--ease);
 }
+.rm-card.is-next .rm-ico,
+.rm-card:hover .rm-ico,
+.rm-card.is-active .rm-ico {
+  background: var(--gbg);
+  border-color: var(--gline);
+  color: var(--g);
+}
+.rm-ico .ic { font-size: 17px; }
 .rm-badge {
   font-family: var(--mono);
-  font-size: 11.5px;
+  font-size: 10.5px;
   color: var(--mut);
-  padding: 5px 11px;
+  padding: 4px 9px;
   border-radius: 999px;
-  background: var(--s2);
-  border: 1px solid var(--line);
+  background: rgba(255, 255, 255, 0.04);
+  border: 1px solid rgba(255, 255, 255, 0.07);
   white-space: nowrap;
 }
-@media (max-width: 720px) {
-  .roadmap-wrap { padding: 20px; border-radius: 20px; }
-  .rm-item { grid-template-columns: 1fr; gap: 10px; align-items: start; }
-  .rm-date, .rm-badge { justify-self: start; }
+.rm-card.is-next .rm-badge {
+  color: var(--g);
+  background: var(--gbg);
+  border-color: var(--gline);
+}
+.rm-date-mob {
+  display: none;
+  font-family: var(--mono);
+  font-size: 11.5px;
+  font-weight: 600;
+  color: var(--g);
+}
+.rm-card h3 {
+  font-size: 16px;
+  font-weight: 700;
+  letter-spacing: -0.015em;
+  color: var(--txt);
+  margin: 0;
+}
+.rm-card p {
+  font-size: 12.5px;
+  color: var(--dim);
+  line-height: 1.5;
+  margin: 0;
+  flex: 1;
+}
+.rm-tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 2px;
+}
+.rm-tags span {
+  font-family: var(--mono);
+  font-size: 10.5px;
+  color: var(--dim);
+  padding: 3px 8px;
+  border-radius: 7px;
+  background: rgba(255, 255, 255, 0.035);
+  border: 1px solid rgba(255, 255, 255, 0.06);
+}
+.rm-axis {
+  position: relative;
+  margin-top: 26px;
+  padding-top: 18px;
+}
+.rm-track-line {
+  position: relative;
+  height: 2px;
+  border-radius: 99px;
+  background: rgba(255, 255, 255, 0.1);
+  margin: 0 calc(10% - 6px);
+}
+.rm-track-fill {
+  position: absolute;
+  left: 0;
+  top: 0;
+  bottom: 0;
+  width: 0%;
+  border-radius: 99px;
+  background: linear-gradient(90deg, var(--g), #4C9AE0);
+  box-shadow: 0 0 14px rgba(71, 224, 160, 0.55);
+  transition: width 0.4s var(--ease);
+}
+.rm-dates-row {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 12px;
+  margin-top: -10px;
+  position: relative;
+  z-index: 2;
+}
+.rm-node {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  background: none;
+  border: 0;
+  padding: 0;
+  cursor: pointer;
+  color: var(--mut);
+  font-family: var(--mono);
+  transition: color 0.3s var(--ease);
+}
+.rm-dot {
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  background: #11151E;
+  border: 2px solid rgba(255, 255, 255, 0.24);
+  display: grid;
+  place-items: center;
+  transition: border-color 0.3s var(--ease), transform 0.3s var(--ease), box-shadow 0.3s var(--ease);
+}
+.rm-dot::after {
+  content: "";
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.35);
+  transition: background 0.3s var(--ease), transform 0.3s var(--ease);
+}
+.rm-node.is-active .rm-dot,
+.rm-node:hover .rm-dot {
+  border-color: var(--g);
+  transform: scale(1.14);
+  box-shadow: 0 0 16px rgba(71, 224, 160, 0.45);
+}
+.rm-node.is-active .rm-dot::after,
+.rm-node:hover .rm-dot::after {
+  background: var(--g);
+}
+.rm-node-lbl {
+  font-size: 13px;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  color: var(--dim);
+  transition: color 0.3s var(--ease);
+}
+.rm-node.is-active .rm-node-lbl,
+.rm-node:hover .rm-node-lbl {
+  color: var(--g);
+}
+@media (max-width: 980px) {
+  .rm-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .rm-axis { display: none; }
+  .rm-date-mob { display: inline-block; }
+}
+@media (max-width: 620px) {
+  .roadmap-wrap { padding: 20px; border-radius: 22px; }
+  .rm-grid { grid-template-columns: 1fr; }
 }
 
 /* =========================================================
@@ -1796,19 +1960,93 @@ body.simple-mode .scur { display: none !important; }
   <div class="roadmap-wrap">
     <div class="roadmap-head">
       <div>
-        <div class="roadmap-eyebrow">Дорожная карта</div>
+        <div class="roadmap-eyebrow"><i></i><span>Дорожная карта</span></div>
         <h2>Планы развития</h2>
-        <p>Что появится в следующих обновлениях BLOKIROVKA.</p>
+        <p>Куда движется BLOKIROVKA в 2026 и 2027 году.</p>
       </div>
+      <div class="roadmap-span-pill">Dec 2026 · Q3 2027</div>
     </div>
-    <div class="roadmap-list">
-      <div class="rm-item">
-        <span class="rm-date">Дек 2026</span>
-        <div class="rm-body">
-          <b>Android app</b>
-          <span>Нативное приложение BLOKIROVKA для Android с поддержкой VPN-подписок и обхода ограничений.</span>
+
+    <div class="rm-grid" id="rmGrid">
+      <article class="rm-card is-next is-active" data-rm-idx="0">
+        <div class="rm-card-top">
+          <div class="rm-ico"><svg class="ic" viewBox="0 0 24 24"><rect x="7" y="2" width="10" height="20" rx="2"/><path d="M12 18h.01"/></svg></div>
+          <span class="rm-badge">Следующий шаг</span>
         </div>
-        <span class="rm-badge">В планах</span>
+        <span class="rm-date-mob">Дек 2026</span>
+        <h3>Android app</h3>
+        <p>Нативное приложение для Android: VPN-подписки, встроенный обход DPI и быстрый запуск в один тап.</p>
+        <div class="rm-tags"><span>Android</span><span>VPN + DPI</span></div>
+      </article>
+
+      <article class="rm-card" data-rm-idx="1">
+        <div class="rm-card-top">
+          <div class="rm-ico"><svg class="ic" viewBox="0 0 24 24"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10Z"/></svg></div>
+          <span class="rm-badge">В разработке</span>
+        </div>
+        <span class="rm-date-mob">Янв 2027</span>
+        <h3>Поддержка WARP</h3>
+        <p>Встроенный WARP и импорт конфигов AmneziaWG и WireGuard как готовый резервный маршрут.</p>
+        <div class="rm-tags"><span>WARP</span><span>AmneziaWG</span></div>
+      </article>
+
+      <article class="rm-card" data-rm-idx="2">
+        <div class="rm-card-top">
+          <div class="rm-ico"><svg class="ic" viewBox="0 0 24 24"><path d="M12 20V10"/><path d="M18 20V4"/><path d="M6 20v-4"/></svg></div>
+          <span class="rm-badge">В планах</span>
+        </div>
+        <span class="rm-date-mob">Q1 2027</span>
+        <h3>Умные правила и ISP Doctor</h3>
+        <p>Правила по .exe для игр и программ, автопроверка DNS/DoH/TLS и live-график пинга.</p>
+        <div class="rm-tags"><span>Process Rules</span><span>ISP Doctor</span></div>
+      </article>
+
+      <article class="rm-card" data-rm-idx="3">
+        <div class="rm-card-top">
+          <div class="rm-ico"><svg class="ic" viewBox="0 0 24 24"><rect x="2" y="4" width="20" height="14" rx="2"/><path d="M2 20h20"/></svg></div>
+          <span class="rm-badge">В планах</span>
+        </div>
+        <span class="rm-date-mob">Q2 2027</span>
+        <h3>macOS</h3>
+        <p>Нативное приложение для macOS в меню-баре с раздельным туннелированием и поддержкой подписок.</p>
+        <div class="rm-tags"><span>Apple Silicon</span><span>Menu Bar</span></div>
+      </article>
+
+      <article class="rm-card" data-rm-idx="4">
+        <div class="rm-card-top">
+          <div class="rm-ico"><svg class="ic" viewBox="0 0 24 24"><polyline points="4 17 10 11 4 5"/><line x1="12" y1="19" x2="20" y2="19"/></svg></div>
+          <span class="rm-badge">В планах</span>
+        </div>
+        <span class="rm-date-mob">Q3 2027</span>
+        <h3>Linux</h3>
+        <p>Нативный клиент для Linux с иконкой в трее, профилями VPN и гибким обходом ограничений.</p>
+        <div class="rm-tags"><span>AppImage</span><span>Wayland / X11</span></div>
+      </article>
+    </div>
+
+    <div class="rm-axis" aria-label="Таймлайн обновлений">
+      <div class="rm-track-line"><div class="rm-track-fill" id="rmTrackFill"></div></div>
+      <div class="rm-dates-row">
+        <button type="button" class="rm-node is-active" data-rm-idx="0">
+          <span class="rm-dot"></span>
+          <span class="rm-node-lbl">Дек 2026</span>
+        </button>
+        <button type="button" class="rm-node" data-rm-idx="1">
+          <span class="rm-dot"></span>
+          <span class="rm-node-lbl">Янв 2027</span>
+        </button>
+        <button type="button" class="rm-node" data-rm-idx="2">
+          <span class="rm-dot"></span>
+          <span class="rm-node-lbl">Q1 2027</span>
+        </button>
+        <button type="button" class="rm-node" data-rm-idx="3">
+          <span class="rm-dot"></span>
+          <span class="rm-node-lbl">Q2 2027</span>
+        </button>
+        <button type="button" class="rm-node" data-rm-idx="4">
+          <span class="rm-dot"></span>
+          <span class="rm-node-lbl">Q3 2027</span>
+        </button>
       </div>
     </div>
   </div>
@@ -3048,9 +3286,18 @@ var EN_MAP = {
   'История версий': 'Version History',
   'Дорожная карта': 'Roadmap',
   'Планы развития': 'Development Roadmap',
-  'Что появится в следующих обновлениях BLOKIROVKA.': 'What is coming in upcoming BLOKIROVKA releases.',
+  'Куда движется BLOKIROVKA в 2026 и 2027 году.': 'Where BLOKIROVKA is heading in 2026 and 2027.',
+  'Следующий шаг': 'Next up',
+  'В разработке': 'In progress',
   'Дек 2026': 'Dec 2026',
-  'Нативное приложение BLOKIROVKA для Android с поддержкой VPN-подписок и обхода ограничений.': 'Native BLOKIROVKA app for Android with VPN subscription support and restriction bypass.',
+  'Янв 2027': 'Jan 2027',
+  'Нативное приложение для Android: VPN-подписки, встроенный обход DPI и быстрый запуск в один тап.': 'Native Android app with VPN subscriptions, built-in DPI bypass, and one-tap launch.',
+  'Поддержка WARP': 'WARP Support',
+  'Встроенный WARP и импорт конфигов AmneziaWG и WireGuard как готовый резервный маршрут.': 'Built-in WARP plus AmneziaWG and WireGuard config import as a ready fallback route.',
+  'Умные правила и ISP Doctor': 'Process Rules & ISP Doctor',
+  'Правила по .exe для игр и программ, автопроверка DNS/DoH/TLS и live-график пинга.': 'Per-.exe rules for games and apps, auto DNS/DoH/TLS checks, and live ping graph.',
+  'Нативное приложение для macOS в меню-баре с раздельным туннелированием и поддержкой подписок.': 'Native macOS menu bar app with split tunneling and subscription support.',
+  'Нативный клиент для Linux с иконкой в трее, профилями VPN и гибким обходом ограничений.': 'Native Linux client with system tray icon, VPN profiles, and flexible bypass.',
   'В планах': 'Planned',
   'новая': 'latest',
   'Открытый исходный код · MIT · Windows 10 / 11': 'Open Source · MIT · Windows 10 / 11',
@@ -3378,6 +3625,21 @@ $$('#simpleTutTabs .simple-tab').forEach(function (b) {
     setSimpleTutSlide(parseInt(b.dataset.stut, 10) || 0);
   });
 });
+
+var rmCards = $$('.rm-card[data-rm-idx]');
+var rmNodes = $$('.rm-node[data-rm-idx]');
+var rmFill = $('#rmTrackFill');
+function setActiveRm(idx) {
+  rmCards.forEach(function (c, i) { c.classList.toggle('is-active', i === idx); });
+  rmNodes.forEach(function (n, i) { n.classList.toggle('is-active', i === idx); });
+  if (rmFill) rmFill.style.width = (idx * 25) + '%';
+}
+rmCards.concat(rmNodes).forEach(function (el) {
+  var idx = parseInt(el.dataset.rmIdx, 10) || 0;
+  el.addEventListener('mouseenter', function () { setActiveRm(idx); });
+  el.addEventListener('click', function () { setActiveRm(idx); });
+});
+setActiveRm(0);
 
 applyLang(curLang);
 try {
