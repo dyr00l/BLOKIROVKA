@@ -192,6 +192,101 @@ body.warping #lockAura { opacity: 0 !important; }
 }
 .hdl:hover { transform: scale(1.04); }
 
+.hdr-left { display: flex; align-items: center; gap: 10px; pointer-events: auto; }
+.hdr-right { display: flex; align-items: center; gap: 8px; pointer-events: auto; }
+.hdr-chip {
+  pointer-events: auto;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  height: 32px;
+  padding: 0 12px;
+  border-radius: 999px;
+  background: rgba(23, 27, 35, 0.88);
+  border: 1px solid var(--line2);
+  color: var(--dim);
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  transition: color 0.2s, background 0.2s, border-color 0.2s;
+  white-space: nowrap;
+}
+.hdr-chip:hover { color: var(--txt); border-color: rgba(255, 255, 255, 0.26); }
+.hdr-chip.on { background: var(--gbg); color: var(--g); border-color: var(--gline); }
+
+.simple-tabs {
+  display: none;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 16px;
+}
+.simple-tab {
+  height: 34px;
+  padding: 0 14px;
+  border-radius: 999px;
+  background: var(--s1);
+  border: 1px solid var(--line);
+  color: var(--dim);
+  font-size: 12.5px;
+  font-weight: 600;
+  transition: background 0.2s, color 0.2s, border-color 0.2s;
+}
+.simple-tab:hover { color: var(--txt); }
+.simple-tab.on { background: var(--gbg); color: var(--g); border-color: var(--gline); }
+
+body.simple-mode #lockCanvas,
+body.simple-mode #lockAura,
+body.simple-mode #scrollCue,
+body.simple-mode #heroLockSpot { display: none !important; }
+body.simple-mode #avSquircle {
+  background: var(--tile) url('logo.png') center/68% no-repeat;
+  opacity: 1 !important;
+  transform: none !important;
+}
+body.simple-mode #cmpLockTile,
+body.simple-mode .dock-tile,
+body.simple-mode #dlLockTile {
+  background: var(--tile) url('logo.png') center/66% no-repeat;
+}
+body.simple-mode #overview,
+body.simple-mode #tutorial,
+body.simple-mode .pin-track,
+body.simple-mode .pin-track.dl-track {
+  height: auto !important;
+  margin-top: 0 !important;
+  padding: 46px 0 28px !important;
+  pointer-events: auto !important;
+}
+body.simple-mode #overview { padding-top: 96px !important; }
+body.simple-mode .sticky-view,
+body.simple-mode .tut-sticky,
+body.simple-mode .pin-sticky {
+  position: static !important;
+  height: auto !important;
+  overflow: visible !important;
+  padding-top: 0 !important;
+}
+body.simple-mode .hero-center { position: static !important; padding: 12px 20px 36px; }
+body.simple-mode .hero-reveal { position: static !important; pointer-events: auto !important; }
+body.simple-mode .hero-reveal-grid { grid-template-columns: 1fr; max-width: 780px; }
+body.simple-mode .emit-head,
+body.simple-mode .emit-card,
+body.simple-mode #tutStageWrap,
+body.simple-mode .lock-stage,
+body.simple-mode .tx-reveal,
+body.simple-mode .hch,
+body.simple-mode #heroSub,
+body.simple-mode #heroCta {
+  opacity: 1 !important;
+  transform: none !important;
+  filter: none !important;
+  pointer-events: auto !important;
+  transition: none !important;
+}
+body.simple-mode .simple-tabs { display: flex; }
+body.simple-mode .scur { display: none !important; }
+
 .eyebrow {
   font-size: 11.5px;
   font-weight: 700;
@@ -1179,10 +1274,13 @@ body.warping #lockAura { opacity: 0 !important; }
 <canvas id="lockCanvas"></canvas>
 
 <header class="hdr">
-  <a href="#overview" class="brand" id="brandTop">
-    <span class="brand-tile"><img src="logo.png" alt="BLOKIROVKA" /></span>
-    <span>BLOKIROVKA</span>
-  </a>
+  <div class="hdr-left">
+    <a href="#overview" class="brand" id="brandTop">
+      <span class="brand-tile"><img src="logo.png" alt="BLOKIROVKA" /></span>
+      <span>BLOKIROVKA</span>
+    </a>
+    <button type="button" class="hdr-chip" id="btnLang" aria-label="Язык сайта">RU</button>
+  </div>
 
   <nav class="hdr-nav" aria-label="Разделы">
     <a href="#tutorial" class="hdr-link" data-jump-sec="tutorial">Интерфейс</a>
@@ -1192,10 +1290,13 @@ body.warping #lockAura { opacity: 0 !important; }
     <a href="#gamemode" class="hdr-link" data-jump-sec="gamemode">Игры</a>
   </nav>
 
-  <a href="#download" class="hdl" data-jump-sec="download">
-    <svg class="ic" viewBox="0 0 24 24" style="font-size:15px"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
-    <span>Скачать</span>
-  </a>
+  <div class="hdr-right">
+    <button type="button" class="hdr-chip" id="btnSimple" aria-pressed="false">Простой режим</button>
+    <a href="#download" class="hdl" data-jump-sec="download">
+      <svg class="ic" viewBox="0 0 24 24" style="font-size:15px"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+      <span>Скачать</span>
+    </a>
+  </div>
 </header>
 
 <div id="pageWrap">
@@ -1254,6 +1355,14 @@ body.warping #lockAura { opacity: 0 !important; }
       <div class="tut-top">
         <div class="tut-title-slot"><h2 id="tutH">Настраиваем VPN</h2></div>
         <div class="tut-sub-slot"><p id="tutP">Наводимся на кнопку «+», чтобы добавить подписку</p></div>
+      </div>
+
+      <div class="simple-tabs" id="simpleTutTabs">
+        <button type="button" class="simple-tab on" data-stut="0">VPN</button>
+        <button type="button" class="simple-tab" data-stut="1">Zapret</button>
+        <button type="button" class="simple-tab" data-stut="2">TgWsProxy</button>
+        <button type="button" class="simple-tab" data-stut="3">Авто</button>
+        <button type="button" class="simple-tab" data-stut="4">Починить сеть</button>
       </div>
 
       <div class="h-viewport">
@@ -1613,9 +1722,23 @@ return top + span * 0.34;
 }
 function warpToSection(secId, pushHash) {
 if (tabSwitching) return;
-tabSwitching = true;
 $$('.hdr-link').forEach(function (l) { l.classList.toggle('on', l.dataset.jumpSec === secId); });
 lastHashId = secId;
+if (simpleMode) {
+  if (secId === 'vpn' || secId === 'zapret' || secId === 'tgws') {
+    setSimpleTutSlide(secId === 'vpn' ? 0 : secId === 'zapret' ? 1 : 2);
+    secId = 'tutorial';
+  }
+  var targetEl = document.getElementById(secId);
+  var ySimp = targetEl ? Math.max(0, targetEl.getBoundingClientRect().top + window.scrollY - 64) : 0;
+  window.scrollTo({ top: ySimp, behavior: 'smooth' });
+  if (pushHash) {
+    var hs = (secId === 'overview' || secId === 'top') ? window.location.pathname : ('#' + secId);
+    try { history.replaceState(null, '', hs); } catch (_) {}
+  }
+  return;
+}
+tabSwitching = true;
 document.body.classList.add('warping');
 setTimeout(function () {
 holdStageVis = true;
@@ -1850,6 +1973,10 @@ var prevHeroCardP = -1;
 var firstRenderDone = false;
 function renderLockFrame(now) {
 requestAnimationFrame(renderLockFrame);
+if (simpleMode) {
+  syncActiveSectionHash();
+  return;
+}
 if (!cachedGeo) measureGeo();
 var dt = Math.min(0.06, Math.max(0.001, (now - prevTime) / 1000));
 prevTime = now;
@@ -2537,6 +2664,7 @@ start: 'top top',
 end: 'bottom bottom',
 scrub: 0.55,
 onUpdate: function (self) {
+if (simpleMode) return;
 var p = self.progress;
 var pMain = Math.min(1, p / 0.88) * 0.944;
 var slidePos = 0, activeIdx = 0;
@@ -2586,6 +2714,7 @@ start: 'top top',
 end: 'bottom bottom',
 scrub: 0.45,
 onUpdate: function (self) {
+if (simpleMode) return;
 var p = self.progress;
 for (var i = 0; i < 4; i++) {
 $('#arow' + i).classList.toggle('on', p >= (0.10 + i * 0.11));
@@ -2622,7 +2751,7 @@ trigger: '#smartpick',
 start: 'top top',
 end: 'bottom bottom',
 scrub: 0.5,
-onUpdate: function (self) { applyPickProgress(clamp01((self.progress - 0.16) / 0.52)); }
+onUpdate: function (self) { if (simpleMode) return; applyPickProgress(clamp01((self.progress - 0.16) / 0.52)); }
 });
 $('#btnRePick').onclick = function () {
 var o = { v: 0 };
@@ -2634,6 +2763,7 @@ start: 'top top',
 end: 'bottom bottom',
 scrub: 0.45,
 onUpdate: function (self) {
+if (simpleMode) return;
 var p = self.progress;
 $('#gmRow0').classList.toggle('active', p >= 0.12);
 $('#gmRow1').classList.toggle('active', p >= 0.24);
@@ -2662,6 +2792,301 @@ measureGeo();
 setupHeroScrub();
 setupTutorialScrub();
 requestAnimationFrame(renderLockFrame);
+
+var RU_TZS = [
+  'Europe/Moscow','Europe/Samara','Europe/Kaliningrad','Europe/Astrakhan','Europe/Kirov',
+  'Europe/Saratov','Europe/Ulyanovsk','Europe/Volgograd','Asia/Yekaterinburg','Asia/Omsk',
+  'Asia/Novosibirsk','Asia/Barnaul','Asia/Tomsk','Asia/Novokuznetsk','Asia/Krasnoyarsk',
+  'Asia/Irkutsk','Asia/Chita','Asia/Yakutsk','Asia/Khandyga','Asia/Vladivostok',
+  'Asia/Ust-Nera','Asia/Magadan','Asia/Sakhalin','Asia/Srednekolymsk','Asia/Kamchatka','Asia/Anadyr'
+];
+function detectInitialLang() {
+  try {
+    var qp = new URLSearchParams(window.location.search).get('lang');
+    if (qp === 'en' || qp === 'ru') return qp;
+    var saved = localStorage.getItem('blok_lang');
+    if (saved === 'en' || saved === 'ru') return saved;
+  } catch (_) {}
+  var navLang = ((navigator.languages && navigator.languages[0]) || navigator.language || '').toLowerCase();
+  if (navLang.indexOf('ru') === 0) return 'ru';
+  try {
+    var tz = Intl.DateTimeFormat().resolvedOptions().timeZone || '';
+    if (RU_TZS.indexOf(tz) !== -1) return 'ru';
+  } catch (_) {}
+  return 'en';
+}
+
+var curLang = detectInitialLang();
+var simpleMode = false;
+var simpleTutIdx = 0;
+
+var EN_MAP = {
+  'Интерфейс': 'Interface',
+  'Сравнение': 'Compare',
+  'Авто': 'Auto',
+  'Подбор': 'Smart Pick',
+  'Игры': 'Games',
+  'Скачать': 'Download',
+  'Простой режим': 'Simple Mode',
+  'Скачать для Windows': 'Download for Windows',
+  'Крути колёсико': 'Scroll down',
+  'Без потери скорости': 'Zero speed loss',
+  'Каждому сайту свой путь': 'Every site takes its own route',
+  'YouTube и Discord': 'YouTube & Discord',
+  'Через Zapret · 4K и голос без VPN': 'Via Zapret · 4K & voice without VPN',
+  'ChatGPT и Spotify': 'ChatGPT & Spotify',
+  'Точечный VPN · банки и ру-сайты напрямую': 'Split VPN · local sites & banks stay direct',
+  'Telegram и игры': 'Telegram & Games',
+  'Свой прокси внутри · игры всегда без VPN': 'Built-in proxy · games never routed via VPN',
+  'Сравнение на практике': 'Real-world comparison',
+  'Чем одна программа лучше трёх разных': 'Why one app beats three separate tools',
+  'Раздельный набор': 'Separate tools',
+  'Три программы по отдельности': 'Three standalone apps',
+  'Чёрные окна на рабочем столе': 'Black console windows on desktop',
+  'Скрипт general.bat держит открытую консоль cmd.exe. Закрыл её случайно, и сразу пропали Discord с YouTube.': 'Running general.bat keeps a cmd.exe window open. Close it by mistake and Discord and YouTube stop working.',
+  'Высокий пинг и разрывы в катке': 'High ping and lag spikes in games',
+  'Обычный клиент VPN заворачивает в туннель весь компьютер, из-за чего в играх растёт задержка и рвётся связь.': 'A global VPN wraps all PC traffic into a tunnel, raising latency and causing disconnects in matches.',
+  'Конфликты маршрутов и античитов': 'Routing & anti-cheat conflicts',
+  'VPN мешает работе Zapret, античит блокирует драйвер, а российские сайты и банки перестают открываться.': 'VPN interferes with Zapret, anti-cheat blocks drivers, and local websites or banking apps break.',
+  'Всё согласовано': 'All synchronized',
+  'Один аккуратный значок в трее': 'One clean icon in the system tray',
+  'Обход DPI и прокси Telegram работают прямо внутри приложения без консолей, а ядро VPN запускается тихо в фоне.': 'DPI bypass and Telegram proxy run natively inside the process with zero consoles while VPN runs quietly.',
+  'Родной пинг в любой игре': 'Native ping in every game',
+  'Сама видит запуск полноэкранной игры, пускает её трафик напрямую мимо VPN и ставит проверки сети на паузу.': 'Detects fullscreen games automatically, keeps game traffic direct outside VPN, and pauses network probes.',
+  'Дружат между собой и с системой': 'Built to work together',
+  'Движок сам разводит домены между Zapret и VPN, предупреждает о запущенном античите и не трогает локальные сайты.': 'Automatically splits domains between Zapret and VPN, detects active anti-cheat, and preserves local traffic.',
+  'Режим Автоматически': 'Auto Mode',
+  'Открываешь любой сервис, а она сама выбирает маршрут': 'Open any service and it picks the right route',
+  'видео и голосовые каналы': 'video & voice channels',
+  'без участия VPN': 'without VPN',
+  'Ожидание подключения...': 'Waiting for connection...',
+  'Включает Zapret': 'Enables Zapret',
+  'полная скорость': 'full speed',
+  'закрыт доступ по региону': 'region-restricted access',
+  'только этот домен': 'domain only',
+  'Недоступно напрямую...': 'Unreachable directly...',
+  'Точечный VPN': 'Split VPN',
+  'Хельсинки · 36 мс': 'Helsinki · 36 ms',
+  'звонки, кружки, файлы': 'calls, voice & media',
+  'внутри программы': 'built-in proxy',
+  'Долгая загрузка медиа...': 'Slow media loading...',
+  'Поднимает TgWsProxy': 'Starts TgWsProxy',
+  'стабильная связь': 'stable connection',
+  'Игры, банки и ру-сайты': 'Games, banking & local sites',
+  'Fortnite, CS2, локальные сервисы': 'Fortnite, CS2, local services',
+  'мимо туннелей': 'bypass tunnels',
+  'Проверка приложения...': 'Checking process...',
+  'Пускает напрямую': 'Routes directly',
+  'родной пинг': 'native ping',
+  'Умный подбор': 'Smart Picker',
+  'Отсекает мёртвые узлы и включает самый быстрый': 'Filters out dead nodes and connects the fastest',
+  'Одинаково работает в VPN и в Zapret: по очереди проверяет реальное прохождение трафика, отбрасывает серверы без ответа и только после этого выбирает победителя.': 'Works identically for both VPN and Zapret: tests real traffic throughput one by one, skips dead nodes, and selects the winner.',
+  'Проверка серверов подписки': 'Testing subscription servers',
+  'Перепроверить': 'Retest',
+  'Игровой режим': 'Game Mode',
+  'Играешь с родным пингом, пока Discord работает на фоне': 'Play with native ping while Discord stays online',
+  'Когда открыта полноэкранная игра, BLOKIROVKA автоматически замораживает любые фоновые проверки сети и никогда не пускает процесс игры в VPN.': 'When a fullscreen game is active, BLOKIROVKA freezes background network probes and never routes game processes through VPN.',
+  'Что происходит на ПК во время матча': 'What happens during a match',
+  'Обнаружена игра': 'Game detected',
+  'Полноэкранная игра (Fortnite / CS2)': 'Fullscreen game (Fortnite / CS2)',
+  'соединение с игровым сервером': 'connection to game server',
+  'Напрямую · родной пинг': 'Direct · native ping',
+  'Голосовой чат Discord на фоне': 'Discord voice chat in background',
+  'общение с командой без задержки': 'team voice without lag',
+  'Работает через Zapret': 'Runs via Zapret',
+  'Фоновые проверки и смена серверов': 'Background probes & node switching',
+  'чтобы не было микрофризов в катке': 'prevents micro-stutters in match',
+  'На паузе до выхода': 'Paused until exit',
+  'Обычный VPN на весь ПК': 'Regular global VPN',
+  '195 мс': '195 ms',
+  'С игровым режимом': 'With Game Mode',
+  '28 мс': '28 ms',
+  'Windows 10 и 11 (x64). Обновления проверяются сразу при входе: нажал «Загрузить», затем «Перезагрузить».': 'Windows 10 & 11 (x64). Checks for updates on startup: click Download, then Restart.',
+  'Установщик для Windows (.exe)': 'Windows Installer (.exe)',
+  'Пошаговый мастер установки с выбором автозапуска и ярлыка': 'Standard setup wizard with autostart and shortcut options',
+  'Портативная версия (.zip)': 'Portable Archive (.zip)',
+  'Архив без установки: распакуй в любую папку и запускай': 'No setup needed: extract anywhere and run',
+  'История версий': 'Version History',
+  'новая': 'latest',
+  'Открытый исходный код · MIT · Windows 10 / 11': 'Open Source · MIT · Windows 10 / 11',
+  'Сообщить об ошибке': 'Report an Issue',
+  'Починить сеть': 'Fix Internet',
+  'Обзор': 'Overview',
+  'Настройки': 'Settings',
+  'Свернуть': 'Collapse',
+  'Подключение': 'Connection',
+  'Маршруты': 'Routes',
+  'Параметры': 'Settings',
+  'Отключено': 'Disconnected',
+  'Подключено': 'Connected',
+  'Подобрать лучший': 'Pick Best',
+  'Раздельный': 'Split Tunnel',
+  'Только нужные сайты': 'Only needed sites',
+  'Весь трафик': 'Full Tunnel',
+  'Весь компьютер через VPN': 'Entire PC via VPN',
+  'Локальный прокси': 'Local Proxy',
+  'Только настроенные программы': 'Configured apps only',
+  'Моя подписка': 'My Subscription',
+  '8 серверов · до 15.09.2028': '8 servers · until 15.09.2028',
+  'Показать рабочие': 'Show working',
+  'Хельсинки': 'Helsinki',
+  'Франция': 'France',
+  'Германия': 'Germany',
+  'Италия': 'Italy',
+  'Обход': 'Bypass',
+  'Домены': 'Domains',
+  'Профили': 'Profiles',
+  'Показать все': 'Show all',
+  'Настройка': 'Settings',
+  'Добавить в Telegram': 'Add to Telegram',
+  'Экономный': 'Eco',
+  '64 КБ · 2 потока': '64 KB · 2 threads',
+  'Оптимальный': 'Balanced',
+  '128 КБ · 2 потока': '128 KB · 2 threads',
+  'Быстрый': 'Fast',
+  '256 КБ · 4 потока': '256 KB · 4 threads',
+  'Автоматически': 'Automatic',
+  'Починить интернет': 'Fix Internet',
+  'Всё выключено': 'All disabled',
+  'Нет доступа к сети': 'No network access'
+};
+
+var RU_BY_NODE = new WeakMap();
+function translateTree(root, toEn) {
+  var walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT, null, false);
+  var n;
+  while ((n = walker.nextNode())) {
+    var cur = n.nodeValue;
+    if (!cur || !cur.trim()) continue;
+    var orig = RU_BY_NODE.get(n);
+    if (!orig) {
+      orig = cur;
+      RU_BY_NODE.set(n, orig);
+    }
+    var trimmed = orig.trim();
+    if (toEn && EN_MAP[trimmed]) {
+      n.nodeValue = orig.replace(trimmed, EN_MAP[trimmed]);
+    } else if (!toEn) {
+      n.nodeValue = orig;
+    }
+  }
+}
+
+function applyLang(lang) {
+  curLang = lang === 'en' ? 'en' : 'ru';
+  try { localStorage.setItem('blok_lang', curLang); } catch (_) {}
+  document.documentElement.lang = curLang;
+  document.title = curLang === 'en'
+    ? 'BLOKIROVKA - VPN, Zapret and TgWsProxy in one Windows app'
+    : 'BLOKIROVKA - VPN, Zapret и TgWsProxy в одном приложении для Windows';
+
+  var btnL = $('#btnLang');
+  if (btnL) {
+    btnL.textContent = curLang === 'en' ? 'EN' : 'RU';
+    btnL.classList.toggle('on', curLang === 'en');
+  }
+  var subEl = $('#heroSub');
+  if (subEl) {
+    subEl.innerHTML = curLang === 'en'
+      ? 'VPN, Zapret and TgWsProxy in one <b>open-source</b> app for Windows'
+      : 'VPN, Zapret и TgWsProxy в одном приложении <b>с открытым кодом</b> для Windows';
+  }
+  var dlH3 = $('.dl-left h3');
+  if (dlH3) {
+    dlH3.innerHTML = curLang === 'en' ? 'Download<br>BLOKIROVKA' : 'Скачать<br>BLOKIROVKA';
+  }
+  translateTree(document.body, curLang === 'en');
+  if (btnL) btnL.textContent = curLang === 'en' ? 'EN' : 'RU';
+  var btnS = $('#btnSimple');
+  if (btnS) btnS.textContent = curLang === 'en' ? (simpleMode ? '3D Mode' : 'Simple Mode') : (simpleMode ? '3D-режим' : 'Простой режим');
+
+  // Re-translate dynamic Smart Pick rows
+  var pickNamesEn = ['France · VLESS', 'Germany · Hysteria2', 'Italy · Hysteria2', 'Helsinki · VLESS', 'USA · Hysteria2'];
+  var pickNamesRu = ['Франция · VLESS', 'Германия · Hysteria2', 'Италия · Hysteria2', 'Хельсинки · VLESS', 'США · Hysteria2'];
+  PICK_DATA.forEach(function (r, i) {
+    r.name = curLang === 'en' ? pickNamesEn[i] : pickNamesRu[i];
+    var rowSpan = $('#prow' + i + ' > span');
+    if (rowSpan) rowSpan.textContent = r.name;
+  });
+  if (simpleMode) {
+    applyPickProgress(1);
+    setSimpleTutSlide(simpleTutIdx);
+  }
+}
+
+function setSimpleTutSlide(idx) {
+  simpleTutIdx = idx;
+  var slots = [0, 1, 2, 3, 4].map(function (i) { return $('#wslot' + i); });
+  var belt = $('#hBelt');
+  var fit = parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--afit')) || 1;
+  var stride = (920 + 120) * fit;
+  if (belt) belt.style.transform = 'translate3d(' + Math.round(-idx * stride) + 'px,0,0)';
+  slots.forEach(function (sl, j) {
+    if (!sl) return;
+    sl.style.opacity = j === idx ? '1' : '0';
+    sl.style.filter = 'none';
+    sl.style.transform = 'none';
+    sl.classList.toggle('offstage', j !== idx);
+  });
+  $$('#simpleTutTabs .simple-tab').forEach(function (b) {
+    b.classList.toggle('on', parseInt(b.dataset.stut, 10) === idx);
+  });
+  SLIDE_SCRUBBERS[idx](1, true);
+  if (curLang === 'en') {
+    var enCaps = [
+      ['Setting up VPN', 'Subscription added and fastest server selected'],
+      ['Setting up Zapret', 'Best bypass profile picked and active'],
+      ['Setting up TgWsProxy', 'Telegram proxy running locally on port 1443'],
+      ['Auto Mode', 'All modules work together automatically'],
+      ['Recovering Connection', 'Dead node replaced and connection restored']
+    ];
+    setAnimatedCaption(enCaps[idx][0], enCaps[idx][1]);
+  }
+}
+
+function applySimpleMode(on) {
+  simpleMode = !!on;
+  try { localStorage.setItem('blok_simple', simpleMode ? '1' : '0'); } catch (_) {}
+  document.body.classList.toggle('simple-mode', simpleMode);
+  var btnS = $('#btnSimple');
+  if (btnS) {
+    btnS.classList.toggle('on', simpleMode);
+    btnS.setAttribute('aria-pressed', simpleMode ? 'true' : 'false');
+    btnS.textContent = curLang === 'en' ? (simpleMode ? '3D Mode' : 'Simple Mode') : (simpleMode ? '3D-режим' : 'Простой режим');
+  }
+  if (simpleMode) {
+    for (var i = 0; i < 4; i++) $('#arow' + i).classList.add('on');
+    applyPickProgress(1);
+    $('#gmRow0').classList.add('active');
+    $('#gmRow1').classList.add('active');
+    $('#gmRow2').classList.add('active');
+    $('#gmBarGood').style.width = '14%';
+    $$('.lock-stage').forEach(function (st) { st.classList.add('stage-vis'); });
+    setSimpleTutSlide(simpleTutIdx);
+  } else {
+    onResize();
+    measureGeo();
+    ScrollTrigger.refresh();
+  }
+}
+
+$('#btnLang').addEventListener('click', function () {
+  applyLang(curLang === 'ru' ? 'en' : 'ru');
+});
+$('#btnSimple').addEventListener('click', function () {
+  applySimpleMode(!simpleMode);
+});
+$$('#simpleTutTabs .simple-tab').forEach(function (b) {
+  b.addEventListener('click', function () {
+    setSimpleTutSlide(parseInt(b.dataset.stut, 10) || 0);
+  });
+});
+
+applyLang(curLang);
+try {
+  if (localStorage.getItem('blok_simple') === '1') applySimpleMode(true);
+} catch (_) {}
+
 if (window.location.hash && window.location.hash.length > 1) {
 var initialSec = window.location.hash.slice(1);
 if (document.getElementById(initialSec) || initialSec === 'vpn' || initialSec === 'zapret' || initialSec === 'tgws') {
