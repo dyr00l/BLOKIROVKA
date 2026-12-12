@@ -414,14 +414,14 @@ pub fn screen_header(
             ui.spacing_mut().item_spacing.y = 4.0;
             if !eyebrow.is_empty() {
                 ui.label(
-                    egui::RichText::new(eyebrow)
+                    egui::RichText::new(crate::i18n::tr_dyn(eyebrow).as_ref())
                         .font(theme::medium(10.5))
                         .color(theme::text_faint()),
                 );
             }
             if !title.is_empty() {
                 ui.label(
-                    egui::RichText::new(title)
+                    egui::RichText::new(crate::i18n::tr_dyn(title).as_ref())
                         .font(theme::display(32.0))
                         .color(theme::text()),
                 );
@@ -429,7 +429,7 @@ pub fn screen_header(
             if !subtitle.is_empty() {
                 ui.add_space(2.0);
                 ui.label(
-                    egui::RichText::new(subtitle)
+                    egui::RichText::new(crate::i18n::tr_dyn(subtitle).as_ref())
                         .size(12.5)
                         .color(theme::text_faint()),
                 );
@@ -443,18 +443,27 @@ pub fn screen_header(
 /// Заголовок раздела внутри карточки.
 pub fn section(ui: &mut Ui, title: &str, subtitle: Option<&str>) {
     ui.label(
-        egui::RichText::new(title)
+        egui::RichText::new(crate::i18n::tr_dyn(title).as_ref())
             .font(theme::semibold(theme::shape().section_size))
             .color(theme::text()),
     );
     if let Some(s) = subtitle {
-        ui.label(egui::RichText::new(s).size(11.5).color(theme::text_faint()));
+        ui.label(
+            egui::RichText::new(crate::i18n::tr_dyn(s).as_ref())
+                .size(11.5)
+                .color(theme::text_faint()),
+        );
         ui.add_space(2.0);
     }
 }
 
 pub fn small(ui: &mut Ui, text: impl Into<String>) {
-    ui.label(egui::RichText::new(text).size(11.0).color(theme::text_faint()));
+    let text = text.into();
+    ui.label(
+        egui::RichText::new(crate::i18n::tr_dyn(&text).as_ref())
+            .size(11.0)
+            .color(theme::text_faint()),
+    );
 }
 
 /// Пилюля без внешней обводки (для пинга и протокола в карточке VPN).
@@ -933,7 +942,7 @@ pub fn tabs(ui: &mut Ui, current: &mut usize, labels: &[&str]) {
                 theme::text_faint()
             };
             let button = egui::Button::new(
-                egui::RichText::new(*label)
+                egui::RichText::new(crate::i18n::tr_dyn(label).as_ref())
                     .font(theme::medium(13.0))
                     .color(color),
             )
@@ -982,7 +991,7 @@ pub fn switch(ui: &mut Ui, value: &mut bool, label: &str) -> Response {
             ui.allocate_exact_size(Vec2::new(track_w, track_h), Sense::click());
         let text_resp = ui.add(
             egui::Label::new(
-                egui::RichText::new(label)
+                egui::RichText::new(crate::i18n::tr_dyn(label).as_ref())
                     .size(13.0)
                     .color(if enabled { theme::text() } else { theme::text_faint() }),
             )
@@ -1115,7 +1124,7 @@ pub fn action_button(ui: &mut Ui, text: &str, accent: Color32, filled: bool) -> 
         theme::text()
     };
     let galley = ui.painter().layout_no_wrap(
-        text.to_owned(),
+        crate::i18n::tr_dyn(text).into_owned(),
         theme::medium(12.5),
         measure_fg,
     );
@@ -2230,7 +2239,7 @@ pub fn choice_pill(ui: &mut Ui, selected: bool, text: &str) -> Response {
         .ctx()
         .animate_bool_with_time(ui.id().with(("choice_pill", text)), selected, 0.15);
     let galley = ui.painter().layout_no_wrap(
-        text.to_owned(),
+        crate::i18n::tr_dyn(text).into_owned(),
         theme::medium(12.0),
         theme::text(),
     );

@@ -204,7 +204,7 @@ pub struct UiConfig {
 impl Default for UiConfig {
     fn default() -> Self {
         Self {
-            language: Language::Ru,
+            language: Language::System,
             start_minimized: false,
             close_to_tray: true,
             autostart: true,
@@ -226,6 +226,7 @@ impl Default for UiConfig {
 #[serde(rename_all = "snake_case")]
 pub enum Language {
     #[default]
+    System,
     Ru,
     En,
 }

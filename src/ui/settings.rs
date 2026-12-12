@@ -36,6 +36,32 @@ fn params_tab(ui: &mut egui::Ui, ctx: &mut UiCtx) {
     let mut do_restart = false;
     let mut fast_toast = false;
 
+    // 0. Язык интерфейса.
+    card(ui, |ui| {
+        section(ui, "Язык интерфейса", None);
+        let cfg = &mut *ctx.cfg;
+        let sys_name = if crate::i18n::system_is_russian() {
+            "Системный (Русский)"
+        } else {
+            "Системный (English)"
+        };
+        ui.horizontal(|ui| {
+            ui.spacing_mut().item_spacing.x = 8.0;
+            for (lang, label) in [
+                (crate::core::config::Language::System, sys_name),
+                (crate::core::config::Language::Ru, "Русский"),
+                (crate::core::config::Language::En, "English"),
+            ] {
+                if choice_pill(ui, cfg.ui.language == lang, label).clicked() {
+                    cfg.ui.language = lang;
+                    crate::i18n::set(lang);
+                    dirty = true;
+                }
+            }
+        });
+    });
+    ui.add_space(12.0);
+
     // 1. Запуск и права.
     card(ui, |ui| {
         section(ui, "Запуск и права", None);

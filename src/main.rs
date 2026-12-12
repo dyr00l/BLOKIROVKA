@@ -8,6 +8,7 @@
 mod app;
 mod components;
 mod core;
+mod i18n;
 mod platform;
 mod theme;
 mod ui;

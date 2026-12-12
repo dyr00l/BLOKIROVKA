@@ -1378,6 +1378,21 @@ pub fn kill_stale_vpn_processes() -> usize {
     killed
 }
 
+/// Возвращает `true`, если системный язык Windows - русский (`ru-*`).
+pub fn is_system_russian() -> bool {
+    let hkcu = winreg::RegKey::predef(winreg::enums::HKEY_CURRENT_USER);
+    if let Ok(key) = hkcu.open_subkey(r"Control Panel\International") {
+        if let Ok(locale_name) = key.get_value::<String, _>("LocaleName") {
+            let low = locale_name.trim().to_ascii_lowercase();
+            return low == "ru" || low.starts_with("ru-");
+        }
+        if let Ok(locale_id) = key.get_value::<String, _>("Locale") {
+            return locale_id.trim().ends_with("0419");
+        }
+    }
+    true
+}
+
 #[cfg(test)]
 mod tests {
     use super::eq_ascii_u16_any;

@@ -4638,12 +4638,11 @@ impl Engine {
     // ─────────────────────────────────────── Сенсор блокировок (Auto)
 
     async fn ensure_sensor(&mut self) {
-        // При движке Flowseal сенсор не запускается вовсе: winws сам держит
-        // весь трафик, а лишние хэндлы WinDivert провоцируют конфликт
-        // «referenced by other objects» при перезапусках.
+        // Сенсор работает в пассивном режиме (SNIFF + recv_only) и при встроенном
+        // sonicdpi, и при Flowseal (winws.exe): перед рестартом winws.exe
+        // ensure_dpi сам убирает сенсор на 5 с, чтобы избежать FWP_E_IN_USE.
         let wanted = self.cfg.auto.enabled
             && self.admin
-            && self.flowseal_pack.is_none()
             && !self.shutting_down
             && !self.in_game()
             && !self.dpi_paused_for_game
@@ -5120,7 +5119,7 @@ impl Engine {
             if self.cfg.dpi.enabled_on_start {
                 let current_dpi = self.dpi_domains();
                 let missing: Vec<String> = to_add
-                    .into_iter()
+                    .iter()
                     .filter(|d| {
                         !current_dpi.iter().any(|ex| Self::domain_matches(d, ex))
                             && !self
@@ -5130,6 +5129,7 @@ impl Engine {
                                 .iter()
                                 .any(|ex| Self::domain_matches(d, ex))
                     })
+                    .cloned()
                     .collect();
                 if !missing.is_empty() {
                     // Защита от ложных добавлений по единичному медленному ответу в браузере:
@@ -5171,7 +5171,7 @@ impl Engine {
                             self.dpi_base_key(&strategy.0),
                             updated_domains.join("\u{1}")
                         ));
-                    } else if self.flowseal_pack.is_none() {
+                    } else {
                         self.dpi_key = None;
                     }
                     let is_discord_proc = event
@@ -5249,9 +5249,15 @@ impl Engine {
                     return;
                 }
 
+                let parts: Vec<&str> = domain.split('.').collect();
+                let base_dom = if parts.len() >= 2 {
+                    format!("{}.{}", parts[parts.len() - 2], parts[parts.len() - 1])
+                } else {
+                    domain.clone()
+                };
                 let strikes = bump_strike(
                     &mut self.sensor_strikes,
-                    &domain,
+                    &base_dom,
                     now,
                     Duration::from_secs(90),
                 );
@@ -5276,16 +5282,16 @@ impl Engine {
                         }
                         return;
                     }
-                    self.sensor_strikes.remove(&domain);
+                    self.sensor_strikes.remove(&base_dom);
                     self.vpn_demand_until = Some(now + Duration::from_secs(240));
-                    self.escalate_domains_to_vpn(&[domain.clone()]);
+                    self.escalate_domains_to_vpn(&to_add);
                     let _ = sensor::close_tcp_connection(event.local, (event.ip, event.port));
                     crate::core::ai::flush_dns();
-                    self.set_auto_action(format!("VPN: {domain}"));
+                    self.set_auto_action(format!("VPN: {base_dom}"));
                     self.log(
                         LogLevel::Info,
                         "auto",
-                        format!("{domain}: Zapret не пробил 3 раза - перенесён в VPN"),
+                        format!("{base_dom}: Zapret не пробил - перенесён в VPN"),
                     );
                 }
             }
@@ -9455,12 +9461,35 @@ fn expand_ecosystem_domains(domain: &str) -> Vec<String> {
         &["spotify.com", "scdn.co", "spotifycdn.com"],
         &["speedtest.net", "cdnst.net", "ooklaserver.net"],
         &["dzcdn.net", "deezer.com"],
+        &["chess.com", "www.chess.com", "chesscomfiles.com"],
+        &["lichess.org", "lichess1.org"],
+        &["viber.com", "vb.me"],
     ];
     for group in EXTRA_GROUPS {
         if matches_any(group) {
             for item in *group {
                 out.push((*item).to_string());
             }
+        }
+    }
+
+    // Если сайт открыт по поддомену (например www.chess.com или images.chesscomfiles.com),
+    // добавляем и родительский домен второго уровня, чтобы правило покрывало весь сайт.
+    let parts: Vec<&str> = d.split('.').collect();
+    if parts.len() >= 3 {
+        let root = format!("{}.{}", parts[parts.len() - 2], parts[parts.len() - 1]);
+        const SHARED_SUFFIXES: &[&str] = &[
+            "co.uk", "org.uk", "me.uk", "com.au", "net.au", "com.br", "co.jp", "ne.jp",
+            "com.tr", "com.ua", "org.ru", "net.ru", "pp.ru", "edu.ru", "gov.ru", "ac.ru",
+            "com.cn", "net.cn", "org.cn", "co.kr", "co.in", "com.mx", "com.ar",
+            "github.io", "gitlab.io", "pages.dev", "workers.dev", "vercel.app", "netlify.app",
+            "herokuapp.com", "amazonaws.com", "cloudfront.net", "akamaized.net", "fastly.net",
+            "azureedge.net", "googleapis.com", "googleusercontent.com", "gstatic.com",
+            "firebaseapp.com", "web.app", "appspot.com", "azurewebsites.net",
+            "edgekey.net", "edgesuite.net",
+        ];
+        if !SHARED_SUFFIXES.contains(&root.as_str()) && !out.iter().any(|x| x == &root) {
+            out.push(root);
         }
     }
 
@@ -9525,21 +9554,151 @@ pub(crate) fn is_service_domain(domain: &str) -> bool {
 /// Служебные домены, которые Zapret не обрабатывает никогда.
 const SERVICE_DOMAINS: [&str; 4] = ["z.ai", "bigmodel.cn", "zhipuai.cn", "z.ai.a1.initaa.com"];
 
-fn is_sensor_noise_domain(domain: &str) -> bool {
+pub(crate) fn is_sensor_noise_domain(domain: &str) -> bool {
     let d = domain.trim().trim_end_matches('.').to_ascii_lowercase();
     if (d.starts_with("kws") && d.ends_with(".co.uk")) || is_chrome_random_probe(&d) {
         return true;
     }
     if [
+        "ocsp.",
+        "crl.",
+        "adservice.",
+        "analytics.",
+        "telemetry.",
+        "metrics.",
+        "pixel.",
+        "tracking.",
+    ]
+    .iter()
+    .any(|pref| d.starts_with(pref))
+    {
+        return true;
+    }
+    const NOISE_SUFFIXES: &[&str] = &[
+        // Телеметрия, feature-flags, OCSP/CRL
         "launchdarkly.com",
         "sentry.io",
         "datadoghq.com",
         "segment.io",
         "bugsnag.com",
         "amplitude.com",
-    ]
-    .iter()
-    .any(|suf| d == *suf || d.ends_with(&format!(".{suf}")))
+        "lencr.org",
+        "digicert.com",
+        "pki.goog",
+        "sectigo.com",
+        "comodoca.com",
+        "usertrust.com",
+        "globalsign.com",
+        "entrust.net",
+        "symcd.com",
+        "symcb.com",
+        "identrust.com",
+        "nova-app.eu",
+        // Реклама, аналитика, трекеры и consent-баннеры (мусор в журнале браузера)
+        "doubleclick.net",
+        "googlesyndication.com",
+        "googleadservices.com",
+        "googletagservices.com",
+        "googletagmanager.com",
+        "google-analytics.com",
+        "criteo.com",
+        "criteo.net",
+        "pubmatic.com",
+        "rubiconproject.com",
+        "openx.net",
+        "casalemedia.com",
+        "adnxs.com",
+        "taboola.com",
+        "outbrain.com",
+        "scorecardresearch.com",
+        "quantserve.com",
+        "demdex.net",
+        "omtrdc.net",
+        "2o7.net",
+        "bidswitch.net",
+        "adsrvr.org",
+        "smartadserver.com",
+        "sharethrough.com",
+        "indexww.com",
+        "33across.com",
+        "triplelift.com",
+        "3lift.com",
+        "spotxchange.com",
+        "amazon-adsystem.com",
+        "media.net",
+        "gumgum.com",
+        "lijit.com",
+        "krxd.net",
+        "bluekai.com",
+        "rlcdn.com",
+        "tapad.com",
+        "id5-sync.com",
+        "teads.tv",
+        "mgid.com",
+        "adform.net",
+        "adroll.com",
+        "mathtag.com",
+        "contextweb.com",
+        "yieldmo.com",
+        "sonobi.com",
+        "sovrn.com",
+        "mediavine.com",
+        "adthrive.com",
+        "raptive.com",
+        "confiant-integrations.net",
+        "doubleverify.com",
+        "moatads.com",
+        "adsafeprotected.com",
+        "chartbeat.com",
+        "chartbeat.net",
+        "branch.io",
+        "adjust.com",
+        "appsflyer.com",
+        "kochava.com",
+        "singular.net",
+        "mixpanel.com",
+        "mxpnl.com",
+        "heap.io",
+        "heapanalytics.com",
+        "fullstory.com",
+        "logrocket.com",
+        "hotjar.com",
+        "hotjar.io",
+        "clarity.ms",
+        "mouseflow.com",
+        "crazyegg.com",
+        "optimizely.com",
+        "vwo.com",
+        "visualwebsiteoptimizer.com",
+        "abtasty.com",
+        "braze.com",
+        "iterable.com",
+        "klaviyo.com",
+        "onesignal.com",
+        "intercom.io",
+        "intercomcdn.com",
+        "connect.facebook.net",
+        "ads-twitter.com",
+        "analytics.twitter.com",
+        "analytics.tiktok.com",
+        "bat.bing.com",
+        "mc.yandex.ru",
+        "metrika.yandex.ru",
+        "an.yandex.ru",
+        "adfox.ru",
+        "adriver.ru",
+        "tns-counter.ru",
+        "top-fwz10.mail.ru",
+        "radar.imgsmail.ru",
+        "cookielaw.org",
+        "onetrust.com",
+        "cookiebot.com",
+        "trustarc.com",
+        "consensu.org",
+    ];
+    if NOISE_SUFFIXES
+        .iter()
+        .any(|suf| d == *suf || d.ends_with(&format!(".{suf}")))
     {
         return true;
     }
@@ -9863,6 +10022,31 @@ mod tests {
         assert!(!is_sensor_noise_domain("youtube.com"));
         assert!(!is_sensor_noise_domain("1password.com"));
         assert!(!is_sensor_noise_domain("gemini.google.com"));
+        assert!(!is_sensor_noise_domain("chess.com"));
+        assert!(!is_sensor_noise_domain("www.chess.com"));
+    }
+
+    #[test]
+    fn noise_and_ecosystem_domains_behave_correctly() {
+        assert!(is_sensor_noise_domain("stats.g.doubleclick.net"));
+        assert!(is_sensor_noise_domain("static.criteo.net"));
+        assert!(is_sensor_noise_domain("www.google-analytics.com"));
+        assert!(is_sensor_noise_domain("ocsp.digicert.com"));
+        assert!(is_sensor_noise_domain("static.hotjar.com"));
+        assert!(is_sensor_noise_domain("mc.yandex.ru"));
+        assert!(is_sensor_noise_domain("analytics.example.org"));
+
+        let chess = super::expand_ecosystem_domains("www.chess.com");
+        assert!(chess.iter().any(|d| d == "chess.com"));
+        assert!(chess.iter().any(|d| d == "www.chess.com"));
+        assert!(chess.iter().any(|d| d == "chesscomfiles.com"));
+
+        let sub = super::expand_ecosystem_domains("api.viber.com");
+        assert!(sub.iter().any(|d| d == "viber.com"));
+        assert!(sub.iter().any(|d| d == "vb.me"));
+
+        let gh = super::expand_ecosystem_domains("myapp.vercel.app");
+        assert!(!gh.iter().any(|d| d == "vercel.app"));
     }
 
     /// Полный прогон подбора профилей: два варианта, затем проверка, что обход

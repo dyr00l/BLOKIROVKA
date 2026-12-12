@@ -1,19 +1,19 @@
-name: Предложить идею
-description: Предложение новой функции или улучшения интерфейса
+name: Suggest an idea / Предложить идею
+description: Propose a new feature or UI improvement / Предложение новой функции или улучшения интерфейса
 title: "[Feature]: "
 labels: ["enhancement"]
 body:
   - type: textarea
     id: problem
     attributes:
-      label: Какую задачу это решает
-      description: Опишите, чего сейчас не хватает при повседневном использовании
+      label: Problem / Какую задачу это решает
+      description: Describe what is missing in daily use / Опишите, чего сейчас не хватает при повседневном использовании
     validations:
       required: true
   - type: textarea
     id: solution
     attributes:
-      label: Как вы это видите
-      description: Как должна работать функция или где она должна находиться
+      label: Proposed solution / Как вы это видите
+      description: How it should work or where it should be placed / Как должна работать функция или где она должна находиться
     validations:
       required: true

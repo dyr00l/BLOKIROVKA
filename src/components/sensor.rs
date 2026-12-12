@@ -1233,6 +1233,9 @@ fn is_non_browser_user_app(name: &str) -> bool {
 }
 
 fn is_ignored_sensor_domain(domain: &str) -> bool {
+    if crate::core::runtime::is_sensor_noise_domain(domain) {
+        return true;
+    }
     let low = domain.trim().trim_end_matches('.').to_ascii_lowercase();
     if low.starts_with("kws") && low.ends_with(".co.uk") {
         return true;

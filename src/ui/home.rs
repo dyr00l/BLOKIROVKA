@@ -33,12 +33,6 @@ pub fn show(ui: &mut egui::Ui, ctx: &mut UiCtx) {
         ui.add_space(14.0);
         install_card(ui, ctx);
     }
-
-    // «Починить интернет» - у нижней кромки видимой области.
-    let viewport_bottom = ui.clip_rect().bottom() - 10.0;
-    let gap = (viewport_bottom - ui.cursor().top() - REPAIR_H).max(28.0);
-    ui.add_space(gap);
-    repair_footer(ui, ctx);
 }
 
 // ─────────────────────────────────────── заголовок
@@ -257,7 +251,7 @@ fn hero(ui: &mut egui::Ui, ctx: &mut UiCtx) {
     painter.text(
         egui::pos2(rect.left(), rect.top() + 10.0),
         egui::Align2::LEFT_TOP,
-        headline,
+        crate::i18n::tr_dyn(&headline),
         theme::display(40.0),
         theme::text(),
     );
@@ -500,6 +494,8 @@ fn overview(ui: &mut egui::Ui, ctx: &mut UiCtx) {
                 }
             } else if s.foreign_vpn.is_some() {
                 "мешает другой VPN".to_string()
+            } else if s.servers.is_empty() {
+                "Добавьте VPN".to_string()
             } else {
                 s.vpn.detail.clone()
             },
@@ -717,7 +713,11 @@ fn draw_card(ui: &mut egui::Ui, rect: egui::Rect, spec: &CardSpec, _auto: bool) 
     };
     let raw_detail = spec.detail.replace(" (агрессия)", "");
     let sub_line = if !spec.want_on && !loading {
-        "выключено".to_string()
+        if raw_detail == "Добавьте VPN" {
+            raw_detail
+        } else {
+            "выключено".to_string()
+        }
     } else if raw_detail.is_empty()
         || raw_detail.eq_ignore_ascii_case("выключено")
         || raw_detail.eq_ignore_ascii_case("выключить")
@@ -727,6 +727,7 @@ fn draw_card(ui: &mut egui::Ui, rect: egui::Rect, spec: &CardSpec, _auto: bool) 
     } else {
         raw_detail
     };
+    let sub_tr = crate::i18n::tr_dyn(&sub_line);
     let ov_spec = OverviewCardSpec {
         id_salt: "home",
         active: spec.active,
@@ -738,7 +739,7 @@ fn draw_card(ui: &mut egui::Ui, rect: egui::Rect, spec: &CardSpec, _auto: bool) 
         badge_icon,
         icon: spec.icon,
         title: spec.title,
-        detail: &sub_line,
+        detail: sub_tr.as_ref(),
         detail_active: spec.active,
     };
     draw_overview_card(ui, rect, &ov_spec)
@@ -796,7 +797,7 @@ fn draw_auto_button(
         egui::Color32::from_rgb(0x9C, 0xEE, 0xB8)
     };
     let fg = theme::mix(theme::text(), on_fg, anim);
-    let label = "Автоматически";
+    let label = crate::i18n::tr("Автоматически");
     let galley = painter.layout_no_wrap(label.to_owned(), theme::medium(12.5), fg);
     // Иконка слева и текст ровно по центру кнопки.
     let icon = (rect.height() - 26.5).clamp(13.0, 14.0);
@@ -836,7 +837,7 @@ fn draw_auto_button(
 }
 
 /// «Починить интернет» - компактная пилюля у нижней кромки.
-fn repair_footer(ui: &mut egui::Ui, ctx: &mut UiCtx) {
+pub(crate) fn repair_footer(ui: &mut egui::Ui, ctx: &mut UiCtx) {
     let s = ctx.snap;
     let width = ui.available_width();
     let (area, _) = ui.allocate_exact_size(egui::vec2(width, REPAIR_H), egui::Sense::hover());
@@ -907,9 +908,9 @@ fn repair_footer(ui: &mut egui::Ui, ctx: &mut UiCtx) {
         rect.center(),
         egui::Align2::CENTER_CENTER,
         if s.repairing {
-            "Чиню интернет…"
+            crate::i18n::tr("Чиню интернет…")
         } else {
-            "Починить интернет"
+            crate::i18n::tr("Починить интернет")
         },
         theme::medium(12.5),
         color,

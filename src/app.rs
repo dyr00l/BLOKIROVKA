@@ -62,6 +62,7 @@ impl App {
         start_hidden: bool,
         start_page: Option<(Screen, Option<usize>)>,
     ) -> Self {
+        crate::i18n::set(cfg.ui.language);
         crate::theme::install(&cc.egui_ctx);
         let maximized = cfg.ui.window_maximized;
         let nav_width = if cfg.ui.nav_collapsed {
@@ -307,7 +308,7 @@ impl App {
                 ui,
                 self.screen == screen,
                 screen.icon(),
-                screen.title(),
+                crate::i18n::tr(screen.title()),
                 open_t,
             ) {
                 self.screen = screen;
@@ -317,9 +318,9 @@ impl App {
         ui.with_layout(egui::Layout::bottom_up(egui::Align::Min), |ui| {
             ui.add_space(4.0);
             let (icon, label) = if collapsed {
-                (crate::ui::widgets::Icon::ChevronRight, "Развернуть")
+                (crate::ui::widgets::Icon::ChevronRight, crate::i18n::tr("Развернуть"))
             } else {
-                (crate::ui::widgets::Icon::ChevronLeft, "Свернуть")
+                (crate::ui::widgets::Icon::ChevronLeft, crate::i18n::tr("Свернуть"))
             };
             if crate::ui::widgets::nav_item_animated(ui, false, icon, label, open_t) {
                 self.toggle_nav(collapsed);
@@ -329,7 +330,7 @@ impl App {
                 ui,
                 self.screen == Screen::Settings,
                 Screen::Settings.icon(),
-                Screen::Settings.title(),
+                crate::i18n::tr(Screen::Settings.title()),
                 open_t,
             ) {
                 self.screen = Screen::Settings;
@@ -742,24 +743,7 @@ impl eframe::App for App {
                     }),
             )
             .show(ctx, |ui| {
-                // Фоновое свечение окна: два очень слабых пятна, как в Raycast.
-                // Оно не прокручивается вместе с содержимым - сцена стоит.
-                let scene = ui.max_rect();
-                let painter = ui.painter().with_clip_rect(scene);
-                crate::ui::widgets::aura_strength(
-                    &painter,
-                    egui::pos2(scene.right() - scene.width() * 0.18, scene.top() - 90.0),
-                    420.0,
-                    crate::theme::accent(),
-                    12,
-                );
-                crate::ui::widgets::aura_strength(
-                    &painter,
-                    egui::pos2(scene.left() + scene.width() * 0.12, scene.bottom() + 140.0),
-                    380.0,
-                    egui::Color32::from_rgb(0x8B, 0x6C, 0xF0),
-                    9,
-                );
+                // Чистый ровный фон без обрезанных сверху пятен.
                 // Единая S-образная скруглённая граница панели: снизу у «Свернуть» скруглена
                 // влево к краю сайдбара, а сверху - вправо над рабочей зоной.
                 {
@@ -832,6 +816,33 @@ impl eframe::App for App {
                     if self.last_scroll_y > 2.0 {
                         self.scroll_reset_from = Some((self.last_scroll_y, Instant::now()));
                     }
+                }
+                if self.screen == Screen::Home {
+                    let snapshot = self.handle.snapshot();
+                    let mut repair_ctx = UiCtx {
+                        snap: &snapshot,
+                        cfg: &mut self.cfg,
+                        handle: &self.handle,
+                        inputs: &mut self.inputs,
+                        paths: &self.paths,
+                        nav: &mut self.screen,
+                        toast: &mut self.toast,
+                    };
+                    egui::TopBottomPanel::bottom("home_repair_bar")
+                        .show_separator_line(false)
+                        .frame(
+                            egui::Frame::new()
+                                .fill(crate::theme::bg())
+                                .inner_margin(egui::Margin {
+                                    left: side_pad as i8,
+                                    right: side_pad as i8,
+                                    top: 6,
+                                    bottom: 14,
+                                }),
+                        )
+                        .show_inside(ui, |ui| {
+                            crate::ui::home::repair_footer(ui, &mut repair_ctx);
+                        });
                 }
                 let mut scroll_area = egui::ScrollArea::vertical()
                     .id_salt("content")
