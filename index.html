@@ -1255,11 +1255,11 @@ body.simple-mode .roadmap-sec {
 }
 .rm-boxes {
   display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 14px;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 12px;
 }
 .rm-box {
-  padding: 14px 16px;
+  padding: 14px 15px;
   border-radius: 16px;
   background: #0B0D12;
   border: 1px solid var(--line);
@@ -1271,27 +1271,27 @@ body.simple-mode .roadmap-sec {
   display: flex;
   flex-direction: column;
   align-items: flex-start;
-  gap: 6px;
+  gap: 7px;
 }
 .rm-list li {
   display: inline-flex;
   align-items: center;
-  gap: 9px;
-  font-size: 13.5px;
+  gap: 8px;
+  font-size: 13px;
   font-weight: 500;
-  color: var(--txt);
+  color: var(--dim);
   line-height: 1.35;
 }
 .rm-list .ic {
   font-size: 14px;
-  color: var(--dim);
+  color: var(--mut);
   flex-shrink: 0;
 }
 .rm-track {
   position: relative;
   display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 14px;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 12px;
   padding-top: 12px;
 }
 .rm-rail {
@@ -1355,13 +1355,16 @@ body.simple-mode .roadmap-sec {
 @media (max-width: 860px), (max-height: 760px) {
   .roadmap-sec { margin-top: 0; }
 }
-@media (max-width: 740px) {
+@media (max-width: 920px) {
   .rm-bar { padding: 16px; border-radius: 20px; }
-  .rm-boxes { grid-template-columns: 1fr; gap: 10px; }
+  .rm-boxes { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
   .rm-track { display: none; }
   .rm-box-date { display: block; margin-bottom: 8px; font-family: var(--mono); font-size: 12px; color: var(--g); }
 }
-@media (min-width: 741px) {
+@media (max-width: 540px) {
+  .rm-boxes { grid-template-columns: 1fr; }
+}
+@media (min-width: 921px) {
   .rm-box-date { display: none; }
 }
 
@@ -1818,19 +1821,29 @@ body.simple-mode .roadmap-sec {
     <div class="rm-timeline">
       <div class="rm-boxes">
         <div class="rm-box">
-          <span class="rm-box-date">Дек 2026</span>
+          <span class="rm-box-date">1-15 дек</span>
           <ul class="rm-list">
             <li><svg class="ic" viewBox="0 0 24 24"><rect x="7" y="2" width="10" height="20" rx="2"/><path d="M12 18h.01"/></svg><span>Клиент для Android</span></li>
-            <li><svg class="ic" viewBox="0 0 24 24"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10Z"/></svg><span>Интеграция WARP</span></li>
-            <li><svg class="ic" viewBox="0 0 24 24"><circle cx="12" cy="5" r="2"/><circle cx="5" cy="19" r="2"/><circle cx="19" cy="19" r="2"/><path d="M12 7v5m0 0-5.5 5.5M12 12l5.5 5.5"/></svg><span>Поддержка новых протоколов</span></li>
             <li><svg class="ic" viewBox="0 0 24 24"><path d="M18 3a3 3 0 0 0-3 3v12a3 3 0 0 0 3 3 3 3 0 0 0 3-3 3 3 0 0 0-3-3H6a3 3 0 0 0-3 3 3 3 0 0 0 3 3 3 3 0 0 0 3-3V6a3 3 0 0 0-3-3 3 3 0 0 0-3 3 3 3 0 0 0 3 3h12a3 3 0 0 0 3-3 3 3 0 0 0-3-3Z"/></svg><span>Горячие клавиши</span></li>
           </ul>
         </div>
         <div class="rm-box">
-          <span class="rm-box-date">2027</span>
+          <span class="rm-box-date">16-31 дек</span>
+          <ul class="rm-list">
+            <li><svg class="ic" viewBox="0 0 24 24"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10Z"/></svg><span>Интеграция WARP</span></li>
+            <li><svg class="ic" viewBox="0 0 24 24"><circle cx="12" cy="5" r="2"/><circle cx="5" cy="19" r="2"/><circle cx="19" cy="19" r="2"/><path d="M12 7v5m0 0-5.5 5.5M12 12l5.5 5.5"/></svg><span>Новые протоколы</span></li>
+          </ul>
+        </div>
+        <div class="rm-box">
+          <span class="rm-box-date">Q1 2027</span>
           <ul class="rm-list">
             <li><svg class="ic" viewBox="0 0 24 24"><rect x="2" y="4" width="20" height="14" rx="2"/><path d="M2 20h20"/></svg><span>macOS &amp; Linux</span></li>
             <li><svg class="ic" viewBox="0 0 24 24"><path d="M5 12.55a11 11 0 0 1 14.08 0"/><path d="M1.42 9a16 16 0 0 1 21.16 0"/><path d="M8.53 16.11a6 6 0 0 1 6.95 0"/><line x1="12" y1="20" x2="12.01" y2="20"/></svg><span>Умный роутер</span></li>
+          </ul>
+        </div>
+        <div class="rm-box">
+          <span class="rm-box-date">Q2 2027</span>
+          <ul class="rm-list">
             <li><svg class="ic" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><line x1="2" y1="12" x2="22" y2="12"/><path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"/></svg><span>Расширение для браузеров</span></li>
             <li><svg class="ic" viewBox="0 0 24 24"><path d="m12 3-1.9 5.8a2 2 0 0 1-1.3 1.3L3 12l5.8 1.9a2 2 0 0 1 1.3 1.3L12 21l1.9-5.8a2 2 0 0 1 1.3-1.3L21 12l-5.8-1.9a2 2 0 0 1-1.3-1.3Z"/></svg><span>Ассистент</span></li>
           </ul>
@@ -1840,11 +1853,19 @@ body.simple-mode .roadmap-sec {
         <div class="rm-rail"><div class="rm-rail-fill" id="rmTrackFill"></div></div>
         <div class="rm-tick">
           <span class="rm-dot"></span>
-          <span class="rm-date">Дек 2026</span>
+          <span class="rm-date">1-15 дек</span>
         </div>
         <div class="rm-tick">
           <span class="rm-dot"></span>
-          <span class="rm-date">2027</span>
+          <span class="rm-date">16-31 дек</span>
+        </div>
+        <div class="rm-tick">
+          <span class="rm-dot"></span>
+          <span class="rm-date">Q1 2027</span>
+        </div>
+        <div class="rm-tick">
+          <span class="rm-dot"></span>
+          <span class="rm-date">Q2 2027</span>
         </div>
       </div>
     </div>
@@ -3113,10 +3134,11 @@ var EN_MAP = {
   'Архив без установки: распакуй в любую папку и запускай': 'No setup needed: extract anywhere and run',
   'История версий': 'Version History',
   'Дорожная карта': 'Roadmap',
-  'Дек 2026': 'Dec 2026',
+  '1-15 дек': 'Dec 1-15',
+  '16-31 дек': 'Dec 16-31',
   'Клиент для Android': 'Android client',
   'Интеграция WARP': 'WARP integration',
-  'Поддержка новых протоколов': 'New protocols support',
+  'Новые протоколы': 'New protocols',
   'Горячие клавиши': 'Hotkeys',
   'Умный роутер': 'Smart router',
   'Расширение для браузеров': 'Browser extension',
