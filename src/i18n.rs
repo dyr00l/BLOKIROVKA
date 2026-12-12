@@ -614,6 +614,8 @@ fn translate_exact(s: &str) -> Option<&'static str> {
         "Чистка списков" => "Auto-clean lists",
         "Не пользовались" => "Unused for",
         "Авто" => "Auto",
+        "Zapret (обход DPI)" => "Zapret (DPI bypass)",
+        "Закрыть BLOKIROVKA" => "Quit BLOKIROVKA",
         "1 день" => "1 day",
         "3 дня" => "3 days",
         "7 дней" => "7 days",

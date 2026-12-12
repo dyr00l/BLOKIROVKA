@@ -34,23 +34,26 @@ pub struct Tray {
     vpn: CheckMenuItem,
     dpi: CheckMenuItem,
     tg: CheckMenuItem,
+    quit: MenuItem,
     state: TrayState,
     last_tooltip: String,
     light: bool,
+    en: bool,
 }
 
 impl Tray {
     pub fn new(state: TrayState) -> anyhow::Result<Self> {
         let light = crate::theme::is_light();
+        let en = crate::i18n::is_en();
         crate::platform::winapi::apply_tray_menu_theme(light);
         let menu = Menu::new();
         let vpn = CheckMenuItem::with_id("vpn", "VPN", !state.auto, state.vpn, None);
-        let dpi = CheckMenuItem::with_id("dpi", "Zapret (обход DPI)", !state.auto, state.dpi, None);
+        let dpi = CheckMenuItem::with_id("dpi", crate::i18n::tr("Zapret (обход DPI)"), !state.auto, state.dpi, None);
         let tg = CheckMenuItem::with_id("tg", "TgWsProxy", !state.auto, state.tg, None);
         let sep1 = PredefinedMenuItem::separator();
-        let auto = CheckMenuItem::with_id("auto", "Авто", true, state.auto, None);
+        let auto = CheckMenuItem::with_id("auto", crate::i18n::tr("Авто"), true, state.auto, None);
         let sep2 = PredefinedMenuItem::separator();
-        let quit = MenuItem::with_id("quit", "Закрыть BLOKIROVKA", true, None);
+        let quit = MenuItem::with_id("quit", crate::i18n::tr("Закрыть BLOKIROVKA"), true, None);
 
         menu.append_items(&[
             &vpn,
@@ -76,14 +79,26 @@ impl Tray {
             vpn,
             dpi,
             tg,
+            quit,
             state,
             last_tooltip: tooltip(&state),
             light,
+            en,
         })
     }
 
     pub fn sync(&mut self, state: TrayState) {
         let light = crate::theme::is_light();
+        let en = crate::i18n::is_en();
+        if en != self.en {
+            self.en = en;
+            self.dpi.set_text(crate::i18n::tr("Zapret (обход DPI)"));
+            self.auto.set_text(crate::i18n::tr("Авто"));
+            self.quit.set_text(crate::i18n::tr("Закрыть BLOKIROVKA"));
+            let tip = tooltip(&state);
+            let _ = self.icon.set_tooltip(Some(&tip));
+            self.last_tooltip = tip;
+        }
         if light != self.light {
             self.light = light;
             crate::platform::winapi::apply_tray_menu_theme(light);
@@ -203,8 +218,10 @@ fn status_color(s: &TrayState) -> Option<[u8; 3]> {
 }
 
 fn tooltip(s: &TrayState) -> String {
+    let auto_lbl = if crate::i18n::is_en() { "Auto" } else { "Авто" };
     format!(
-        "BLOKIROVKA · Auto {} · VPN {} · DPI {} · TG {}",
+        "BLOKIROVKA · {} {} · VPN {} · DPI {} · TG {}",
+        auto_lbl,
         onoff(s.auto),
         onoff(s.vpn),
         onoff(s.dpi),
@@ -213,5 +230,11 @@ fn tooltip(s: &TrayState) -> String {
 }
 
 fn onoff(v: bool) -> &'static str {
-    if v { "on" } else { "off" }
+    if crate::i18n::is_en() {
+        if v { "on" } else { "off" }
+    } else if v {
+        "вкл"
+    } else {
+        "выкл"
+    }
 }

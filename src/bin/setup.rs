@@ -23,16 +23,22 @@ use windows_sys::Win32::Graphics::Gdi::{
 use windows_sys::Win32::System::LibraryLoader::{GetModuleHandleW, GetProcAddress, LoadLibraryW};
 use windows_sys::Win32::UI::WindowsAndMessaging::{
     AdjustWindowRectEx, CreateWindowExW, DefWindowProcW, DestroyWindow, DispatchMessageW,
-    DrawIconEx, GetClientRect, GetMessageW, GetSystemMetrics, LoadCursorW, LoadImageW, MessageBoxW,
-    PostQuitMessage, RegisterClassW, SendMessageW, SetProcessDPIAware, SetTimer, SetWindowTextW,
-    ShowWindow, TranslateMessage, BM_GETCHECK, BM_SETCHECK, BS_AUTOCHECKBOX, BS_DEFPUSHBUTTON,
-    BS_PUSHBUTTON, CBS_DROPDOWNLIST, CB_ADDSTRING, CB_GETCURSEL, CB_SETCURSEL, DI_NORMAL,
-    ES_AUTOVSCROLL, ES_MULTILINE, ES_READONLY, HICON, IDC_ARROW, IMAGE_ICON, KillTimer,
-    LR_DEFAULTSIZE, LR_SHARED, MB_ICONERROR, MB_OK, MSG, SM_CXSCREEN, SM_CYSCREEN, SW_HIDE,
-    SW_SHOW, WM_CLOSE, WM_COMMAND, WM_CTLCOLORBTN, WM_CTLCOLORSTATIC, WM_DESTROY, WM_KEYDOWN,
-    WM_PAINT, WM_SETFONT, WM_SETICON, WM_TIMER, WNDCLASSW, WS_BORDER, WS_CAPTION, WS_CHILD,
-    WS_CLIPCHILDREN, WS_MINIMIZEBOX, WS_OVERLAPPED, WS_POPUP, WS_SYSMENU, WS_TABSTOP, WS_VISIBLE,
+    DrawIconEx, GetClientRect, GetMessageW, GetSystemMetrics, IDYES, LoadCursorW, LoadImageW,
+    MessageBoxW, PostQuitMessage, RegisterClassW, SendMessageW, SetProcessDPIAware, SetTimer,
+    SetWindowTextW, ShowWindow, TranslateMessage, BM_GETCHECK, BM_SETCHECK, BS_AUTOCHECKBOX,
+    BS_DEFPUSHBUTTON, BS_PUSHBUTTON, CBS_DROPDOWNLIST, CB_ADDSTRING, CB_GETCURSEL, CB_SETCURSEL,
+    DI_NORMAL, ES_AUTOVSCROLL, ES_MULTILINE, ES_READONLY, HICON, IDC_ARROW, IMAGE_ICON, KillTimer,
+    LR_DEFAULTSIZE, LR_SHARED, MB_ICONERROR, MB_ICONINFORMATION, MB_ICONQUESTION, MB_OK, MB_YESNO,
+    MSG, SM_CXSCREEN, SM_CYSCREEN, SW_HIDE, SW_SHOW, WM_CLOSE, WM_COMMAND, WM_CTLCOLORBTN,
+    WM_CTLCOLORSTATIC, WM_DESTROY, WM_KEYDOWN, WM_PAINT, WM_SETFONT, WM_SETICON, WM_TIMER,
+    WNDCLASSW, WS_BORDER, WS_CAPTION, WS_CHILD, WS_CLIPCHILDREN, WS_MINIMIZEBOX, WS_OVERLAPPED,
+    WS_POPUP, WS_SYSMENU, WS_TABSTOP, WS_VISIBLE,
 };
+
+#[link(name = "kernel32")]
+unsafe extern "system" {
+    fn GetUserDefaultUILanguage() -> u16;
+}
 
 #[link(name = "user32")]
 unsafe extern "system" {
@@ -1539,6 +1545,16 @@ fn run_install(
         }
     }
 
+    let uninstall_dst = install_dir.join("uninstall.exe");
+    if let Ok(self_exe) = std::env::current_exe() {
+        if let Ok(bytes) = std::fs::read(&self_exe) {
+            let _ = write_payload_over(&uninstall_dst, &bytes);
+        } else {
+            let _ = std::fs::copy(&self_exe, &uninstall_dst);
+        }
+    }
+    register_uninstall_entry(install_dir, &exe_dst);
+
     progress(100, tr(lang, "Готово!", "Done!"));
     std::thread::sleep(std::time::Duration::from_millis(200));
     Ok(exe_dst)
@@ -1668,6 +1684,141 @@ fn remove_hkcu_run() {
         let _ = key.delete_value("BLOKIROVKA");
         let _ = key.delete_value("Blokirovka");
     }
+}
+
+fn register_uninstall_entry(install_dir: &Path, exe_dst: &Path) {
+    let hkcu = RegKey::predef(HKEY_CURRENT_USER);
+    let subkey = r"Software\Microsoft\Windows\CurrentVersion\Uninstall\BLOKIROVKA";
+    if let Ok((key, _)) = hkcu.create_subkey(subkey) {
+        let uninstall_exe = install_dir.join("uninstall.exe");
+        let uninstall_cmd = format!("\"{}\" --uninstall", uninstall_exe.display());
+        let quiet_cmd = format!("\"{}\" --uninstall --silent", uninstall_exe.display());
+        let icon = format!("{},0", exe_dst.display());
+        let size_kb = ((PAYLOAD_EXE.len() + PAYLOAD_DLL.len() + PAYLOAD_SYS.len()) / 1024) as u32;
+
+        let _ = key.set_value("DisplayName", &"BLOKIROVKA");
+        let _ = key.set_value("DisplayVersion", &env!("CARGO_PKG_VERSION"));
+        let _ = key.set_value("Publisher", &"dyr00l");
+        let _ = key.set_value("DisplayIcon", &icon);
+        let _ = key.set_value("InstallLocation", &install_dir.display().to_string());
+        let _ = key.set_value("UninstallString", &uninstall_cmd);
+        let _ = key.set_value("QuietUninstallString", &quiet_cmd);
+        let _ = key.set_value("URLInfoAbout", &"https://dyr00l.github.io/BLOKIROVKA/");
+        let _ = key.set_value("NoModify", &1u32);
+        let _ = key.set_value("NoRepair", &1u32);
+        let _ = key.set_value("EstimatedSize", &size_kb);
+    }
+}
+
+fn system_lang() -> Lang {
+    let lang_id = unsafe { GetUserDefaultUILanguage() };
+    if (lang_id & 0x03FF) == 0x19 {
+        Lang::Ru
+    } else {
+        Lang::En
+    }
+}
+
+fn run_uninstall(install_dir: &Path, silent: bool) -> anyhow::Result<()> {
+    let lang = system_lang();
+    if !silent {
+        let title = wide("BLOKIROVKA");
+        let msg = wide(tr(
+            lang,
+            "Удалить BLOKIROVKA и все установленные файлы программы?",
+            "Uninstall BLOKIROVKA and remove all installed program files?",
+        ));
+        let res = unsafe {
+            MessageBoxW(
+                std::ptr::null_mut(),
+                msg.as_ptr(),
+                title.as_ptr(),
+                MB_YESNO | MB_ICONQUESTION,
+            )
+        };
+        if res != IDYES {
+            return Ok(());
+        }
+    }
+
+    for img in ["blokirovka.exe", "blokirovka-vpn.exe", "winws.exe"] {
+        let _ = Command::new("taskkill")
+            .args(["/F", "/IM", img])
+            .creation_flags(CREATE_NO_WINDOW)
+            .output();
+    }
+    let _ = Command::new("sc")
+        .args(["stop", "WinDivert"])
+        .creation_flags(CREATE_NO_WINDOW)
+        .output();
+    let _ = Command::new("sc")
+        .args(["delete", "WinDivert"])
+        .creation_flags(CREATE_NO_WINDOW)
+        .output();
+
+    for task in [LAUNCH_TASK, FAST_AUTOSTART_TASK] {
+        let _ = Command::new("schtasks")
+            .args(["/Delete", "/TN", task, "/F"])
+            .creation_flags(CREATE_NO_WINDOW)
+            .output();
+    }
+
+    remove_hkcu_run();
+    let hkcu = RegKey::predef(HKEY_CURRENT_USER);
+    let _ = hkcu.delete_subkey_all(r"Software\Microsoft\Windows\CurrentVersion\Uninstall\BLOKIROVKA");
+
+    if let Some(desktop) = dirs::desktop_dir() {
+        let _ = std::fs::remove_file(desktop.join("BLOKIROVKA.lnk"));
+    }
+    if let Some(roaming) = dirs::config_dir() {
+        let _ = std::fs::remove_file(
+            roaming
+                .join(r"Microsoft\Windows\Start Menu\Programs")
+                .join("BLOKIROVKA.lnk"),
+        );
+    }
+
+    for file in [
+        "blokirovka.exe",
+        "blokirovka.exe.prev",
+        "WinDivert.dll",
+        "WinDivert.dll.prev",
+        "WinDivert64.sys",
+        "WinDivert64.sys.prev",
+        "sing-box.exe",
+    ] {
+        let _ = std::fs::remove_file(install_dir.join(file));
+    }
+
+    if let Ok(self_exe) = std::env::current_exe() {
+        let cmd = format!(
+            "ping 127.0.0.1 -n 2 >nul & del /f /q \"{}\" & rmdir /s /q \"{}\"",
+            self_exe.display(),
+            install_dir.display()
+        );
+        let _ = Command::new("cmd")
+            .args(["/C", &cmd])
+            .creation_flags(CREATE_NO_WINDOW)
+            .spawn();
+    }
+
+    if !silent {
+        let title = wide("BLOKIROVKA");
+        let msg = wide(tr(
+            lang,
+            "BLOKIROVKA успешно удалена.",
+            "BLOKIROVKA has been uninstalled.",
+        ));
+        unsafe {
+            MessageBoxW(
+                std::ptr::null_mut(),
+                msg.as_ptr(),
+                title.as_ptr(),
+                MB_OK | MB_ICONINFORMATION,
+            );
+        }
+    }
+    Ok(())
 }
 
 fn register_task(task_name: &str, xml: &str) -> anyhow::Result<()> {
@@ -1816,6 +1967,26 @@ fn main() {
         .join("Programs")
         .join("BLOKIROVKA");
     let admin = is_admin();
+
+    if args.iter().any(|a| a == "--uninstall") {
+        let silent = args.iter().any(|a| a == "--silent");
+        if let Err(err) = run_uninstall(&install_dir, silent) {
+            if !silent {
+                let t = wide("BLOKIROVKA");
+                let m = wide(&format!("{err:#}"));
+                unsafe {
+                    MessageBoxW(
+                        std::ptr::null_mut(),
+                        m.as_ptr(),
+                        t.as_ptr(),
+                        MB_OK | MB_ICONERROR,
+                    );
+                }
+            }
+            std::process::exit(1);
+        }
+        return;
+    }
 
     // Режим тихой установки (--silent / --auto-install).
     if args.iter().any(|a| a == "--silent" || a == "--auto-install") {
