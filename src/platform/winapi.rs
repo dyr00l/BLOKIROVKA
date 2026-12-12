@@ -955,15 +955,46 @@ const DPI_CONFLICT_PROCS: &[&str] = &[
     "tpws.exe",
 ];
 
+const TG_CONFLICT_PROCS: &[&str] = &[
+    "tgwsproxy.exe",
+    "tg-ws-proxy.exe",
+    "tg-ws-proxy-plus.exe",
+    "tgws.exe",
+    "tgproxy.exe",
+    "tg-proxy.exe",
+];
+
+const SYSTEM_PROTECTED_PROCS: &[&str] = &[
+    "system",
+    "svchost.exe",
+    "services.exe",
+    "lsass.exe",
+    "csrss.exe",
+    "wininit.exe",
+];
+
 /// Есть ли в системе живые процессы стороннего Zapret/GoodbyeDPI/ByeDPI.
 pub fn has_conflicting_dpi_processes() -> bool {
     !running_pids_matching(DPI_CONFLICT_PROCS).is_empty()
 }
 
-/// Завершает сторонние или зависшие процессы обхода DPI (`winws.exe`,
-/// `goodbyedpi.exe`, `byedpi.exe`, `ciadpi.exe` и т.п.), которые держат
-/// драйвер WinDivert / фильтры WFP и вызывают ошибку `-2144206838`.
-pub fn kill_conflicting_dpi_processes() -> usize {
+fn terminate_pid(pid: u32) -> bool {
+    const SYNCHRONIZE: u32 = 0x0010_0000;
+    unsafe {
+        let h = OpenProcess(PROCESS_TERMINATE | SYNCHRONIZE, 0, pid);
+        if h.is_null() {
+            return false;
+        }
+        let ok = TerminateProcess(h, 1) != 0;
+        if ok {
+            let _ = windows_sys::Win32::System::Threading::WaitForSingleObject(h, 1000);
+        }
+        CloseHandle(h);
+        ok
+    }
+}
+
+fn kill_processes_matching(names: &[&str]) -> usize {
     let mut killed = 0usize;
     let me = std::process::id();
     let snapshot = unsafe { CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0) };
@@ -983,14 +1014,109 @@ pub fn kill_conflicting_dpi_processes() -> usize {
                     .position(|&c| c == 0)
                     .unwrap_or(entry.szExeFile.len());
                 let exe = &entry.szExeFile[..len];
-                if eq_ascii_u16_any(exe, DPI_CONFLICT_PROCS) {
-                    let h = OpenProcess(PROCESS_TERMINATE, 0, pid);
-                    if !h.is_null() {
-                        if TerminateProcess(h, 1) != 0 {
-                            killed += 1;
-                        }
-                        CloseHandle(h);
-                    }
+                if eq_ascii_u16_any(exe, names) && terminate_pid(pid) {
+                    killed += 1;
+                }
+            }
+            ok = Process32NextW(snapshot, &mut entry);
+        }
+        CloseHandle(snapshot);
+    }
+    killed
+}
+
+/// Завершает сторонние или зависшие процессы обхода DPI (`winws.exe`,
+/// `goodbyedpi.exe`, `byedpi.exe`, `ciadpi.exe` и т.п.), которые держат
+/// драйвер WinDivert / фильтры WFP и вызывают ошибку `-2144206838`.
+pub fn kill_conflicting_dpi_processes() -> usize {
+    kill_processes_matching(DPI_CONFLICT_PROCS)
+}
+
+/// Завершает сторонние процессы TgWsProxy (`TgWsProxy.exe`, `tg-ws-proxy.exe` и т.п.).
+pub fn kill_conflicting_tg_processes() -> usize {
+    kill_processes_matching(TG_CONFLICT_PROCS)
+}
+
+/// Находит и завершает сторонний процесс, который слушает локальный TCP-порт `port`
+/// (например, другой экземпляр TgWsProxy на порту 1443).
+pub fn kill_process_listening_on_port(port: u16) -> usize {
+    use windows_sys::Win32::NetworkManagement::IpHelper::{
+        GetExtendedTcpTable, MIB_TCPTABLE_OWNER_PID, TCP_TABLE_OWNER_PID_LISTENER,
+    };
+
+    if port == 0 {
+        return 0;
+    }
+
+    const AF_INET_V4: u32 = 2;
+    let mut size: u32 = 0;
+    unsafe {
+        GetExtendedTcpTable(
+            std::ptr::null_mut(),
+            &mut size,
+            0,
+            AF_INET_V4,
+            TCP_TABLE_OWNER_PID_LISTENER,
+            0,
+        );
+    }
+    if size == 0 {
+        return 0;
+    }
+
+    let mut buf = vec![0u8; size as usize + 64];
+    let rc = unsafe {
+        GetExtendedTcpTable(
+            buf.as_mut_ptr().cast(),
+            &mut size,
+            0,
+            AF_INET_V4,
+            TCP_TABLE_OWNER_PID_LISTENER,
+            0,
+        )
+    };
+    if rc != 0 {
+        return 0;
+    }
+
+    let me = std::process::id();
+    let table = unsafe { &*(buf.as_ptr().cast::<MIB_TCPTABLE_OWNER_PID>()) };
+    let count = table.dwNumEntries as usize;
+    let rows_ptr = table.table.as_ptr();
+    let mut pids = Vec::new();
+    for i in 0..count {
+        let row = unsafe { &*rows_ptr.add(i) };
+        let local_port = u16::from_be(row.dwLocalPort as u16);
+        let pid = row.dwOwningPid;
+        if local_port == port && pid != 0 && pid != me && !pids.contains(&pid) {
+            pids.push(pid);
+        }
+    }
+    if pids.is_empty() {
+        return 0;
+    }
+
+    // Проверяем имя процесса, чтобы никогда не тронуть системные службы Windows.
+    let mut killed = 0usize;
+    let snapshot = unsafe { CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0) };
+    if snapshot == windows_sys::Win32::Foundation::INVALID_HANDLE_VALUE {
+        return 0;
+    }
+    unsafe {
+        let mut entry: PROCESSENTRY32W = std::mem::zeroed();
+        entry.dwSize = std::mem::size_of::<PROCESSENTRY32W>() as u32;
+        let mut ok = Process32FirstW(snapshot, &mut entry);
+        while ok != 0 {
+            let pid = entry.th32ProcessID;
+            if pids.contains(&pid) {
+                let len = entry
+                    .szExeFile
+                    .iter()
+                    .position(|&c| c == 0)
+                    .unwrap_or(entry.szExeFile.len());
+                let exe = &entry.szExeFile[..len];
+                if !eq_ascii_u16_any(exe, SYSTEM_PROTECTED_PROCS) && terminate_pid(pid) {
+                    killed += 1;
                 }
             }
             ok = Process32NextW(snapshot, &mut entry);

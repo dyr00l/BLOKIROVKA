@@ -919,6 +919,19 @@ impl Engine {
                 );
             }
         }
+        let killed_tg = winapi::kill_conflicting_tg_processes()
+            + if engine.cfg.tg.enabled_on_start {
+                winapi::kill_process_listening_on_port(engine.cfg.tg.port)
+            } else {
+                0
+            };
+        if killed_tg > 0 {
+            engine.log(
+                LogLevel::Info,
+                "tgws",
+                format!("завершено сторонних процессов TgWsProxy: {killed_tg}"),
+            );
+        }
         engine.sanitize_split_domains();
         {
             let mut changed = false;
@@ -7327,6 +7340,19 @@ impl Engine {
         }
         if self.tg_native.is_some() {
             self.stop_tg().await;
+        }
+        let killed_tg = winapi::kill_conflicting_tg_processes()
+            + winapi::kill_process_listening_on_port(self.cfg.tg.port);
+        if killed_tg > 0 {
+            self.log(
+                LogLevel::Info,
+                "tgws",
+                format!(
+                    "остановлен сторонний TgWsProxy (освобождён порт {})",
+                    self.cfg.tg.port
+                ),
+            );
+            tokio::time::sleep(Duration::from_millis(120)).await;
         }
         self.tg.set(SubState::Starting, "запуск встроенного прокси");
         match tgws_native::start(&self.cfg.tg) {
