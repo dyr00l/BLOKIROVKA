@@ -1264,6 +1264,25 @@ body.simple-mode .scur { display: none !important; }
   .ver { grid-template-columns: 78px 1fr auto; padding: 5px 0; }
   .ver ul { font-size: 11.5px; }
 }
+.ver.ver-hidden { display: none; }
+.hist-more {
+  margin-top: 10px;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  background: rgba(255,255,255,0.04);
+  border: 1px solid rgba(255,255,255,0.12);
+  color: #C6CCD8;
+  border-radius: 999px;
+  padding: 6px 13px;
+  font-size: 12px;
+  font-weight: 500;
+  cursor: pointer;
+  transition: background .18s ease, color .18s ease, border-color .18s ease;
+}
+.hist-more:hover { background: rgba(255,255,255,0.09); color: #F2F4F8; border-color: rgba(255,255,255,0.22); }
+.hist-more .hist-arr { font-size: 11px; transition: transform .2s ease; }
+.hist-more.open .hist-arr { transform: rotate(180deg); }
 </style>
 </head>
 <body>
@@ -1626,7 +1645,7 @@ body.simple-mode .scur { display: none !important; }
                 </ul>
                 <a href="https://github.com/dyr00l/BLOKIROVKA/releases/tag/v0.2.1" target="_blank" rel="noopener">GitHub</a>
               </div>
-              <div class="ver">
+              <div class="ver ver-hidden">
                 <b>v0.2.0</b>
                 <ul>
                   <li>Новый пошаговый мастер установки Windows с выбором языка и задач</li>
@@ -1634,20 +1653,21 @@ body.simple-mode .scur { display: none !important; }
                 </ul>
                 <a href="https://github.com/dyr00l/BLOKIROVKA/releases/tag/v0.2.0" target="_blank" rel="noopener">GitHub</a>
               </div>
-              <div class="ver">
+              <div class="ver ver-hidden">
                 <b>v0.1.2</b>
                 <ul>
                   <li>Добавлено обновление приложения прямо из главного окна</li>
                 </ul>
                 <a href="https://github.com/dyr00l/BLOKIROVKA/releases/tag/v0.1.2" target="_blank" rel="noopener">GitHub</a>
               </div>
-              <div class="ver">
+              <div class="ver ver-hidden">
                 <b>v0.1.1</b>
                 <ul>
                   <li>Поддержка Hysteria2, перенос всех серверов подписки и умный подбор VPN</li>
                 </ul>
                 <a href="https://github.com/dyr00l/BLOKIROVKA/releases/tag/v0.1.1" target="_blank" rel="noopener">GitHub</a>
               </div>
+              <button type="button" class="hist-more" id="histMoreBtn"><span id="histMoreTxt">Показать ещё 3</span> <span class="hist-arr">▾</span></button>
             </div>
           </div>
         </div>
@@ -2382,7 +2402,7 @@ document.documentElement.style.setProperty('--afit', Math.max(0.34, f).toFixed(3
 fitTutorial();
 var trafBytes = [1420, 680, 520];
 var liveConnected = [false, false, false];
-function fmtBytes(kb) { return kb >= 1024 ? (kb / 1024).toFixed(1) + ' МБ' : Math.round(kb) + ' КБ'; }
+function fmtBytes(kb) { return kb >= 1024 ? (kb / 1024).toFixed(1) + ' ' + tr('МБ') : Math.round(kb) + ' ' + tr('КБ'); }
 setInterval(function () {
 if (liveConnected[0]) { trafBytes[0] += 85 + Math.random() * 140; $('#w0Traf').textContent = 'Трафик: ' + fmtBytes(trafBytes[0]); }
 if (liveConnected[1]) { trafBytes[1] += 60 + Math.random() * 110; $('#w1Traf').textContent = 'Трафик: ' + fmtBytes(trafBytes[1]); }
@@ -2401,6 +2421,8 @@ var curTitleTxt = 'Настраиваем VPN';
 var curSubTxt = 'Наводимся на кнопку «+», чтобы добавить подписку';
 var titleTimer = null, subTimer = null;
 function setAnimatedCaption(newTitle, newSub) {
+newTitle = tr(newTitle);
+newSub = tr(newSub);
 if (newTitle !== curTitleTxt) {
 curTitleTxt = newTitle;
 var h = $('#tutH'); h.classList.add('swap');
@@ -2480,10 +2502,10 @@ $('#w0Tip').classList.toggle('on', showTip);
 $('#w0ClipPop').classList.toggle('on', showPop);
 $('#w0ClipPop').classList.toggle('hov', p >= 0.31 && p < 0.40);
 $('#w0SubCard').classList.toggle('on', imported);
-$('#w0Goals').textContent = imported ? 'Целей: 48' : 'Целей: 0';
+$('#w0Goals').textContent = tr(imported ? 'Целей: 48' : 'Целей: 0');
 $('#w0Best').classList.toggle('busy', probing);
 $('#w0BestProg').style.width = probing ? (probeK * 100).toFixed(1) + '%' : '0%';
-$('#w0BestTxt').textContent = probing ? ('Подбор ' + Math.max(1, Math.ceil(probeK * 8)) + '/8') : 'Подобрать лучший';
+$('#w0BestTxt').textContent = probing ? (tr('Подбор') + ' ' + Math.max(1, Math.ceil(probeK * 8)) + '/8') : tr('Подобрать лучший');
 var srvScan = Math.min(3, Math.floor(probeK * 4));
 $$('#w0Srvs .b-srv').forEach(function (el, i) {
 el.classList.toggle('scan', probing && i === srvScan);
@@ -2492,14 +2514,14 @@ el.classList.toggle('sel', probed && i === 0);
 var busy = p >= 0.85 && p < 0.92;
 var on = p >= 0.92;
 liveConnected[0] = on && isActive;
-if (!on) $('#w0Traf').textContent = 'Трафик: 0 В';
-else if ($('#w0Traf').textContent === 'Трафик: 0 В') $('#w0Traf').textContent = 'Трафик: ' + fmtBytes(trafBytes[0]);
+if (!on) $('#w0Traf').textContent = tr('Трафик: 0 В');
+else if ($('#w0Traf').textContent === 'Трафик: 0 В' || $('#w0Traf').textContent === 'Traffic: 0 B') $('#w0Traf').textContent = tr('Трафик:') + ' ' + fmtBytes(trafBytes[0]);
 $('#w0Pwr').classList.toggle('busy', busy);
 $('#w0Pwr').classList.toggle('on', on);
 $('#w0Ring').style.transform = 'rotate(' + (p * 1100).toFixed(0) + 'deg)';
 $('#w0Aura').classList.toggle('on', on);
-$('#w0St').textContent = on ? 'Подключено' : busy ? 'Запуск...' : 'Отключено';
-$('#w0Sub').textContent = on ? 'Хельсинки · 36 мс · VLESS' : probing ? 'Проверяю отклик серверов...' : probed ? 'Лучший сервер: Хельсинки (36 мс)' : imported ? 'Подписка добавлена' : '';
+$('#w0St').textContent = tr(on ? 'Подключено' : busy ? 'Запуск...' : 'Отключено');
+$('#w0Sub').textContent = tr(on ? 'Хельсинки · 36 мс · VLESS' : probing ? 'Проверяю отклик серверов...' : probed ? 'Лучший сервер: Хельсинки (36 мс)' : imported ? 'Подписка добавлена' : '');
 scrubCursor(0, p, [
 [0.00, [420, 250], 0, 0],
 [0.13, '#w0Add', 0, 1],
@@ -2528,7 +2550,7 @@ var gentleOrder = [0, 2, 4, 7, 1];
 var curScan = gentleOrder[Math.min(gentleOrder.length - 1, Math.floor(probeK * gentleOrder.length))];
 $('#w1Best').classList.toggle('busy', probing);
 $('#w1BestProg').style.width = probing ? (probeK * 100).toFixed(1) + '%' : '0%';
-$('#w1BestTxt').textContent = probing ? ('Подбор ' + count20 + '/20') : 'Подобрать лучший';
+$('#w1BestTxt').textContent = probing ? (tr('Подбор') + ' ' + count20 + '/20') : tr('Подобрать лучший');
 $$('#w1Profs .b-prof').forEach(function (el, i) {
 el.classList.toggle('scan', probing && i === curScan);
 el.classList.toggle('sel', probed && i === 1);
@@ -2536,14 +2558,14 @@ el.classList.toggle('sel', probed && i === 1);
 var busy = p >= 0.83 && p < 0.90;
 var on = p >= 0.90;
 liveConnected[1] = on && isActive;
-if (!on) $('#w1Traf').textContent = 'Трафик: 0 В';
-else if ($('#w1Traf').textContent === 'Трафик: 0 В') $('#w1Traf').textContent = 'Трафик: ' + fmtBytes(trafBytes[1]);
+if (!on) $('#w1Traf').textContent = tr('Трафик: 0 В');
+else if ($('#w1Traf').textContent === 'Трафик: 0 В' || $('#w1Traf').textContent === 'Traffic: 0 B') $('#w1Traf').textContent = tr('Трафик:') + ' ' + fmtBytes(trafBytes[1]);
 $('#w1Pwr').classList.toggle('busy', busy);
 $('#w1Pwr').classList.toggle('on', on);
 $('#w1Ring').style.transform = 'rotate(' + (p * 1050).toFixed(0) + 'deg)';
 $('#w1Aura').classList.toggle('on', on);
-$('#w1St').textContent = on ? 'Подключено' : busy ? 'Запуск...' : 'Отключено';
-$('#w1Sub').textContent = on ? 'general (ALT11)' : probing ? ('Проверяю ' + ZAP_PROFS[curScan] + '...') : probed ? 'Выбран профиль general (ALT11)' : '';
+$('#w1St').textContent = tr(on ? 'Подключено' : busy ? 'Запуск...' : 'Отключено');
+$('#w1Sub').textContent = on ? 'general (ALT11)' : probing ? (tr('Проверяю') + ' ' + ZAP_PROFS[curScan] + '...') : probed ? tr('Выбран профиль general (ALT11)') : '';
 scrubCursor(1, p, [
 [0.00, [420, 250], 0, 0],
 [0.18, '#w1Best', 1, 1],
@@ -2567,18 +2589,18 @@ var busy = p >= 0.76 && p < 0.86;
 var on = p >= 0.86;
 liveConnected[2] = on && isActive;
 if (!on) {
-$('#w2Traf').textContent = 'Трафик: 0 В';
-$('#w2Rec').textContent = 'Восстановлено: 0';
+$('#w2Traf').textContent = tr('Трафик: 0 В');
+$('#w2Rec').textContent = tr('Восстановлено: 0');
 } else {
-if ($('#w2Traf').textContent === 'Трафик: 0 В') $('#w2Traf').textContent = 'Трафик: ' + fmtBytes(trafBytes[2]);
-$('#w2Rec').textContent = 'Восстановлено: 2';
+if ($('#w2Traf').textContent === 'Трафик: 0 В' || $('#w2Traf').textContent === 'Traffic: 0 B') $('#w2Traf').textContent = tr('Трафик:') + ' ' + fmtBytes(trafBytes[2]);
+$('#w2Rec').textContent = tr('Восстановлено: 2');
 }
 $('#w2Pwr').classList.toggle('busy', busy);
 $('#w2Pwr').classList.toggle('on', on);
 $('#w2Ring').style.transform = 'rotate(' + (p * 1020).toFixed(0) + 'deg)';
 $('#w2Aura').classList.toggle('on', on);
-$('#w2St').textContent = on ? 'Подключено' : busy ? 'Запуск...' : 'Отключено';
-$('#w2Sub').textContent = on ? 'Быстрый Cloudflare · работает' : picked ? 'Прокси передан в клиент' : '';
+$('#w2St').textContent = tr(on ? 'Подключено' : busy ? 'Запуск...' : 'Отключено');
+$('#w2Sub').textContent = tr(on ? 'Быстрый Cloudflare · работает' : picked ? 'Прокси передан в клиент' : '');
 scrubCursor(2, p, [
 [0.00, [400, 250], 0, 0],
 [0.20, '#w2AddTg', 1, 1],
@@ -2599,15 +2621,15 @@ var autoOn = p >= 0.32;
 $('#w3Auto').classList.toggle('on', autoOn);
 var zOn = p >= 0.48, tOn = p >= 0.62, vOn = p >= 0.78;
 $('#w3Zap').classList.toggle('on', zOn);
-$('#w3ZapS').textContent = zOn ? 'профиль general (ALT11)' : 'выключено';
+$('#w3ZapS').textContent = tr(zOn ? 'профиль general (ALT11)' : 'выключено');
 $('#w3Tg').classList.toggle('on', tOn);
-$('#w3TgS').textContent = tOn ? 'Быстрый Cloudflare' : 'выключено';
+$('#w3TgS').textContent = tr(tOn ? 'Быстрый Cloudflare' : 'выключено');
 $('#w3Vpn').classList.toggle('busy', p >= 0.64 && !vOn);
 $('#w3Vpn').classList.toggle('on', vOn);
-$('#w3VpnS').textContent = vOn ? 'Хельсинки · 36 мс' : (p >= 0.64 ? 'запуск...' : 'выключено');
+$('#w3VpnS').textContent = tr(vOn ? 'Хельсинки · 36 мс' : (p >= 0.64 ? 'запуск...' : 'выключено'));
 $('#w3Aura').classList.toggle('on', zOn || tOn || vOn);
-$('#w3H').textContent = vOn ? 'Интернет под контролем' : autoOn ? 'Проверяю сеть' : 'Всё выключено';
-$('#w3S').textContent = vOn ? 'работают все службы · проверено 1 с назад' : autoOn ? 'включаю нужные службы...' : 'включи нужные службы или Автоматически';
+$('#w3H').textContent = tr(vOn ? 'Интернет под контролем' : autoOn ? 'Проверяю сеть' : 'Всё выключено');
+$('#w3S').textContent = tr(vOn ? 'работают все службы · проверено 1 с назад' : autoOn ? 'включаю нужные службы...' : 'включи нужные службы или Автоматически');
 scrubCursor(3, p, [
 [0.00, [500, 350], 0, 0],
 [0.32, '#w3Auto', 1, 1],
@@ -2628,18 +2650,18 @@ aura.classList.toggle('warn', !fixed);
 aura.classList.add('on');
 $('#w4Fix').classList.toggle('busy', fixing);
 $('#w4Fix').classList.toggle('on', fixed);
-$('#w4FixT').textContent = fixed ? 'Всё работает' : fixing ? 'Переключаю сервер...' : 'Починить интернет';
+$('#w4FixT').textContent = tr(fixed ? 'Всё работает' : fixing ? 'Переключаю сервер...' : 'Починить интернет');
 var cV = $('#w4Vpn'), cZ = $('#w4Zap'), cT = $('#w4Tg');
 cV.classList.toggle('err', !fixing && !fixed);
 cV.classList.toggle('busy', fixing);
 cV.classList.toggle('on', fixed);
-$('#w4VpnS').textContent = fixed ? 'Хельсинки · 36 мс' : fixing ? 'переключаю сервер...' : 'сервер не отвечает';
+$('#w4VpnS').textContent = tr(fixed ? 'Хельсинки · 36 мс' : fixing ? 'переключаю сервер...' : 'сервер не отвечает');
 cZ.classList.toggle('on', fixing || fixed);
-$('#w4ZapS').textContent = (fixing || fixed) ? 'профиль general (ALT11)' : 'ожидание';
+$('#w4ZapS').textContent = tr((fixing || fixed) ? 'профиль general (ALT11)' : 'ожидание');
 cT.classList.toggle('on', fixed);
-$('#w4TgS').textContent = fixed ? 'Быстрый Cloudflare' : 'ожидание';
-$('#w4H').textContent = fixed ? 'Интернет под контролем' : fixing ? 'Проверяю сеть' : 'Нет доступа к сети';
-$('#w4S').textContent = fixed ? 'работают все службы · всё восстановлено' : fixing ? 'ищу рабочий сервер и поднимаю обход...' : 'сервер перестал отвечать · нажмите Починить интернет';
+$('#w4TgS').textContent = tr(fixed ? 'Быстрый Cloudflare' : 'ожидание');
+$('#w4H').textContent = tr(fixed ? 'Интернет под контролем' : fixing ? 'Проверяю сеть' : 'Нет доступа к сети');
+$('#w4S').textContent = tr(fixed ? 'работают все службы · всё восстановлено' : fixing ? 'ищу рабочий сервер и поднимаю обход...' : 'сервер перестал отвечать · нажмите Починить интернет');
 scrubCursor(4, p, [
 [0.00, [480, 290], 0, 0],
 [0.28, '#w4Fix', 1, 1],
@@ -2731,7 +2753,9 @@ var PICK_DATA = [
 $('#pickRows').innerHTML = PICK_DATA.map(function (r, i) {
 return '<div class="p-row" id="prow' + i + '">' + r.flg + '<span>' + r.name + '</span><div class="p-bar"><i id="pbar' + i + '"></i></div><span class="p-ms" id="pms' + i + '">ожидание</span></div>';
 }).join('');
+var lastPickP = 0;
 function applyPickProgress(p) {
+lastPickP = p;
 var doneCount = 0;
 PICK_DATA.forEach(function (r, i) {
 var rp = smooth((p - i * 0.15) / 0.25);
@@ -2739,12 +2763,12 @@ if (rp >= 0.96) doneCount++;
 $('#pbar' + i).style.width = (rp * r.w).toFixed(1) + '%';
 $('#prow' + i).classList.toggle('dead', !!r.dead && rp >= 0.96);
 $('#prow' + i).classList.toggle('best', !!r.best && p >= 0.92);
-$('#pms' + i).textContent = rp < 0.08 ? 'ожидание' : rp < 0.96 ? 'проверка...' : (r.dead ? 'нет ответа' : (r.ms + ' мс'));
+$('#pms' + i).textContent = rp < 0.08 ? tr('ожидание') : rp < 0.96 ? tr('проверка...') : (r.dead ? tr('нет ответа') : (r.ms + ' ' + tr('мс')));
 });
 var ft = $('#pickFt');
-if (p < 0.05) ft.textContent = 'Ожидание запуска проверки...';
-else if (p < 0.92) ft.textContent = 'Проверяю отклик серверов: ' + doneCount + ' из ' + PICK_DATA.length + '...';
-else ft.textContent = 'Готово · выбран самый быстрый: Хельсинки (36 мс)';
+if (p < 0.05) ft.textContent = tr('Ожидание запуска проверки...');
+else if (p < 0.92) ft.textContent = tr('Проверяю отклик серверов:') + ' ' + doneCount + ' ' + tr('из') + ' ' + PICK_DATA.length + '...';
+else ft.textContent = tr('Готово · выбран самый быстрый: Хельсинки (36 мс)');
 }
 ScrollTrigger.create({
 trigger: '#smartpick',
@@ -2948,10 +2972,134 @@ var EN_MAP = {
   'Автоматически': 'Automatic',
   'Починить интернет': 'Fix Internet',
   'Всё выключено': 'All disabled',
-  'Нет доступа к сети': 'No network access'
+  'Нет доступа к сети': 'No network access',
+  'VPN, Zapret и TgWsProxy в одном приложении': 'VPN, Zapret and TgWsProxy in one',
+  'с открытым кодом': 'open-source',
+  'для Windows': 'app for Windows',
+  'Настраиваем VPN': 'Setting up VPN',
+  'Наводимся на кнопку «+», чтобы добавить подписку': 'Hover over the "+" button to add a subscription',
+  'Ожидание проверки серверов...': 'Waiting to check servers...',
+  'Автоподбор Zapret на первом запуске, подсказка «Добавьте VPN» и ускоренное авто-распознавание сайтов (включая DoH)': 'Auto Zapret benchmark on first launch, "Add VPN" hint and faster auto domain detection (including DoH)',
+  'Автоматическое закрытие стороннего TgWsProxy и освобождение порта 1443 при запуске': 'Automatic shutdown of conflicting TgWsProxy and freeing port 1443 on startup',
+  'Исправлен мастер установки (иконка, стабильный UAC, пункт «Закрепить в меню Пуск»)': 'Fixed setup wizard (app icon, reliable UAC elevation, "Pin to Start" option)',
+  'Новый пошаговый мастер установки Windows с выбором языка и задач': 'New step-by-step Windows setup wizard with language and task selection',
+  'Карточка текущей версии в Настройках и проверка обновлений сразу при входе': 'Current version card in Settings and automatic update check on startup',
+  'Добавлено обновление приложения прямо из главного окна': 'Added in-app self-update right from the main window',
+  'Поддержка Hysteria2, перенос всех серверов подписки и умный подбор VPN': 'Hysteria2 support, full subscription import and smart VPN server picker',
+  'Настройки': 'Settings',
+  'Свернуть или развернуть меню': 'Collapse or expand menu',
+  'Свернуть': 'Collapse',
+  'Свернуть меню': 'Collapse menu',
+  'Развернуть окно': 'Maximize',
+  'Закрыть': 'Close',
+  'Целей: 0': 'Targets: 0',
+  'Целей: 48': 'Targets: 48',
+  'Трафик: 0 В': 'Traffic: 0 B',
+  'Трафик:': 'Traffic:',
+  'КБ': 'KB',
+  'МБ': 'MB',
+  'Подключение': 'Connection',
+  'Маршруты': 'Routes',
+  'Параметры': 'Parameters',
+  'Отключено': 'Disconnected',
+  'Добавить подписку': 'Add subscription',
+  'Из буфера обмена': 'From clipboard',
+  'Подобрать лучший': 'Pick fastest',
+  'Подбор': 'Picking',
+  'Раздельный': 'Split',
+  'Только нужные сайты': 'Only selected sites',
+  'Весь трафик': 'Full tunnel',
+  'Весь компьютер через VPN': 'Entire PC via VPN',
+  'Локальный прокси': 'Local proxy',
+  'Только настроенные программы': 'Configured apps only',
+  'Моя подписка': 'My Subscription',
+  '8 серверов · до 15.09.2028': '8 servers · exp. 15.09.2028',
+  'Показать рабочие': 'Show working',
+  'Хельсинки': 'Helsinki',
+  'Франция': 'France',
+  'Германия': 'Germany',
+  'Италия': 'Italy',
+  '36 мс': '36 ms',
+  '41 мс': '41 ms',
+  '48 мс': '48 ms',
+  '57 мс': '57 ms',
+  'Ошибок: 0': 'Errors: 0',
+  'Обход': 'Bypass',
+  'Домены': 'Domains',
+  'Профили': 'Profiles',
+  'рабочих: 20': 'working: 20',
+  'Показать все': 'Show all',
+  'Восстановлено: 0': 'Recovered: 0',
+  'Восстановлено: 2': 'Recovered: 2',
+  'Настройка': 'Setup',
+  'Добавить в Telegram': 'Add to Telegram',
+  'Экономный': 'Eco',
+  '64 КБ · 2 потока': '64 KB · 2 threads',
+  'Оптимальный': 'Balanced',
+  'включи нужные службы или Автоматически': 'enable needed services or Automatic',
+  'выключено': 'off',
+  'Нет доступа к сети': 'No network access',
+  'сервер перестал отвечать · нажмите Починить интернет': 'server stopped responding · click Fix Internet',
+  'сервер не отвечает': 'server unreachable',
+  'ожидание': 'waiting',
+  'Запуск...': 'Starting...',
+  'запуск...': 'starting...',
+  'Хельсинки · 36 мс · VLESS': 'Helsinki · 36 ms · VLESS',
+  'Хельсинки · 36 мс': 'Helsinki · 36 ms',
+  'Проверяю отклик серверов...': 'Checking server latency...',
+  'Лучший сервер: Хельсинки (36 мс)': 'Best server: Helsinki (36 ms)',
+  'Подписка добавлена': 'Subscription added',
+  'Нажимаем «Из буфера обмена» для вставки серверов': 'Click "From clipboard" to import servers',
+  'Нажимаем «Подобрать лучший» и ждём проверки серверов': 'Click "Pick fastest" and wait for latency checks',
+  'Лучший сервер выбран, включаем VPN': 'Fastest server picked, enabling VPN',
+  'Проверяю': 'Testing',
+  'Выбран профиль general (ALT11)': 'Selected profile general (ALT11)',
+  'профиль general (ALT11)': 'profile general (ALT11)',
+  'Нажимаем «Подобрать лучший» для поиска стратегии': 'Click "Pick fastest" to find the best bypass profile',
+  'Движок плавно проверяет профили обхода для твоей сети': 'Engine tests bypass profiles for your network',
+  'Рабочий профиль найден, запускаем обход блокировок': 'Working profile found, starting DPI bypass',
+  'Включаем обход Zapret': 'Enabling Zapret bypass',
+  'Быстрый Cloudflare · работает': 'Fast Cloudflare · running',
+  'Быстрый Cloudflare': 'Fast Cloudflare',
+  'Прокси передан в клиент': 'Proxy sent to client',
+  'Режим «Быстрый» уже стоит, нажимаем «Добавить в Telegram»': 'Fast mode is selected, click "Add to Telegram"',
+  'Показываются все клиенты Telegram, установленные на твоём ПК': 'All Telegram clients installed on your PC are shown',
+  'Выбираем нужный клиент и включаем встроенный прокси': 'Pick a client and enable the built-in proxy',
+  'Подключаем TgWsProxy': 'Connecting TgWsProxy',
+  'Проверяю сеть': 'Checking network',
+  'работают все службы · проверено 1 с назад': 'all services running · checked 1s ago',
+  'включаю нужные службы...': 'starting needed services...',
+  'На главном экране нажимаем кнопку «Автоматически»': 'Click "Automatic" on the Overview screen',
+  'Программа сама проверяет доступность и включает нужные службы': 'The app checks reachability and starts needed services',
+  'Интернет под контролем: все модули работают сообща': 'Internet under control: all modules work together',
+  'Режим Автоматически': 'Automatic Mode',
+  'Всё работает': 'Everything works',
+  'Переключаю сервер...': 'Switching server...',
+  'переключаю сервер...': 'switching server...',
+  'работают все службы · всё восстановлено': 'all services running · recovered',
+  'ищу рабочий сервер и поднимаю обход...': 'finding a working server and restoring bypass...',
+  'Сервер перестал отвечать: нажимаем «Починить интернет»': 'Server stopped responding: click "Fix Internet"',
+  'Движок сам переключает мёртвый узел и перезапускает обход': 'Engine switches the dead node and restarts bypass',
+  'Связь полностью восстановлена в одно нажатие': 'Connection fully restored in one click',
+  'Восстанавливаем сеть': 'Recovering Network',
+  'проверка...': 'checking...',
+  'нет ответа': 'timeout',
+  'мс': 'ms',
+  'Ожидание запуска проверки...': 'Waiting to start check...',
+  'Проверяю отклик серверов:': 'Checking server latency:',
+  'из': 'of',
+  'Готово · выбран самый быстрый: Хельсинки (36 мс)': 'Done · fastest picked: Helsinki (36 ms)',
+  'Показать ещё 3': 'Show 3 more',
+  'Свернуть историю': 'Show less',
 };
 
+function tr(str) {
+  if (typeof curLang === 'undefined' || curLang !== 'en' || !str) return str;
+  var norm = String(str).replace(/\s+/g, ' ').trim();
+  return EN_MAP[norm] || str;
+}
 var RU_BY_NODE = new WeakMap();
+var RU_BY_ATTR = new WeakMap();
 function translateTree(root, toEn) {
   var walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT, null, false);
   var n;
@@ -2963,13 +3111,29 @@ function translateTree(root, toEn) {
       orig = cur;
       RU_BY_NODE.set(n, orig);
     }
-    var trimmed = orig.trim();
-    if (toEn && EN_MAP[trimmed]) {
-      n.nodeValue = orig.replace(trimmed, EN_MAP[trimmed]);
+    var norm = orig.replace(/\s+/g, ' ').trim();
+    if (toEn && EN_MAP[norm]) {
+      var lead = orig.match(/^\s*/)[0];
+      var trail = orig.match(/\s*$/)[0];
+      n.nodeValue = lead + EN_MAP[norm] + trail;
     } else if (!toEn) {
       n.nodeValue = orig;
     }
   }
+  root.querySelectorAll('[title],[aria-label]').forEach(function (el) {
+    var saved = RU_BY_ATTR.get(el);
+    if (!saved) {
+      saved = { t: el.getAttribute('title'), a: el.getAttribute('aria-label') };
+      RU_BY_ATTR.set(el, saved);
+    }
+    if (toEn) {
+      if (saved.t && EN_MAP[saved.t]) el.setAttribute('title', EN_MAP[saved.t]);
+      if (saved.a && EN_MAP[saved.a]) el.setAttribute('aria-label', EN_MAP[saved.a]);
+    } else {
+      if (saved.t !== null) el.setAttribute('title', saved.t);
+      if (saved.a !== null) el.setAttribute('aria-label', saved.a);
+    }
+  });
 }
 
 function applyLang(lang) {
@@ -3008,10 +3172,54 @@ function applyLang(lang) {
     var rowSpan = $('#prow' + i + ' > span');
     if (rowSpan) rowSpan.textContent = r.name;
   });
+  applyPickProgress(simpleMode ? 1 : lastPickP);
   if (simpleMode) {
-    applyPickProgress(1);
     setSimpleTutSlide(simpleTutIdx);
+  } else {
+    SLIDE_SCRUBBERS.forEach(function (fn, idx) {
+      var stEl = $('#wslot' + idx);
+      fn(idx === 0 ? 1 : 0, idx === 0 && stEl && !stEl.classList.contains('offstage'));
+    });
+    if (typeof ScrollTrigger !== 'undefined') ScrollTrigger.update();
   }
+  updateHistMoreBtn();
+}
+
+var histShownExtra = 0;
+function updateHistMoreBtn() {
+  var btn = $('#histMoreBtn');
+  var txt = $('#histMoreTxt');
+  if (!btn || !txt) return;
+  var hidden = $$('.hist .ver.ver-hidden');
+  var allVers = $$('.hist .ver');
+  if (allVers.length <= 3) {
+    btn.style.display = 'none';
+    return;
+  }
+  btn.style.display = 'inline-flex';
+  if (hidden.length > 0) {
+    var nextBatch = Math.min(3, hidden.length);
+    btn.classList.remove('open');
+    txt.textContent = curLang === 'en' ? ('Show ' + nextBatch + ' more') : ('Показать ещё ' + nextBatch);
+  } else {
+    btn.classList.add('open');
+    txt.textContent = curLang === 'en' ? 'Show less' : 'Свернуть историю';
+  }
+}
+var histMoreBtn = $('#histMoreBtn');
+if (histMoreBtn) {
+  histMoreBtn.addEventListener('click', function () {
+    var hidden = $$('.hist .ver.ver-hidden');
+    if (hidden.length > 0) {
+      hidden.slice(0, 3).forEach(function (el) { el.classList.remove('ver-hidden'); });
+    } else {
+      $$('.hist .ver').forEach(function (el, idx) {
+        if (idx >= 3) el.classList.add('ver-hidden');
+      });
+    }
+    updateHistMoreBtn();
+    if (typeof ScrollTrigger !== 'undefined') ScrollTrigger.refresh();
+  });
 }
 
 function setSimpleTutSlide(idx) {
