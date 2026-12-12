@@ -1,7 +1,7 @@
 <div align="center">
 
-<a href="https://dyr00l.github.io/BLOKIROVKA/">
-  <img src="docs/screenshots/banner.png" alt="BLOKIROVKA" width="100%" />
+<a href="https://dyr00l.github.io/BLOKIROVKA/?lang=en">
+  <img src="docs/screenshots/en/banner.png" alt="BLOKIROVKA" width="100%" />
 </a>
 
 <br /><br />
@@ -10,7 +10,7 @@
   <a href="https://github.com/dyr00l/BLOKIROVKA/releases/latest">
     <img src="https://img.shields.io/github/v/release/dyr00l/BLOKIROVKA?style=for-the-badge&color=7EE0A4&labelColor=0F1116&label=Download" alt="Download" />
   </a>
-  <a href="https://dyr00l.github.io/BLOKIROVKA/">
+  <a href="https://dyr00l.github.io/BLOKIROVKA/?lang=en">
     <img src="https://img.shields.io/badge/Website-Live_Demo-7EE0A4?style=for-the-badge&labelColor=0F1116" alt="Website" />
   </a>
   <a href="https://t.me/BLOKIROVKA_APP">
@@ -38,10 +38,11 @@ Running a VPN client, a folder of Zapret `.bat` scripts, and a separate Telegram
 
 **BLOKIROVKA** brings VPN routing, built-in DPI bypass, and a local Telegram WebSocket proxy together into a single native tray app for Windows 10 and 11:
 
-- **Auto Mode:** Opens YouTube and Discord directly via DPI bypass at full ISP speed, while routing regional services through split-tunnel VPN without touching domestic websites or banks.
-- **Game Mode:** Detects fullscreen games automatically, keeps game traffic strictly direct outside VPN, and pauses background probes until the match ends.
-- **Smart Picker:** Benchmarks subscription servers (VLESS, Hysteria2, WireGuard, Shadowsocks, Trojan) and Zapret profiles in seconds, filtering out dead nodes.
-- **In-App Updates:** Checks for new releases automatically on startup and updates in one click without leaving the window.
+<div align="center">
+  <a href="https://dyr00l.github.io/BLOKIROVKA/?lang=en#compare">
+    <img src="docs/screenshots/en/features.png" alt="BLOKIROVKA Features" width="100%" />
+  </a>
+</div>
 
 <br />
 
@@ -63,8 +64,8 @@ Get the latest **Windows 10 / 11 (x64)** build from [Releases](https://github.co
 Unified control panel for all three modules with **Auto Mode**: BLOKIROVKA automatically detects what needs bypass and activates only the required service.
 
 <p align="center">
-  <a href="https://dyr00l.github.io/BLOKIROVKA/#overview">
-    <img src="docs/screenshots/card-overview.png" alt="BLOKIROVKA Overview" width="100%" />
+  <a href="https://dyr00l.github.io/BLOKIROVKA/?lang=en#overview">
+    <img src="docs/screenshots/en/card-overview.png" alt="BLOKIROVKA Overview" width="100%" />
   </a>
 </p>
 
@@ -73,8 +74,8 @@ Unified control panel for all three modules with **Auto Mode**: BLOKIROVKA autom
 Split-tunnel VPN powered by `sing-box` (VLESS, Hysteria2, WireGuard, Shadowsocks, Trojan) with one-click clipboard import, smart node benchmarking, and direct routing for games.
 
 <p align="center">
-  <a href="https://dyr00l.github.io/BLOKIROVKA/#vpn">
-    <img src="docs/screenshots/card-vpn.png" alt="BLOKIROVKA VPN" width="100%" />
+  <a href="https://dyr00l.github.io/BLOKIROVKA/?lang=en#vpn">
+    <img src="docs/screenshots/en/card-vpn.png" alt="BLOKIROVKA VPN" width="100%" />
   </a>
 </p>
 
@@ -83,8 +84,8 @@ Split-tunnel VPN powered by `sing-box` (VLESS, Hysteria2, WireGuard, Shadowsocks
 Built-in DPI bypass for YouTube and Discord without `cmd.exe` console windows, featuring automated profile benchmarking and anti-cheat conflict detection.
 
 <p align="center">
-  <a href="https://dyr00l.github.io/BLOKIROVKA/#zapret">
-    <img src="docs/screenshots/card-zapret.png" alt="BLOKIROVKA Zapret" width="100%" />
+  <a href="https://dyr00l.github.io/BLOKIROVKA/?lang=en#zapret">
+    <img src="docs/screenshots/en/card-zapret.png" alt="BLOKIROVKA Zapret" width="100%" />
   </a>
 </p>
 
@@ -93,8 +94,8 @@ Built-in DPI bypass for YouTube and Discord without `cmd.exe` console windows, f
 Local WebSocket proxy for Telegram Desktop calls, media, and fast file transfers with one-click client configuration.
 
 <p align="center">
-  <a href="https://dyr00l.github.io/BLOKIROVKA/#tgws">
-    <img src="docs/screenshots/card-tgws.png" alt="BLOKIROVKA TgWsProxy" width="100%" />
+  <a href="https://dyr00l.github.io/BLOKIROVKA/?lang=en#tgws">
+    <img src="docs/screenshots/en/card-tgws.png" alt="BLOKIROVKA TgWsProxy" width="100%" />
   </a>
 </p>
 
