@@ -9,7 +9,7 @@
 - [Desktop v0.2.6](https://github.com/dyr00l/BLOKIROVKA/releases/tag/v0.2.6): Release notes and binaries for Windows 10/11 x64
 - [Windows Installer (.exe)](https://github.com/dyr00l/BLOKIROVKA/releases/download/v0.2.6/BLOKIROVKA-Setup.exe): Native Windows setup wizard
 - [Portable Archive (.zip)](https://github.com/dyr00l/BLOKIROVKA/releases/download/v0.2.6/BLOKIROVKA-Portable.zip): Ready-to-run archive without installation
-- [Android Beta (.apk)](https://github.com/dyr00l/BLOKIROVKA/releases/download/android-v0.1.1/BLOKIROVKA-Android-0.1.1.apk): Beta for Android 8.0 and newer
+- [Android Beta (.apk)](https://github.com/dyr00l/BLOKIROVKA/releases/download/android-v0.1.2/BLOKIROVKA-Android-0.1.2.apk): Beta for Android 8.0 and newer
 - [Telegram Channel](https://t.me/BLOKIROVKA_APP): News and community updates
 - [Discord Server](https://discord.gg/B86BVyqn6D): Community support and feedback
 
