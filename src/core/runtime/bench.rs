@@ -149,6 +149,14 @@ pub(super) async fn run_vpn_benchmark(
             let mut sb_child: Option<process::ChildProc> = None;
             let mut sb_job: Option<crate::platform::job::JobObject> = None;
 
+            let (outbound, _xray_child, _xray_job) = if crate::components::xhttp::is_xhttp(&outbound) {
+                let job = JobObject::new(&format!("Blokirovka.XhttpBench.{run_id}")).ok()?;
+                let (tx, _rx) = tokio::sync::mpsc::unbounded_channel();
+                let (child, proxy, _) = crate::components::xhttp::start(&outbound, &runtime_c, Some(&job), &tx).await.ok()?;
+                (proxy, Some(child), Some(job))
+            } else {
+                (outbound, None, None)
+            };
             let proxy_port: Option<u16> = if vpn_native::protocol_of(&outbound).is_some() {
                 vpn_native::start_on(outbound.clone(), &[0])
                     .await

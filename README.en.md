@@ -7,8 +7,8 @@
 <br /><br />
 
 <p>
-  <a href="https://github.com/dyr00l/BLOKIROVKA/releases/tag/v0.2.6">
-    <img src="https://img.shields.io/badge/Desktop-v0.2.6-7EE0A4?style=for-the-badge&amp;labelColor=0F1116" alt="Desktop v0.2.6" />
+  <a href="https://github.com/dyr00l/BLOKIROVKA/releases/tag/v0.2.7">
+    <img src="https://img.shields.io/badge/Desktop-v0.2.7-7EE0A4?style=for-the-badge&amp;labelColor=0F1116" alt="Desktop v0.2.7" />
   </a>
   &nbsp;
   <a href="https://github.com/dyr00l/BLOKIROVKA/releases/download/android-v0.1.3/BLOKIROVKA-Android-0.1.3.apk">
@@ -55,8 +55,8 @@ The **Android 8.0+** beta includes Auto mode, VPN, Zapret, and TgWsProxy. Downlo
 
 | Build | Description | Download |
 | :--- | :--- | :--- |
-| **Installer (.exe)** | Windows setup wizard with shortcuts and autostart | [BLOKIROVKA-Setup.exe](https://github.com/dyr00l/BLOKIROVKA/releases/download/v0.2.6/BLOKIROVKA-Setup.exe) |
-| **Portable (.zip)** | Extract anywhere and run without installation | [BLOKIROVKA-Portable.zip](https://github.com/dyr00l/BLOKIROVKA/releases/download/v0.2.6/BLOKIROVKA-Portable.zip) |
+| **Installer (.exe)** | Windows setup wizard with shortcuts and autostart | [BLOKIROVKA-Setup.exe](https://github.com/dyr00l/BLOKIROVKA/releases/download/v0.2.7/BLOKIROVKA-Setup.exe) |
+| **Portable (.zip)** | Extract anywhere and run without installation | [BLOKIROVKA-Portable.zip](https://github.com/dyr00l/BLOKIROVKA/releases/download/v0.2.7/BLOKIROVKA-Portable.zip) |
 | **Android Beta (.apk)** | Beta for Android 8.0 and newer | [Android v0.1.3 APK](https://github.com/dyr00l/BLOKIROVKA/releases/download/android-v0.1.3/BLOKIROVKA-Android-0.1.3.apk) |
 
 Updates are checked automatically and installed in one click inside the app.

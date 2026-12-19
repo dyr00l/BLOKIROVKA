@@ -20,6 +20,22 @@ if (-not (Test-Path $exe)) { throw "не найден $exe" }
 $size = [math]::Round((Get-Item $exe).Length / 1MB, 2)
 Write-Host "== готово: $exe ($size МБ)" -ForegroundColor Green
 
+Write-Host "== сборка Xray для XHTTP" -ForegroundColor Cyan
+$previousCgo = $env:CGO_ENABLED
+$previousGoBin = $env:GOBIN
+try {
+    $env:CGO_ENABLED = "0"
+    $env:GOBIN = Join-Path $PSScriptRoot "target\xray"
+    go install -trimpath '-ldflags=-s -w' github.com/xtls/xray-core/main@v1.260327.0
+    if ($LASTEXITCODE -ne 0) { throw "сборка Xray не удалась" }
+    Copy-Item -LiteralPath (Join-Path $env:GOBIN "main.exe") -Destination "target\release\xray.exe" -Force
+    $moduleCache = go env GOMODCACHE
+    Copy-Item -LiteralPath (Join-Path $moduleCache "github.com\xtls\xray-core@v1.260327.0\LICENSE") -Destination "target\release\Xray-LICENSE.txt" -Force
+} finally {
+    $env:CGO_ENABLED = $previousCgo
+    $env:GOBIN = $previousGoBin
+}
+
 Write-Host "== сборка установщика (blokirovka-setup)" -ForegroundColor Cyan
 cargo build --release --bin blokirovka-setup --features installer
 if ($LASTEXITCODE -ne 0) { throw "сборка установщика не удалась" }
@@ -57,6 +73,7 @@ if ($Dist) {
     Remove-Item -Force $portableZip -ErrorAction SilentlyContinue
     New-Item -ItemType Directory -Force -Path $portableStage | Out-Null
     Copy-Item $exe (Join-Path $portableStage "BLOKIROVKA.exe") -Force
+    Copy-Item "target\release\xray.exe","target\release\Xray-LICENSE.txt" $portableStage -Force
     foreach ($name in @("WinDivert.dll", "WinDivert64.sys")) {
         $src = Join-Path $PSScriptRoot "vendor\windivert\x64\$name"
         if (Test-Path $src) {

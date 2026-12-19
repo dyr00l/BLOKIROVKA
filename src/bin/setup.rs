@@ -62,6 +62,8 @@ use winreg::enums::{HKEY_CURRENT_USER, KEY_SET_VALUE};
 
 const CREATE_NO_WINDOW: u32 = 0x0800_0000;
 const PAYLOAD_EXE: &[u8] = include_bytes!("../../target/release/blokirovka.exe");
+const PAYLOAD_XRAY_LICENSE: &[u8] = include_bytes!("../../target/release/Xray-LICENSE.txt");
+const PAYLOAD_XRAY: &[u8] = include_bytes!("../../target/release/xray.exe");
 const PAYLOAD_DLL: &[u8] = include_bytes!("../../vendor/windivert/x64/WinDivert.dll");
 const PAYLOAD_SYS: &[u8] = include_bytes!("../../vendor/windivert/x64/WinDivert64.sys");
 
@@ -1527,6 +1529,8 @@ fn run_install(
     std::fs::create_dir_all(install_dir)?;
     let exe_dst = install_dir.join("blokirovka.exe");
     write_payload_over(&exe_dst, PAYLOAD_EXE)?;
+    write_payload_over(&install_dir.join("xray.exe"), PAYLOAD_XRAY)?;
+    write_payload_over(&install_dir.join("Xray-LICENSE.txt"), PAYLOAD_XRAY_LICENSE)?;
     let _ = write_payload_over(&install_dir.join("WinDivert.dll"), PAYLOAD_DLL)
         .or_else(|e| if install_dir.join("WinDivert.dll").exists() { Ok(()) } else { Err(e) });
     let _ = write_payload_over(&install_dir.join("WinDivert64.sys"), PAYLOAD_SYS)
@@ -1845,6 +1849,10 @@ fn run_uninstall(install_dir: &Path, silent: bool) -> anyhow::Result<()> {
     for file in [
         "blokirovka.exe",
         "blokirovka.exe.prev",
+        "xray.exe",
+        "xray.exe.prev",
+        "Xray-LICENSE.txt",
+        "Xray-LICENSE.txt.prev",
         "WinDivert.dll",
         "WinDivert.dll.prev",
         "WinDivert64.sys",

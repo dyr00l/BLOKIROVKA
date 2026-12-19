@@ -375,6 +375,7 @@ pub fn build_config(p: &ConfigParams) -> Value {
             "BLOKIROVKA-VPN.exe",
             "blokirovka-vpn.exe",
             "sing-box.exe",
+            "xray.exe",
         ] {
             if !bypass.iter().any(|p| p == own) {
                 bypass.push(own.to_string());

@@ -26,6 +26,7 @@ pub struct SpawnSpec {
     pub args: Vec<String>,
     pub cwd: PathBuf,
     pub env: Vec<(String, String)>,
+    pub pipe_stdin: bool,
 }
 
 impl SpawnSpec {
@@ -36,6 +37,7 @@ impl SpawnSpec {
             args: Vec::new(),
             cwd,
             env: Vec::new(),
+            pipe_stdin: false,
         }
     }
 
@@ -95,6 +97,13 @@ pub struct ChildProc {
 }
 
 impl ChildProc {
+    pub fn take_stdin(&mut self) -> Option<tokio::process::ChildStdin> {
+        match &mut self.inner {
+            Inner::Tokio(child) => child.stdin.take(),
+            _ => None,
+        }
+    }
+
     pub fn is_running(&mut self) -> bool {
         match &mut self.inner {
             Inner::Tokio(child) => matches!(child.try_wait(), Ok(None)),
@@ -147,7 +156,8 @@ pub fn spawn(
     let mut cmd = Command::new(&spec.exe);
     cmd.args(&spec.args)
         .current_dir(&spec.cwd)
-        .stdin(std::process::Stdio::null())
+        .stdin(if spec.pipe_stdin { std::process::Stdio::piped() } else { std::process::Stdio::null() })
+        .kill_on_drop(spec.pipe_stdin)
         .stdout(std::process::Stdio::piped())
         .stderr(std::process::Stdio::piped())
         .creation_flags(CREATE_NO_WINDOW);

@@ -1,5 +1,9 @@
 # Архитектура BLOKIROVKA
 
+## Windows · XHTTP
+
+Xray обслуживает VLESS XHTTP через локальный SOCKS5 с одноразовым паролем. Конфигурация передаётся по stdin. Маршруты и TUN остаются в sing-box.
+
 ## Android · резерв SoundCloud на Wi-Fi
 
 В раздельном «Авто» с включённым VPN и ByeDPI проверяется получение первых

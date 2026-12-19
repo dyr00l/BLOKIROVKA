@@ -156,9 +156,43 @@ fn parse_vless(url: &Url, host: String, port: u16, name: String) -> Result<Parse
         return Err("vless: нет UUID".into());
     }
     let q = query_map(url);
-    if q.get("type").map(String::as_str) == Some("xhttp") {
-        // sing-box 1.14 знает только http/ws/quic/grpc/httpupgrade.
-        return Err("XHTTP пока не поддерживается sing-box - выберите другой сервер".into());
+    if matches!(q.get("type").map(String::as_str), Some("xhttp" | "splithttp")) {
+        let security = q.get("security").map(String::as_str).unwrap_or("none");
+        if !matches!(security, "tls" | "none") {
+            return Err("XHTTP: поддерживаются TLS и обычное соединение".into());
+        }
+        let mut stream = json!({
+            "network": "xhttp", "security": security,
+            "xhttpSettings": {
+                "path": q.get("path").map(String::as_str).unwrap_or("/"),
+                "host": q.get("host").map(String::as_str).unwrap_or(""),
+                "mode": q.get("mode").map(String::as_str).unwrap_or("auto")
+            }
+        });
+        if let Some(extra) = q.get("extra") {
+            let value: Value = serde_json::from_str(extra).map_err(|_| "XHTTP: неверный extra")?;
+            if !value.is_object() { return Err("XHTTP: extra должен быть объектом".into()); }
+            stream["xhttpSettings"]["extra"] = value;
+        }
+        if security == "tls" {
+            let sni = q.get("sni").or(q.get("host")).unwrap_or(&host);
+            let mut tls = json!({"serverName": sni, "fingerprint": q.get("fp").map(String::as_str).unwrap_or("chrome")});
+            if let Some(alpn) = q.get("alpn") {
+                tls["alpn"] = json!(alpn.split(',').map(str::trim).collect::<Vec<_>>());
+            }
+            if let Some(pin) = q.get("pcs").or(q.get("pinnedPeerCertSha256")) {
+                tls["pinnedPeerCertSha256"] = json!(pin);
+            }
+            stream["tlsSettings"] = tls;
+        }
+        return Ok(ParsedServer {
+            name, protocol: Protocol::Vless, host: host.clone(), port,
+            outbound: json!({"protocol":"vless", "settings": {
+                "address": host, "port": port, "id": uuid,
+                "encryption": q.get("encryption").map(String::as_str).unwrap_or("none")
+            }, "streamSettings": stream}),
+            raw_link: String::new(),
+        });
     }
     let security = q.get("security").map(String::as_str).unwrap_or("none");
     let flow = q.get("flow").filter(|s| !s.is_empty()).cloned();
@@ -1008,6 +1042,17 @@ pub fn parse_batch(text: &str) -> (Vec<String>, ParseOutcome) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn imports_vless_xhttp_stream_up() {
+        let parsed = parse_link("vless://11111111-2222-4333-8444-555555555555@192.0.2.1:443?type=xhttp&mode=stream-up&security=tls&sni=front.example&path=%2Fa#XHTTP").unwrap();
+        assert_eq!(parsed.protocol, Protocol::Vless);
+        assert!(super::super::xhttp::is_xhttp(&parsed.outbound));
+        let stream = &parsed.outbound["streamSettings"];
+        assert_eq!(stream["xhttpSettings"]["mode"], "stream-up");
+        assert_eq!(stream["xhttpSettings"]["path"], "/a");
+        assert_eq!(stream["tlsSettings"]["serverName"], "front.example");
+    }
 
     #[test]
     fn vless_reality() {

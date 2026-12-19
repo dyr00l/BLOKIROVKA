@@ -175,6 +175,7 @@ pub struct Engine {
     tg_native: Option<tgws_native::Handle>,
     /// Своё VPN-ядро: локальный SOCKS5 поверх VLESS/Trojan/Shadowsocks.
     vpn_native: Option<vpn_native::Proxy>,
+    vpn_xray: Option<process::ChildProc>,
     vpn_engine: Option<String>,
     dpi_key: Option<String>,
     /// Настройки Zapret изменились - применяем одним перезапуском, когда пачка
@@ -695,6 +696,7 @@ impl Engine {
             dpi_native: None,
             tg_native: None,
             vpn_native: None,
+            vpn_xray: None,
             vpn_engine: None,
             paths,
             cfg,
@@ -1393,7 +1395,15 @@ impl Engine {
             self.dpi_verify_at = None;
             self.handle_dpi_failure(&err, "Zapret остановился").await;
         }
+        if self.vpn_xray.as_mut().is_some_and(|child| !child.is_running()) {
+            self.stop_vpn().await;
+            self.vpn.set(SubState::Error, "Xray завершился");
+            self.vpn.retry_at = Some(Instant::now() + Duration::from_secs(5));
+        }
         if let Some((status, uptime)) = self.vpn.check_alive() {
+            if let Some(mut child) = self.vpn_xray.take() {
+                child.stop().await;
+            }
             self.vpn_key = None;
             let delay = if uptime < Duration::from_secs(10) {
                 Duration::from_secs(15)
@@ -7409,6 +7419,20 @@ impl Engine {
             params.tunnel = false;
             params.route_local_proxy = true;
         }
+        let mut xray_child = None;
+        if crate::components::xhttp::is_xhttp(&outbound) {
+            match crate::components::xhttp::start(&outbound, &self.paths.runtime, self.job.as_ref(), &self.line_tx).await {
+                Ok((child, proxy, _)) => {
+                    params.outbound = Some(proxy);
+                    xray_child = Some(child);
+                }
+                Err(err) => {
+                    self.vpn.set(SubState::Error, format!("XHTTP: {err}"));
+                    self.vpn.retry_at = Some(Instant::now() + Duration::from_secs(10));
+                    return;
+                }
+            }
+        }
         let config = singbox::build_config(&params);
         let dir = self.paths.runtime.join("singbox");
         if let Err(err) = std::fs::create_dir_all(&dir) {
@@ -7477,6 +7501,7 @@ impl Engine {
         match process::spawn(spec, self.job.as_ref(), &self.line_tx) {
             Ok(child) => {
                 self.vpn.child = Some(child);
+                self.vpn_xray = xray_child;
                 let mode = if params.tunnel {
                     if params.full_tunnel {
                         "полный туннель"
@@ -7538,6 +7563,9 @@ impl Engine {
         }
         if let Some(proxy) = self.vpn_native.take() {
             proxy.stop();
+        }
+        if let Some(mut child) = self.vpn_xray.take() {
+            child.stop().await;
         }
         self.vpn_key = None;
         self.vpn_engine = None;
