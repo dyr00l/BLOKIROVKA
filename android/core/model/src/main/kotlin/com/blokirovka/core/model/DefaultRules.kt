@@ -5,6 +5,15 @@ package com.blokirovka.core.model
  * прямого доступа и известные пакеты для исключения из TUN.
  */
 object DefaultRules {
+    /** Сервисы могут вернуть страницу регионального отказа уже после установления TLS. */
+    val regionalAiDomains: List<String> = listOf(
+        "chatgpt.com", "openai.com", "oaistatic.com", "oaiusercontent.com",
+        "gemini.google.com", "bard.google.com", "aistudio.google.com",
+        "generativelanguage.googleapis.com", "alkalimakersuite-pa.clients6.google.com",
+        "waa-pa.clients6.google.com", "aisandbox-pa.googleapis.com",
+        "grok.com", "x.ai", "grok.x.com", "api.x.com",
+    )
+
     /** Домены, которые открываются напрямую через локальный ByeDPI (без расхода VPN-трафика). */
     val dpiDomains: List<String> = listOf(
         "youtube.com",

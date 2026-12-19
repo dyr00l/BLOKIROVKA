@@ -65,6 +65,9 @@ object SingBoxConfigBuilder {
         } else emptyList())
         val directDomains = cleanDomains(cfg.directDomains)
         fun matches(domain: String, suffix: String) = domain == suffix || domain.endsWith(".$suffix")
+        val regionalAiDomains = if (splitVpnActive && cfg.autoMode) {
+            DefaultRules.regionalAiDomains.filterNot { domain -> directDomains.any { matches(domain, it) } }
+        } else emptyList()
         val mobileVpnDomains = if (hasProxy) mediaDomains.filter { domain ->
             directDomains.none { matches(domain, it) } && (
                 ("YouTube" in mobileVpnServices && mediaDomains.indexOf(domain) < mediaDomains.indexOf("discord.com")) ||
@@ -86,7 +89,9 @@ object SingBoxConfigBuilder {
         }
 
         val directFirstDomains = if (reserveEnabled && splitVpnActive && directFirstPort != null) {
-            vpnEffectiveDomains.filterNot { domain -> dpiDomains.any { matches(domain, it) } }
+            vpnEffectiveDomains.filterNot { domain ->
+                dpiDomains.any { matches(domain, it) } || regionalAiDomains.any { matches(domain, it) }
+            }
         } else emptyList()
         val reserveDomains = if (reserveEnabled) (adaptiveDomains + directFirstDomains).distinct() else emptyList()
 
@@ -182,6 +187,10 @@ object SingBoxConfigBuilder {
                     }
                     if (mobileVpnDomains.isNotEmpty()) add(buildJsonObject {
                         put("domain_suffix", buildJsonArray { mobileVpnDomains.forEach { add(JsonPrimitive(it)) } })
+                        put("server", JsonPrimitive("remote"))
+                    })
+                    if (regionalAiDomains.isNotEmpty()) add(buildJsonObject {
+                        put("domain_suffix", buildJsonArray { regionalAiDomains.forEach { add(JsonPrimitive(it)) } })
                         put("server", JsonPrimitive("remote"))
                     })
                     if (hasProxy && routeTelegramViaVpn && telegramDomains.isNotEmpty()) {
@@ -287,6 +296,12 @@ object SingBoxConfigBuilder {
                     }
                     if (mobileVpnDomains.isNotEmpty()) add(buildJsonObject {
                         put("domain_suffix", buildJsonArray { mobileVpnDomains.forEach { add(JsonPrimitive(it)) } })
+                        put("outbound", JsonPrimitive("proxy"))
+                    })
+                    // Доступный TLS не означает доступный сервис. В Auto эти
+                    // домены сразу идут через VPN, до маршрутов direct-first и ByeDPI.
+                    if (regionalAiDomains.isNotEmpty()) add(buildJsonObject {
+                        put("domain_suffix", buildJsonArray { regionalAiDomains.forEach { add(JsonPrimitive(it)) } })
                         put("outbound", JsonPrimitive("proxy"))
                     })
                     if (adaptiveDomains.isNotEmpty()) {

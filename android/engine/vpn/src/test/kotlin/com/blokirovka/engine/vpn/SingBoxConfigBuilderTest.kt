@@ -128,6 +128,35 @@ class SingBoxConfigBuilderTest {
     }
 
     @Test
+    fun autoRoutesRegionalAiThroughVpnBeforeDirectTlsAndByeDpi() {
+        val cfg = AppConfig(
+            splitDomains = listOf("chatgpt.com", "example.org"),
+            dpiDomains = listOf("googleapis.com", "youtube.com"),
+            directDomains = listOf("grok.com"),
+        )
+        fun build(config: AppConfig) = json.parseToJsonElement(SingBoxConfigBuilder.build(
+            cfg = config, server = sampleServer(), socksPort = 10810, dpiPort = 10881,
+            fallbackPort = 10882, reservePort = 10883, directFirstPort = 10884,
+        )).jsonObject
+        fun domains(rule: kotlinx.serialization.json.JsonObject) =
+            rule["domain_suffix"]?.jsonArray?.map { it.jsonPrimitive.content }.orEmpty()
+        val root = build(cfg)
+        val route = root["route"]!!.jsonObject["rules"]!!.jsonArray.map { it.jsonObject }
+        val regional = route.first { "gemini.google.com" in domains(it) }
+        assertEquals("proxy", regional["outbound"]?.jsonPrimitive?.content)
+        assertTrue(listOf("chatgpt.com", "generativelanguage.googleapis.com", "x.ai").all { it in domains(regional) })
+        assertFalse("grok.com" in domains(regional))
+        val directFirst = route.single { it["outbound"]?.jsonPrimitive?.content == "direct-first" }
+        assertEquals(listOf("example.org"), domains(directFirst))
+        assertTrue(route.indexOf(regional) < route.indexOf(directFirst))
+        val dns = root["dns"]!!.jsonObject["rules"]!!.jsonArray.map { it.jsonObject }
+        val apiDns = dns.first { "generativelanguage.googleapis.com" in domains(it) || "googleapis.com" in domains(it) }
+        assertEquals("remote", apiDns["server"]?.jsonPrimitive?.content)
+        assertFalse(build(cfg.copy(vpnEnabled = false)).toString().contains("gemini.google.com"))
+        assertFalse(build(cfg.copy(autoMode = false)).toString().contains("gemini.google.com"))
+    }
+
+    @Test
     fun reserveIsRestrictedToAutoWithEnabledVpnAndMediaTls() {
         val cfg = AppConfig(splitDomains = listOf("www.youtube.com", "gateway.discord.gg", "example.org"))
         fun build(config: AppConfig) = json.parseToJsonElement(SingBoxConfigBuilder.build(
@@ -143,7 +172,10 @@ class SingBoxConfigBuilderTest {
         assertEquals("proxy", reserve["outbound"]?.jsonPrimitive?.content)
         assertEquals(viaDpi["domain_suffix"], reserve["domain_suffix"])
         assertTrue(rules.indexOf(reserve) < rules.indexOf(viaDpi))
-        val split = rules.single { it["outbound"]?.jsonPrimitive?.content == "proxy" && "inbound" !in it }
+        val split = rules.single { rule ->
+            rule["outbound"]?.jsonPrimitive?.content == "proxy" && "inbound" !in rule &&
+                rule["domain_suffix"]?.jsonArray?.any { it.jsonPrimitive.content == "example.org" } == true
+        }
         assertEquals(listOf("example.org"), split["domain_suffix"]!!.jsonArray.map { it.jsonPrimitive.content })
         for (manual in listOf(cfg.copy(autoMode = false), cfg.copy(vpnEnabled = false))) {
             val raw = build(manual).toString()
