@@ -6,9 +6,10 @@
 
 - [Official Website](https://dyr00l.github.io/BLOKIROVKA/): Interactive app preview, feature overview, and downloads
 - [GitHub Repository](https://github.com/dyr00l/BLOKIROVKA): Source code (Rust + egui), documentation, and issue tracker
-- [Latest Release (v0.2.2)](https://github.com/dyr00l/BLOKIROVKA/releases/latest): Release notes and binaries for Windows 10/11 x64
-- [Windows Installer (.exe)](https://github.com/dyr00l/BLOKIROVKA/releases/latest/download/BLOKIROVKA-Setup.exe): Native Windows setup wizard
-- [Portable Archive (.zip)](https://github.com/dyr00l/BLOKIROVKA/releases/latest/download/BLOKIROVKA-Portable.zip): Ready-to-run archive without installation
+- [Desktop v0.2.5](https://github.com/dyr00l/BLOKIROVKA/releases/tag/v0.2.5): Release notes and binaries for Windows 10/11 x64
+- [Windows Installer (.exe)](https://github.com/dyr00l/BLOKIROVKA/releases/download/v0.2.5/BLOKIROVKA-Setup.exe): Native Windows setup wizard
+- [Portable Archive (.zip)](https://github.com/dyr00l/BLOKIROVKA/releases/download/v0.2.5/BLOKIROVKA-Portable.zip): Ready-to-run archive without installation
+- [Android Beta (.apk)](https://github.com/dyr00l/BLOKIROVKA/releases/download/android-v0.1.0-beta.1/BLOKIROVKA-Android-0.1.0-beta.1.apk): First beta for Android 8.0 and newer
 - [Telegram Channel](https://t.me/BLOKIROVKA_APP): News and community updates
 - [Discord Server](https://discord.gg/B86BVyqn6D): Community support and feedback
 
