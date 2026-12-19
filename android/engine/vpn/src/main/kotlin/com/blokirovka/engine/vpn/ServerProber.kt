@@ -32,6 +32,12 @@ data class ServerProbeSummary(
  * (TLS/HTTP 204) для топ-3 кандидатов через временный инстанс libsingbox.so.
  */
 object ServerProber {
+    internal data class MobileReachability(val soundCloud: Boolean, val telegram: Boolean) {
+        val complete: Boolean get() = soundCloud && telegram
+    }
+
+    private data class MobileProbe(val server: ServerEntry, val reachability: MobileReachability)
+
     internal fun probeTelegram(port: Int, dc: Int = 2): Boolean = runCatching {
         val host = requireNotNull(TgWsProxyServer.dcIp(dc, test = false))
         val nonce = ByteArray(16).also { java.security.SecureRandom().nextBytes(it) }
@@ -76,20 +82,133 @@ object ServerProber {
         }.awaitAll().toMap()
     }
 
+    private data class RealTrafficProbeResult(
+        val rttMs: Int,
+        val googleGeoRu: Boolean,
+        val mobileReachability: MobileReachability? = null,
+    )
+
+    private fun probeGoogleGeoIsRu(proxy: Proxy): Boolean = runCatching {
+        val conn = (URL("https://www.youtube.com/").openConnection(proxy) as HttpURLConnection).apply {
+            connectTimeout = 4_000
+            readTimeout = 4_000
+            instanceFollowRedirects = true
+            setRequestProperty("Accept-Encoding", "gzip")
+            setRequestProperty("User-Agent", "Mozilla/5.0")
+            setRequestProperty("Connection", "close")
+        }
+        try {
+            val raw = conn.inputStream
+            val stream = if (conn.contentEncoding.equals("gzip", ignoreCase = true)) {
+                java.util.zip.GZIPInputStream(raw)
+            } else {
+                raw
+            }
+            val buf = ByteArray(8192)
+            val out = java.io.ByteArrayOutputStream(65_536)
+            stream.use { input ->
+                var total = 0
+                while (total < 131_072) {
+                    val read = input.read(buf, 0, minOf(buf.size, 131_072 - total))
+                    if (read <= 0) break
+                    out.write(buf, 0, read)
+                    total += read
+                    val partial = out.toString(Charsets.UTF_8.name())
+                    if ("\"GL\":\"RU\"" in partial || "\"INNERTUBE_CONTEXT_GL\":\"RU\"" in partial) {
+                        return@runCatching true
+                    }
+                    if ("\"INNERTUBE_CONTEXT_GL\":\"" in partial) {
+                        return@runCatching false
+                    }
+                }
+            }
+            val text = out.toString(Charsets.UTF_8.name())
+            "\"GL\":\"RU\"" in text || "\"INNERTUBE_CONTEXT_GL\":\"RU\"" in text
+        } finally {
+            conn.disconnect()
+        }
+    }.getOrDefault(false)
+
     suspend fun probeServerRealTraffic(
         nativeLibDir: File,
         cacheDir: File,
         server: ServerEntry,
         onLog: ((String) -> Unit)? = null,
         mobile: Boolean = false,
-        telegramDc: Int = 2,
-    ): Int? = withContext(Dispatchers.IO) {
+        telegramDc: Int? = null,
+        systemDnsIp: String = "77.88.8.8",
+    ): Int? = probeServerRealTrafficDetailed(
+        nativeLibDir = nativeLibDir,
+        cacheDir = cacheDir,
+        server = server,
+        onLog = onLog,
+        mobile = mobile,
+        telegramDc = telegramDc,
+        systemDnsIp = systemDnsIp,
+    )?.rttMs
+
+    internal suspend fun checkService(port: Int, service: ServiceRoute, telegramDc: Int): Boolean = coroutineScope {
+        if (service == ServiceRoute.TELEGRAM) return@coroutineScope withContext(Dispatchers.IO) {
+            probeTelegram(port, telegramDc)
+        }
+        val proxy = Proxy(Proxy.Type.HTTP, InetSocketAddress("127.0.0.1", port))
+        service.probes.map { target ->
+            async(Dispatchers.IO) {
+                runCatching {
+                    val connection = URL(target).openConnection(proxy) as HttpURLConnection
+                    try {
+                        connection.connectTimeout = 2400
+                        connection.readTimeout = 2400
+                        connection.instanceFollowRedirects = false
+                        val status = connection.responseCode
+                        if (target.contains("community.com") || target.contains("store.steampowered") ||
+                            target.contains("open.spotify")) {
+                            status in 200..399 && connection.inputStream.use { it.read() >= 0 }
+                        } else status in 200..499 && status != 451
+                    } finally {
+                        connection.disconnect()
+                    }
+                }.getOrDefault(false)
+            }
+        }.awaitAll().all { it }
+    }
+
+    internal suspend fun findServiceServer(
+        nativeLibDir: File, cacheDir: File, candidates: List<ServerEntry>, service: ServiceRoute,
+        telegramDc: Int, systemDnsIp: String,
+    ): ServerEntry? = coroutineScope {
+        // Приоритет подтверждённого ранее профиля сохраняется внутри каждой группы.
+        for (group in candidates.chunked(3)) {
+            val matches = group.map { server ->
+                async {
+                    server.takeIf {
+                        probeServerRealTrafficDetailed(nativeLibDir, cacheDir, server, systemDnsIp = systemDnsIp,
+                            serviceCheck = { port -> checkService(port, service, telegramDc) }) != null
+                    }
+                }
+            }.awaitAll()
+            matches.firstOrNull { it != null }?.let { return@coroutineScope it }
+        }
+        null
+    }
+
+    private suspend fun probeServerRealTrafficDetailed(
+        nativeLibDir: File,
+        cacheDir: File,
+        server: ServerEntry,
+        onLog: ((String) -> Unit)? = null,
+        mobile: Boolean = false,
+        telegramDc: Int? = null,
+        systemDnsIp: String = "77.88.8.8",
+        serviceCheck: (suspend (Int) -> Boolean)? = null,
+    ): RealTrafficProbeResult? = withContext(Dispatchers.IO) {
         val bin = File(nativeLibDir, "libsingbox.so")
         if (!bin.exists()) return@withContext null
 
         val port = ServerSocket(0).use { it.localPort }
         val tmpCfgFile = File(cacheDir, "probe_${server.id.take(8)}_$port.json")
         val tmpLogFile = File(cacheDir, "probe_${server.id.take(8)}_$port.log")
+        var bridge: XhttpBridge? = null
         var proc: Process? = null
         fun logTailOr(fallback: String): String {
             val raw = runCatching {
@@ -117,12 +236,14 @@ object ServerProber {
                 splitDomains = emptyList(),
                 dpiDomains = emptyList(),
             )
+            if (server.usesXhttp) bridge = XhttpBridge.start(nativeLibDir, server)
             tmpCfgFile.writeText(
                 SingBoxConfigBuilder.build(
                     cfg = probeCfg,
-                    server = server,
+                    server = bridge?.localServer ?: server,
                     socksPort = port,
                     dpiPort = null,
+                    systemDnsIp = systemDnsIp,
                     logPath = tmpLogFile.absolutePath,
                 ),
             )
@@ -171,61 +292,151 @@ object ServerProber {
                     null
                 }
             }
+            if (serviceCheck != null) {
+                return@withContext if (serviceCheck(port)) RealTrafficProbeResult(1, false) else null
+            }
             if (mobile) {
-                if (!probeTelegram(port, telegramDc)) return@withContext null
-                val youtube = runHttpProbe("https://www.youtube.com/generate_204", 204)
-                    ?: return@withContext null
-                val discord = runHttpProbe("https://discord.com/api/v10/gateway", 200)
-                    ?: return@withContext null
-                val telegram = runHttpProbe("https://web.telegram.org/", 200)
-                    ?: return@withContext null
-                return@withContext (youtube + discord + telegram) / 3
+                val started = android.os.SystemClock.elapsedRealtime()
+                val reachability = probeMobile(port, telegramDc)
+                return@withContext RealTrafficProbeResult(
+                    rttMs = (android.os.SystemClock.elapsedRealtime() - started).toInt().coerceAtLeast(1),
+                    googleGeoRu = false,
+                    mobileReachability = reachability,
+                )
             }
             val firstMs = runHttpProbe("https://www.google.com/generate_204") ?: return@withContext null
             val secondMs = runHttpProbe("https://cp.cloudflare.com/generate_204") ?: return@withContext null
-            ((firstMs + secondMs) / 2).coerceAtLeast(1)
+            val googleGeoRu = if (!server.isWhitelist) probeGoogleGeoIsRu(proxy) else false
+            if (googleGeoRu) {
+                onLog?.invoke("[Проба ${server.protocol.badge} ${server.name}] Google определяет IP как RU (Gemini может не работать)")
+            }
+            RealTrafficProbeResult(
+                rttMs = ((firstMs + secondMs) / 2).coerceAtLeast(1),
+                googleGeoRu = googleGeoRu,
+            )
         } catch (t: Throwable) {
             if (t is kotlinx.coroutines.CancellationException) throw t
             onLog?.invoke("[Проба ${server.protocol.badge} ${server.name}] ${logTailOr(t.message ?: t.javaClass.simpleName)}")
             null
         } finally {
+            bridge?.close()
             runCatching { proc?.destroyForcibly() }
             runCatching { tmpCfgFile.delete() }
             runCatching { tmpLogFile.delete() }
         }
     }
 
-    suspend fun firstWorkingMobileServer(
+    // Рукопожатие и первые несколько КБ страницы могут пройти до зависания потока.
+    internal suspend fun checkSoundCloudPage(proxy: Proxy): Boolean = withContext(Dispatchers.IO) {
+        runCatching {
+            val connection = URL("https://soundcloud.com/").openConnection(proxy) as HttpURLConnection
+            try {
+                connection.connectTimeout = 3000
+                connection.readTimeout = 3000
+                connection.instanceFollowRedirects = false
+                connection.setRequestProperty("User-Agent", "Mozilla/5.0")
+                connection.setRequestProperty("Accept-Encoding", "identity")
+                connection.setRequestProperty("Connection", "close")
+                if (connection.responseCode != 200) return@runCatching false
+                connection.inputStream.use { input ->
+                    val buffer = ByteArray(4096)
+                    var total = 0
+                    while (total < 16384) {
+                        val count = input.read(buffer)
+                        if (count < 0) return@use total > 0 && total == connection.contentLength
+                        total += count
+                    }
+                    true
+                }
+            } finally {
+                connection.disconnect()
+            }
+        }.getOrDefault(false)
+    }
+
+    internal suspend fun probeSoundCloud(proxy: Proxy): Boolean = coroutineScope {
+        val api = async(Dispatchers.IO) { checkHost(proxy, "api-v2.soundcloud.com", 401) }
+        val playback = async(Dispatchers.IO) { checkHost(proxy, "playback.media-streaming.soundcloud.cloud", 403) }
+        val media = async(Dispatchers.IO) { checkHost(proxy, "cf-hls-media.sndcdn.com", 403) }
+        api.await() && (playback.await() || media.await())
+    }
+
+    private fun checkHost(proxy: Proxy, host: String, expected: Int): Boolean = runCatching {
+        val connection = URL("https://$host/").openConnection(proxy) as HttpURLConnection
+        try {
+            connection.connectTimeout = 3_000
+            connection.readTimeout = 3_000
+            connection.instanceFollowRedirects = false
+            connection.setRequestProperty("Connection", "close")
+            val code = connection.responseCode
+            code in 200..299 || code == expected || code == 404
+        } finally {
+            connection.disconnect()
+        }
+    }.getOrDefault(false)
+
+    internal suspend fun probeMobile(port: Int, telegramDc: Int?): MobileReachability = coroutineScope {
+        val proxy = Proxy(Proxy.Type.HTTP, InetSocketAddress("127.0.0.1", port))
+        val soundCloud = async(Dispatchers.IO) { probeSoundCloud(proxy) }
+        val telegram = async(Dispatchers.IO) { telegramDc == null || probeTelegram(port, telegramDc) }
+        MobileReachability(soundCloud.await(), telegram.await())
+    }
+
+    internal suspend fun pickMobileServer(
         nativeLibDir: File,
         cacheDir: File,
         candidates: List<ServerEntry>,
-        telegramDc: Int,
-        onWinner: suspend (ServerEntry) -> Unit,
-    ) = coroutineScope {
+        telegramDc: Int?,
+        systemDnsIp: String,
+        current: MobileReachability,
+        allowEqual: Boolean,
+        onSummary: (String) -> Unit,
+    ): ServerEntry? = coroutineScope {
         val queue = Channel<ServerEntry>(Channel.UNLIMITED)
         candidates.forEach { queue.trySend(it) }
         queue.close()
-        val results = Channel<ServerEntry?>(Channel.UNLIMITED)
+        val results = Channel<MobileProbe?>(Channel.UNLIMITED)
         val workers = List(minOf(4, candidates.size)) {
             launch {
                 for (server in queue) {
-                    if (probeServerRealTraffic(nativeLibDir, cacheDir, server, mobile = true, telegramDc = telegramDc) != null) {
-                        results.send(server)
-                        break
-                    }
+                    val reachability = probeServerRealTrafficDetailed(nativeLibDir, cacheDir, server,
+                        mobile = true, telegramDc = telegramDc, systemDnsIp = systemDnsIp)?.mobileReachability
+                        ?: MobileReachability(soundCloud = false, telegram = false)
+                    results.send(MobileProbe(server, reachability))
                 }
-                results.trySend(null)
+                results.send(null)
             }
         }
         try {
-            var finished = 0
-            while (finished < workers.size) {
-                val winner = results.receive()
-                if (winner == null) finished++ else {
-                    onWinner(winner)
-                    return@coroutineScope
+            var pending = workers.size
+            var soundCloudCount = 0
+            var telegramCount = 0
+            var partial: ServerEntry? = null
+            while (pending > 0) {
+                val result = results.receive()
+                if (result == null) {
+                    pending--
+                    continue
+                }
+                val status = result.reachability
+                // При полном отказе сразу возвращаем доступ к музыке. Если Telegram
+                // уже работал, требуем от кандидата сохранить его доступность.
+                if (status.complete || (status.soundCloud && !current.soundCloud && !current.telegram)) {
+                    return@coroutineScope result.server
+                }
+                if (status.soundCloud) soundCloudCount++
+                if (status.telegram) telegramCount++
+                val preservesCurrent = (!current.soundCloud || status.soundCloud) &&
+                    (!current.telegram || status.telegram)
+                val hasWorkingService = status.soundCloud || (telegramDc != null && status.telegram)
+                if (preservesCurrent && hasWorkingService && (status != current || allowEqual) &&
+                    (partial == null || status.soundCloud)) {
+                    partial = result.server
                 }
             }
+            onSummary("SoundCloud ответил на $soundCloudCount из ${candidates.size} узлов" +
+                if (telegramDc == null) "" else ", Telegram — на $telegramCount")
+            partial
         } finally {
             workers.forEach { it.cancel() }
         }
@@ -263,8 +474,8 @@ object ServerProber {
                         val srv = pair.first
                         val idx = startedCount.incrementAndGet()
                         onProgress("Проверка $idx/$total: ${srv.name}")
-                        val realMs = probeServerRealTraffic(nativeLibDir, cacheDir, srv, onLog)
-                        srv to realMs
+                        val probeResult = probeServerRealTrafficDetailed(nativeLibDir, cacheDir, srv, onLog)
+                        srv to probeResult
                     }
                 }
             }.awaitAll()
@@ -273,8 +484,9 @@ object ServerProber {
         var bestForeignMs = Int.MAX_VALUE
         var bestDomesticId: String? = null
         var bestDomesticMs = Int.MAX_VALUE
-        for ((srv, realMs) in probeResults) {
-            if (realMs != null) {
+        for ((srv, probeResult) in probeResults) {
+            if (probeResult != null) {
+                val realMs = probeResult.rttMs
                 pings[srv.id] = realMs
                 if (srv.isWhitelist) {
                     if (realMs < bestDomesticMs) {
@@ -287,7 +499,9 @@ object ServerProber {
                         com.blokirovka.core.model.Protocol.HYSTERIA,
                         com.blokirovka.core.model.Protocol.TUIC,
                     )
-                    val scoredMs = if (isUdpQuic) realMs + 250 else realMs
+                    val scoredMs = realMs +
+                        (if (isUdpQuic) 250 else 0) +
+                        (if (probeResult.googleGeoRu) 5_000 else 0)
                     if (scoredMs < bestForeignMs) {
                         bestForeignMs = scoredMs
                         bestForeignId = srv.id

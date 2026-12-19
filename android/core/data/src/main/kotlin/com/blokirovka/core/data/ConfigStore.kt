@@ -61,6 +61,8 @@ class ConfigStore(private val context: Context) {
 
     suspend fun setLanguage(language: AppLanguage) = update { it.copy(language = language) }
 
+    suspend fun setHapticsEnabled(enabled: Boolean) = update { it.copy(hapticsEnabled = enabled) }
+
     suspend fun setNavBarStyle(style: NavBarStyle) = update { it.copy(navBarStyle = style) }
 
     suspend fun setUiSkin(skin: UiSkin) = update { it.copy(uiSkin = skin) }
@@ -144,6 +146,8 @@ class ConfigStore(private val context: Context) {
     suspend fun setVpnEnabled(enabled: Boolean) = update { it.copy(vpnEnabled = enabled) }
 
     suspend fun setDpiEnabled(enabled: Boolean) = update { it.copy(dpiEnabled = enabled) }
+
+    suspend fun setAiSmartDnsEnabled(enabled: Boolean) = update { it.copy(aiSmartDnsEnabled = enabled) }
 
     suspend fun setDpiPreset(presetId: String) = update {
         it.copy(dpiPresetId = presetId, dpiPresetPinned = true)

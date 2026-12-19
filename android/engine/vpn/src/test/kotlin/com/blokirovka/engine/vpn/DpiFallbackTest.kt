@@ -14,6 +14,13 @@ class DpiFallbackTest {
     private val hello = byteArrayOf(22, 3, 1, 0, 6, 1, 0, 0, 2, 3, 3)
 
     @Test
+    fun readsSocksDomainDestination() {
+        val host = "api-v2.soundcloud.com"
+        val request = byteArrayOf(3, host.length.toByte()) + host.toByteArray(Charsets.US_ASCII)
+        assertEquals(host, DpiFallback.readDestination(DataInputStream(request.inputStream()))?.host)
+    }
+
+    @Test
     fun noRetryForApplicationData() {
         val data = hello.copyOf().also { it[0] = 23 }
         assertNull(DpiFallback.readHello(DataInputStream(data.inputStream())))

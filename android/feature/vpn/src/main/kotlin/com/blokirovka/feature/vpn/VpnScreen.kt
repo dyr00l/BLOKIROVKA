@@ -22,7 +22,6 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.pager.HorizontalPager
-import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
@@ -38,6 +37,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -57,12 +57,18 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.blokirovka.core.model.AppConfig
 import com.blokirovka.core.model.SubState
+import com.blokirovka.core.model.Protocol
 import com.blokirovka.core.model.VpnMode
 import com.blokirovka.core.ui.BlokirovkaCard
 import com.blokirovka.core.ui.BlokirovkaColors
 import com.blokirovka.core.ui.BlokirovkaScreenScaffold
+import com.blokirovka.core.ui.LocalDockInset
+import com.blokirovka.core.ui.rememberSessionPager
+import com.blokirovka.core.ui.HapticAction
+import com.blokirovka.core.ui.hapticCallback
 import com.blokirovka.core.ui.LucideGlyphs
 import com.blokirovka.core.ui.LucideIcon
+import com.blokirovka.core.ui.PowerControl
 import com.blokirovka.core.ui.PcDarkActionButton
 import com.blokirovka.core.ui.PcHeroStage
 import com.blokirovka.core.ui.PcModeTileCard
@@ -80,15 +86,18 @@ fun VpnScreen(
     onRequestVpnStart: () -> Unit = {},
     vm: VpnViewModel = koinViewModel(),
 ) {
+    val dockInset = LocalDockInset.current
     val cfg by vm.config.collectAsStateWithLifecycle()
     val snap by vm.snapshot.collectAsStateWithLifecycle()
+    val pings by vm.visiblePings.collectAsStateWithLifecycle()
+    LaunchedEffect(cfg.servers.map { it.id }) { vm.refreshVisiblePings() }
     val busy by vm.busy.collectAsStateWithLifecycle()
     val message by vm.message.collectAsStateWithLifecycle()
     val installedApps by vm.apps.collectAsStateWithLifecycle()
     val lang = cfg.language
     val ctx = LocalContext.current
 
-    val pagerState = androidx.compose.foundation.pager.rememberPagerState(pageCount = { 3 })
+    val pagerState = rememberSessionPager(vm.connectionTab, 3) { vm.connectionTab = it }
     val scope = androidx.compose.runtime.rememberCoroutineScope()
     var addExpanded by remember { mutableStateOf(false) }
     var input by remember { mutableStateOf("") }
@@ -146,12 +155,11 @@ fun VpnScreen(
 
             androidx.compose.foundation.pager.HorizontalPager(
                 state = pagerState,
-                beyondViewportPageCount = 1,
                 modifier = Modifier.weight(1f).fillMaxWidth(),
             ) { page ->
                 LazyColumn(
                     modifier = Modifier.fillMaxSize(),
-                    contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 2.dp, bottom = 16.dp),
+                    contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 2.dp, bottom = 16.dp + dockInset),
                     verticalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
                     when (page) {
@@ -179,6 +187,7 @@ fun VpnScreen(
 
                         PcHeroStage(
                             state = snap.vpnState,
+                            powerControl = PowerControl.VPN,
                             title = heroTitle,
                             subtitle = heroSubtitle,
                             subtitleGlyph = if (heroSubtitle != null) LucideGlyphs.GLOBE else null,
@@ -192,7 +201,7 @@ fun VpnScreen(
                                     PcDarkActionButton(
                                         text = Str.pick(lang, "Подобрать лучший", "Pick fastest"),
                                         enabled = snap.probeStatus == null,
-                                        onClick = vm::probeBestServer,
+                                        onClick = hapticCallback(HapticAction.ACTION, vm::probeBestServer),
                                     )
                                 }
                                 if (cfg.servers.isNotEmpty() || cfg.subscriptions.isNotEmpty()) {
@@ -200,7 +209,7 @@ fun VpnScreen(
                                         text = "",
                                         glyph = LucideGlyphs.PLUS,
                                         modifier = Modifier.width(38.dp),
-                                        onClick = { addExpanded = !addExpanded },
+                                        onClick = hapticCallback(HapticAction.TAP) { addExpanded = !addExpanded },
                                         accentHighlight = addExpanded,
                                     )
                                 }
@@ -355,26 +364,24 @@ fun VpnScreen(
                                             .padding(horizontal = 4.dp),
                                         verticalAlignment = Alignment.CenterVertically,
                                     ) {
-                                        Text(
-                                            text = sub.name,
-                                            fontSize = 14.sp,
-                                            fontWeight = FontWeight.SemiBold,
-                                            color = BlokirovkaColors.TextDim,
-                                            maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis,
-                                            modifier = Modifier.weight(1f, fill = false),
-                                        )
-                                        Spacer(Modifier.width(12.dp))
-                                        Text(
-                                            text = "$subServersCount",
-                                            fontSize = 13.sp,
-                                            fontWeight = FontWeight.Medium,
-                                            color = BlokirovkaColors.TextFaint,
-                                        )
-                                        Spacer(Modifier.weight(1f))
+                                        Column(Modifier.weight(1f)) {
+                                            Text(
+                                                text = sub.name,
+                                                fontSize = 14.sp,
+                                                fontWeight = FontWeight.SemiBold,
+                                                color = BlokirovkaColors.TextDim,
+                                                maxLines = 2,
+                                                overflow = TextOverflow.Ellipsis,
+                                            )
+                                            Text(
+                                                text = "${Str.pick(lang, "Серверов", "Servers")}: $subServersCount",
+                                                fontSize = 12.sp,
+                                                color = BlokirovkaColors.TextFaint,
+                                            )
+                                        }
                                         IconButton(
                                             enabled = snap.probeStatus == null && cfg.servers.isNotEmpty(),
-                                            onClick = vm::probeBestServer,
+                                            onClick = hapticCallback(HapticAction.ACTION, vm::probeBestServer),
                                             modifier = Modifier.size(40.dp),
                                         ) {
                                             LucideIcon(
@@ -385,13 +392,13 @@ fun VpnScreen(
                                         }
                                         IconButton(
                                             enabled = !busy,
-                                            onClick = vm::refreshSubscriptions,
+                                            onClick = hapticCallback(HapticAction.ACTION, vm::refreshSubscriptions),
                                             modifier = Modifier.size(40.dp),
                                         ) {
                                             LucideIcon(LucideGlyphs.REFRESH, tint = BlokirovkaColors.TextDim, size = 20.dp)
                                         }
                                         IconButton(
-                                            onClick = { vm.removeSubscription(sub.id) },
+                                            onClick = hapticCallback(HapticAction.ACTION) { vm.removeSubscription(sub.id) },
                                             modifier = Modifier.size(40.dp),
                                         ) {
                                             LucideIcon(LucideGlyphs.TRASH, tint = BlokirovkaColors.TextFaint, size = 19.dp)
@@ -408,27 +415,14 @@ fun VpnScreen(
                         BlokirovkaCard(
                             modifier = Modifier
                                 .clip(RoundedCornerShape(18.dp))
-                                .skinClickable { vm.selectServer(srv.id) },
+                                .skinClickable(haptic = HapticAction.SELECT) { vm.selectServer(srv.id) },
                             containerColor = cardBg,
-                            padding = PaddingValues(start = 14.dp, end = 8.dp, top = 11.dp, bottom = 11.dp),
+                            padding = PaddingValues(horizontal = 14.dp, vertical = 11.dp),
                         ) {
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
                                 verticalAlignment = Alignment.CenterVertically,
                             ) {
-                                Surface(
-                                    shape = RoundedCornerShape(8.dp),
-                                    color = if (selected) BlokirovkaColors.ActiveControl else Color(0xFF181C26),
-                                ) {
-                                    Text(
-                                        text = srv.protocol.badge,
-                                        fontSize = 10.sp,
-                                        fontWeight = FontWeight.SemiBold,
-                                        color = if (selected) BlokirovkaColors.Ok else BlokirovkaColors.TextDim,
-                                        modifier = Modifier.padding(horizontal = 7.dp, vertical = 4.dp),
-                                    )
-                                }
-                                Spacer(Modifier.width(10.dp))
                                 Column(modifier = Modifier.weight(1f)) {
                                     Text(
                                         text = srv.name,
@@ -440,7 +434,7 @@ fun VpnScreen(
                                     )
                                     Spacer(Modifier.height(1.dp))
                                     Text(
-                                        text = "${srv.host}:${srv.port}",
+                                        text = if (srv.protocol == Protocol.HYSTERIA2) "HYSTERIA2" else srv.protocol.badge,
                                         fontSize = 11.sp,
                                         color = BlokirovkaColors.TextFaint,
                                         maxLines = 1,
@@ -449,42 +443,40 @@ fun VpnScreen(
                                 }
                                 Spacer(Modifier.width(6.dp))
                                 Row(verticalAlignment = Alignment.CenterVertically) {
-                                    val ms = srv.pingMs
-                                    if (ms != null) {
-                                        val pingColor = when {
-                                            ms < 180 -> BlokirovkaColors.Ok
-                                            ms < 450 -> BlokirovkaColors.Warn
-                                            else -> BlokirovkaColors.Danger
-                                        }
-                                        Surface(
-                                            shape = RoundedCornerShape(999.dp),
-                                            color = pingColor.copy(alpha = 0.14f),
-                                        ) {
+                                    if (selected) {
+                                        LucideIcon(LucideGlyphs.CHECK, tint = BlokirovkaColors.Ok, size = 16.dp)
+                                    } else {
+                                        Spacer(Modifier.width(16.dp))
+                                    }
+                                    Spacer(Modifier.width(6.dp))
+                                    Box(Modifier.width(72.dp), contentAlignment = Alignment.CenterStart) {
+                                        val ms = if (srv.id in pings) pings[srv.id] else srv.pingMs
+                                        if (ms != null) {
+                                            val pingColor = when {
+                                                ms < 180 -> BlokirovkaColors.Ok
+                                                ms < 450 -> BlokirovkaColors.Warn
+                                                else -> BlokirovkaColors.Danger
+                                            }
+                                            Surface(
+                                                shape = RoundedCornerShape(999.dp),
+                                                color = pingColor.copy(alpha = 0.14f),
+                                            ) {
+                                                Text(
+                                                    text = "$ms ${Str.pick(lang, "мс", "ms")}",
+                                                    fontSize = 11.sp,
+                                                    fontWeight = FontWeight.SemiBold,
+                                                    color = pingColor,
+                                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
+                                                )
+                                            }
+                                        } else {
                                             Text(
-                                                text = "$ms ${Str.pick(lang, "мс", "ms")}",
-                                                fontSize = 11.sp,
-                                                fontWeight = FontWeight.SemiBold,
-                                                color = pingColor,
-                                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
+                                                text = if (srv.id in pings) Str.pick(lang, "Тайм-аут", "Timeout") else "…",
+                                                fontSize = 12.sp,
+                                                color = BlokirovkaColors.TextFaint,
+                                                modifier = Modifier.padding(horizontal = 6.dp),
                                             )
                                         }
-                                    } else {
-                                        Text(
-                                            text = "—",
-                                            fontSize = 12.sp,
-                                            color = BlokirovkaColors.TextFaint,
-                                            modifier = Modifier.padding(horizontal = 6.dp),
-                                        )
-                                    }
-                                    if (selected) {
-                                        Spacer(Modifier.width(6.dp))
-                                        LucideIcon(LucideGlyphs.CHECK, tint = BlokirovkaColors.Ok, size = 16.dp)
-                                    }
-                                    IconButton(
-                                        onClick = { vm.removeServer(srv.id) },
-                                        modifier = Modifier.size(34.dp),
-                                    ) {
-                                        LucideIcon(LucideGlyphs.TRASH, tint = BlokirovkaColors.TextFaint, size = 15.dp)
                                     }
                                 }
                             }
@@ -514,7 +506,7 @@ fun VpnScreen(
                                     )
                                 }
                                 if (cfg.excludedPackages.isNotEmpty()) {
-                                    IconButton(onClick = vm::clearExcludedApps) {
+                                    IconButton(onClick = hapticCallback(HapticAction.ACTION, vm::clearExcludedApps)) {
                                         LucideIcon(LucideGlyphs.CLOSE, tint = BlokirovkaColors.Danger, size = 18.dp)
                                     }
                                 }
@@ -550,7 +542,7 @@ fun VpnScreen(
                                         Surface(
                                             shape = RoundedCornerShape(10.dp),
                                             color = BlokirovkaColors.BgRaised,
-                                            modifier = Modifier.clickable { vm.toggleExcludedApp(pkg) },
+                                            modifier = Modifier.skinClickable(haptic = HapticAction.TOGGLE_OFF) { vm.toggleExcludedApp(pkg) },
                                         ) {
                                             Row(
                                                 modifier = Modifier.padding(horizontal = 9.dp, vertical = 5.dp),
@@ -637,7 +629,7 @@ fun VpnScreen(
                                         Surface(
                                             shape = RoundedCornerShape(10.dp),
                                             color = BlokirovkaColors.BgRaised,
-                                            modifier = Modifier.clickable { vm.removeSplitDomain(dom) },
+                                            modifier = Modifier.skinClickable(haptic = HapticAction.ACTION) { vm.removeSplitDomain(dom) },
                                         ) {
                                             Row(
                                                 modifier = Modifier.padding(horizontal = 9.dp, vertical = 5.dp),
@@ -749,7 +741,7 @@ fun VpnScreen(
                             Row(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .clickable { vm.toggleExcludedApp(app.packageName) }
+                                    .skinClickable(haptic = HapticAction.TOGGLE) { vm.toggleExcludedApp(app.packageName) }
                                     .padding(vertical = 6.dp),
                                 verticalAlignment = Alignment.CenterVertically,
                             ) {

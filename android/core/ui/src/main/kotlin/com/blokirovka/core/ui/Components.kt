@@ -31,6 +31,7 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
@@ -51,6 +52,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -70,7 +72,7 @@ fun BlokirovkaScreenScaffold(
     content: @Composable BoxScope.() -> Unit,
 ) {
     val animatedAura by animateColorAsState(
-        targetValue = auraColor.copy(alpha = auraAlpha),
+        targetValue = auraColor.copy(alpha = (auraAlpha * 0.24f).coerceIn(0f, 0.06f)),
         animationSpec = tween(durationMillis = 360),
         label = "screen_aura",
     )
@@ -79,11 +81,14 @@ fun BlokirovkaScreenScaffold(
             .fillMaxSize()
             .background(BlokirovkaColors.Bg)
             .drawWithCache {
-                val radius = size.width * 1.05f
-                val center = Offset(size.width * 0.80f, size.height * 0.04f)
+                val radius = minOf(260.dp.toPx(), size.width * 0.72f)
+                val center = Offset(size.width * 0.88f, 0f)
                 val brush = if (radius > 0f && auraAlpha > 0f) {
                     Brush.radialGradient(
-                        colors = listOf(animatedAura, Color.Transparent),
+                        0f to animatedAura,
+                        0.38f to animatedAura.copy(alpha = animatedAura.alpha * 0.48f),
+                        0.73f to animatedAura.copy(alpha = animatedAura.alpha * 0.10f),
+                        1f to animatedAura.copy(alpha = 0f),
                         center = center,
                         radius = radius,
                     )
@@ -92,7 +97,7 @@ fun BlokirovkaScreenScaffold(
                 }
                 onDrawBehind {
                     if (brush != null) {
-                        drawCircle(brush = brush, radius = radius, center = center)
+                        drawRect(brush)
                     }
                 }
             }
@@ -132,6 +137,9 @@ fun BlokirovkaSwitch(
     onCheckedChange: (Boolean) -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val toggle = hapticCallback(if (checked) HapticAction.TOGGLE_OFF else HapticAction.TOGGLE) {
+        onCheckedChange(!checked)
+    }
     val skin = LocalUiSkin.current
     val trackW = if (skin == UiSkin.BLOKIROVKA) 46.dp else 52.dp
     val trackH = when (skin) {
@@ -194,10 +202,13 @@ fun BlokirovkaSwitch(
                     Modifier
                 },
             )
-            .clickable(
+            .toggleable(
+                value = checked,
+                role = Role.Switch,
                 interactionSource = remember { MutableInteractionSource() },
                 indication = null,
-            ) { onCheckedChange(!checked) },
+                onValueChange = { toggle() },
+            ),
         contentAlignment = Alignment.CenterStart,
     ) {
         Box(
@@ -282,7 +293,7 @@ fun PillButton(
 ) {
     if (primary) {
         Button(
-            onClick = onClick,
+            onClick = hapticCallback(if (primary) HapticAction.ACTION else HapticAction.TAP, onClick),
             enabled = enabled,
             modifier = modifier
                 .skinPressScale(enabled = enabled)
@@ -305,7 +316,7 @@ fun PillButton(
         }
     } else {
         OutlinedButton(
-            onClick = onClick,
+            onClick = hapticCallback(if (primary) HapticAction.ACTION else HapticAction.TAP, onClick),
             enabled = enabled,
             modifier = modifier
                 .skinPressScale(enabled = enabled)
@@ -468,7 +479,7 @@ fun PcSubTabs(
             Column(
                 modifier = Modifier
                     .clip(RoundedCornerShape(8.dp))
-                    .clickable { onSelect(idx) }
+                    .clickable(onClick = hapticCallback(HapticAction.SELECT) { if (!selected) onSelect(idx) })
                     .padding(horizontal = 4.dp, vertical = 6.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
@@ -505,7 +516,14 @@ fun PcOverviewCard(
     iconGlyph: String,
     onToggle: () -> Unit,
     modifier: Modifier = Modifier,
+    powerControl: PowerControl? = null,
 ) {
+    val requestPowerHaptic = LocalPowerHapticRequest.current
+    val starting = state == SubState.OFF || state == SubState.ERROR
+    val powerClick = {
+        powerControl?.let { requestPowerHaptic(it, starting) }
+        onToggle()
+    }
     val skin = LocalUiSkin.current
     val radius = skinCardRadius(skin)
     val stateColor = when (state) {
@@ -523,7 +541,10 @@ fun PcOverviewCard(
         modifier = modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(radius))
-            .skinClickable(onClick = onClick@{ onToggle() }),
+            .skinClickable(
+                haptic = if (starting) HapticAction.POWER_PRESS else HapticAction.TOGGLE_OFF,
+                onClick = powerClick,
+            ),
         shape = RoundedCornerShape(radius),
         color = fillColor,
     ) {
@@ -621,8 +642,15 @@ fun PcHeroStage(
     subtitleGlyph: String? = null,
     onPowerClick: () -> Unit,
     modifier: Modifier = Modifier,
+    powerControl: PowerControl? = null,
     trailingContent: (@Composable ColumnScope.() -> Unit)? = null,
 ) {
+    val requestPowerHaptic = LocalPowerHapticRequest.current
+    val starting = state == SubState.OFF || state == SubState.ERROR
+    val powerClick = {
+        powerControl?.let { requestPowerHaptic(it, starting) }
+        onPowerClick()
+    }
     val skin = LocalUiSkin.current
     val active = state == SubState.RUNNING
     val busy = state == SubState.STARTING
@@ -655,7 +683,10 @@ fun PcHeroStage(
                     .size(66.dp)
                     .clip(CircleShape)
                     .background(orbColor.copy(alpha = if (active) 0.14f else 0.08f))
-                    .skinClickable(onClick = onPowerClick),
+                    .skinClickable(
+                        haptic = if (starting) HapticAction.POWER_PRESS else HapticAction.TOGGLE_OFF,
+                        onClick = powerClick,
+                    ),
                 contentAlignment = Alignment.Center,
             ) {
                 Box(
@@ -737,7 +768,7 @@ fun PcModeTileCard(
     Surface(
         modifier = modifier
             .clip(RoundedCornerShape(skinCardRadius(skin)))
-            .skinClickable(onClick = onClick),
+            .skinClickable(haptic = HapticAction.SELECT, onClick = onClick),
         shape = RoundedCornerShape(skinCardRadius(skin)),
         color = fill,
     ) {
@@ -791,7 +822,14 @@ fun PcAutoPill(
     busy: Boolean,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
+    powerControl: PowerControl? = PowerControl.AUTO,
 ) {
+    val requestPowerHaptic = LocalPowerHapticRequest.current
+    val starting = !active && !busy
+    val powerClick = {
+        powerControl?.let { requestPowerHaptic(it, starting) }
+        onClick()
+    }
     val targetFill = if (active) lerp(BlokirovkaColors.Card, BlokirovkaColors.Accent, 0.18f) else BlokirovkaColors.Card
     val targetFg = if (active) BlokirovkaColors.Accent else BlokirovkaColors.Text
     val fill by animateColorAsState(targetFill, tween(220), label = "auto_fill")
@@ -801,7 +839,10 @@ fun PcAutoPill(
         modifier = modifier
             .height(46.dp)
             .clip(RoundedCornerShape(999.dp))
-            .skinClickable(onClick = onClick),
+            .skinClickable(
+                haptic = if (starting) HapticAction.POWER_PRESS else HapticAction.TOGGLE_OFF,
+                onClick = powerClick,
+            ),
         shape = RoundedCornerShape(999.dp),
         color = fill,
     ) {
@@ -857,7 +898,7 @@ fun PcRepairPill(
         modifier = modifier
             .height(40.dp)
             .clip(RoundedCornerShape(999.dp))
-            .skinClickable(enabled = !busy, onClick = onClick),
+            .skinClickable(enabled = !busy, haptic = HapticAction.ACTION, onClick = onClick),
         shape = RoundedCornerShape(999.dp),
         color = Color(0xFF0E1015),
     ) {
@@ -949,7 +990,7 @@ fun PcChoicePill(
     Surface(
         modifier = modifier
             .clip(RoundedCornerShape(12.dp))
-            .skinClickable(onClick = onClick),
+            .skinClickable(haptic = HapticAction.SELECT, onClick = onClick),
         shape = RoundedCornerShape(12.dp),
         color = if (selected) Color(0xFF142E21) else BlokirovkaColors.BgRaised,
     ) {

@@ -11,7 +11,7 @@
     <img src="https://img.shields.io/badge/Desktop-v0.2.6-7EE0A4?style=for-the-badge&amp;labelColor=0F1116" alt="Desktop v0.2.6" />
   </a>
   &nbsp;
-  <a href="https://github.com/dyr00l/BLOKIROVKA/releases/download/android-v0.1.2/BLOKIROVKA-Android-0.1.2.apk">
+  <a href="https://github.com/dyr00l/BLOKIROVKA/releases/download/android-v0.1.3/BLOKIROVKA-Android-0.1.3.apk">
     <img src="https://img.shields.io/badge/Android-APK_Beta-7EE0A4?style=for-the-badge&amp;labelColor=0F1116" alt="Android APK Beta" />
   </a>
 </p>
@@ -57,7 +57,7 @@
 | :--- | :--- | :--- |
 | **Установщик (.exe)** | Мастер установки с ярлыками и автозапуском | [BLOKIROVKA-Setup.exe](https://github.com/dyr00l/BLOKIROVKA/releases/download/v0.2.6/BLOKIROVKA-Setup.exe) |
 | **Портативная (.zip)** | Распаковка в любую папку без установки | [BLOKIROVKA-Portable.zip](https://github.com/dyr00l/BLOKIROVKA/releases/download/v0.2.6/BLOKIROVKA-Portable.zip) |
-| **Android Beta (.apk)** | Бета для Android 8.0 и новее | [Android v0.1.2 APK](https://github.com/dyr00l/BLOKIROVKA/releases/download/android-v0.1.2/BLOKIROVKA-Android-0.1.2.apk) |
+| **Android Beta (.apk)** | Бета для Android 8.0 и новее | [Android v0.1.3 APK](https://github.com/dyr00l/BLOKIROVKA/releases/download/android-v0.1.3/BLOKIROVKA-Android-0.1.3.apk) |
 
 Обновления проверяются автоматически и устанавливаются в один клик прямо из приложения.
 

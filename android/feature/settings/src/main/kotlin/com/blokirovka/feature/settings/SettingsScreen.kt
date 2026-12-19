@@ -20,7 +20,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.pager.HorizontalPager
-import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
@@ -56,6 +55,9 @@ import com.blokirovka.core.model.NavBarStyle
 import com.blokirovka.core.ui.BlokirovkaCard
 import com.blokirovka.core.ui.BlokirovkaColors
 import com.blokirovka.core.ui.BlokirovkaScreenScaffold
+import com.blokirovka.core.ui.LocalDockInset
+import com.blokirovka.core.ui.rememberSessionPager
+import com.blokirovka.core.ui.BlokirovkaSwitch
 import com.blokirovka.core.ui.PcSubTabs
 import com.blokirovka.core.ui.PillButton
 import com.blokirovka.core.ui.ScreenHeader
@@ -69,6 +71,7 @@ fun SettingsScreen(
     onRequestAddQsTile: () -> Unit = {},
     vm: SettingsViewModel = koinViewModel(),
 ) {
+    val dockInset = LocalDockInset.current
     val cfg by vm.config.collectAsStateWithLifecycle()
     val snap by vm.snapshot.collectAsStateWithLifecycle()
     val lang = cfg.language
@@ -88,7 +91,7 @@ fun SettingsScreen(
         onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
     }
 
-    val pagerState = androidx.compose.foundation.pager.rememberPagerState(pageCount = { 2 })
+    val pagerState = rememberSessionPager(vm.settingsTab, 2) { vm.settingsTab = it }
     val scope = androidx.compose.runtime.rememberCoroutineScope()
 
     BlokirovkaScreenScaffold(
@@ -119,12 +122,11 @@ fun SettingsScreen(
 
             androidx.compose.foundation.pager.HorizontalPager(
                 state = pagerState,
-                beyondViewportPageCount = 1,
                 modifier = Modifier.weight(1f).fillMaxWidth(),
             ) { page ->
                 LazyColumn(
                     modifier = Modifier.fillMaxSize(),
-                    contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 2.dp, bottom = 16.dp),
+                    contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 2.dp, bottom = 16.dp + dockInset),
                     verticalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
                     if (page == 0) {
@@ -175,6 +177,66 @@ fun SettingsScreen(
                             ),
                             selected = cfg.navBarStyle,
                             onSelect = vm::setNavBarStyle,
+                        )
+                    }
+                }
+
+                item {
+                    BlokirovkaCard {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text(
+                                text = Str.pick(lang, "Виброотклик", "Haptic feedback"),
+                                modifier = Modifier.weight(1f),
+                                fontSize = 15.sp,
+                                fontWeight = FontWeight.SemiBold,
+                            )
+                            BlokirovkaSwitch(cfg.hapticsEnabled, vm::setHapticsEnabled)
+                        }
+                    }
+                }
+
+                item {
+                    BlokirovkaCard {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            StatusDot(
+                                if (snap.aiSmartDnsName != null) BlokirovkaColors.Ok
+                                else BlokirovkaColors.TextFaint,
+                            )
+                            Spacer(Modifier.width(8.dp))
+                            Text(
+                                text = Str.pick(lang, "AI без VPN (SmartDNS)", "AI without VPN (SmartDNS)"),
+                                fontSize = 15.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                color = BlokirovkaColors.Text,
+                            )
+                        }
+                        Spacer(Modifier.height(4.dp))
+                        val smartDns = snap.aiSmartDnsName
+                        Text(
+                            text = if (smartDns != null) {
+                                Str.pick(
+                                    lang,
+                                    "Активен: $smartDns — Gemini, ChatGPT, Claude, Grok без root",
+                                    "Active: $smartDns — Gemini, ChatGPT, Claude, Grok without root",
+                                )
+                            } else {
+                                Str.pick(
+                                    lang,
+                                    "Открывает Gemini, ChatGPT, Claude и Grok без root и без VPN (аналог Unlock AI).",
+                                    "Unlocks Gemini, ChatGPT, Claude and Grok without root or VPN (like Unlock AI).",
+                                )
+                            },
+                            fontSize = 12.5.sp,
+                            color = BlokirovkaColors.TextDim,
+                        )
+                        Spacer(Modifier.height(10.dp))
+                        SegmentedPillRow(
+                            items = listOf(
+                                true to Str.pick(lang, "Вкл", "On"),
+                                false to Str.pick(lang, "Выкл", "Off"),
+                            ),
+                            selected = cfg.aiSmartDnsEnabled,
+                            onSelect = vm::setAiSmartDnsEnabled,
                         )
                     }
                 }

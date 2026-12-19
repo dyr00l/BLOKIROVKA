@@ -760,7 +760,38 @@ object SubscriptionParser {
         subId: String?,
     ): ServerEntry {
         require(uuid.isNotEmpty()) { "vless: отсутствует UUID" }
-        require(q["type"] != "xhttp") { "XHTTP пока не поддерживается sing-box" }
+        if (q["type"] in setOf("xhttp", "splithttp")) {
+            val stream = buildJsonObject {
+                put("network", JsonPrimitive("xhttp"))
+                val security = q["security"] ?: "none"
+                require(security == "tls" || security == "none") { "Неизвестный режим защиты XHTTP" }
+                put("security", JsonPrimitive(security))
+                if (security == "tls") put("tlsSettings", buildJsonObject {
+                    put("serverName", JsonPrimitive(q["sni"] ?: q["host"] ?: host))
+                    put("fingerprint", JsonPrimitive(q["fp"] ?: "chrome"))
+                    (q["pcs"] ?: q["pinnedPeerCertSha256"])?.let { put("pinnedPeerCertSha256", JsonPrimitive(it)) }
+                    q["alpn"]?.let { values ->
+                        put("alpn", buildJsonArray { values.split(',').forEach { add(JsonPrimitive(it.trim())) } })
+                    }
+                })
+                put("xhttpSettings", buildJsonObject {
+                    put("path", JsonPrimitive(q["path"] ?: "/"))
+                    put("host", JsonPrimitive(q["host"].orEmpty()))
+                    put("mode", JsonPrimitive(q["mode"] ?: "auto"))
+                })
+            }
+            val outbound = buildJsonObject {
+                put("protocol", JsonPrimitive("vless"))
+                put("settings", buildJsonObject {
+                    put("address", JsonPrimitive(host))
+                    put("port", JsonPrimitive(port))
+                    put("id", JsonPrimitive(uuid))
+                    put("encryption", JsonPrimitive(q["encryption"] ?: "none"))
+                })
+                put("streamSettings", stream)
+            }
+            return makeEntry(name, Protocol.VLESS, host, port, rawLink, outbound, subId)
+        }
         val security = q["security"] ?: "none"
         val rawFlow = q["flow"]?.takeIf { it.isNotEmpty() }
         val flow = when {

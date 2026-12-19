@@ -28,7 +28,9 @@ import com.blokirovka.core.ui.BlokirovkaAuraHeader
 import com.blokirovka.core.ui.BlokirovkaBrandBar
 import com.blokirovka.core.ui.BlokirovkaColors
 import com.blokirovka.core.ui.BlokirovkaScreenScaffold
+import com.blokirovka.core.ui.LocalDockInset
 import com.blokirovka.core.ui.LucideGlyphs
+import com.blokirovka.core.ui.PowerControl
 import com.blokirovka.core.ui.PcAutoPill
 import com.blokirovka.core.ui.PcOverviewCard
 import com.blokirovka.core.ui.PcRepairPill
@@ -41,6 +43,7 @@ fun HomeScreen(
     onOpenVpnTab: () -> Unit,
     vm: HomeViewModel = koinViewModel(),
 ) {
+    val dockInset = LocalDockInset.current
     val cfg by vm.config.collectAsStateWithLifecycle()
     val snap by vm.snapshot.collectAsStateWithLifecycle()
     val lang = cfg.language
@@ -164,8 +167,8 @@ fun HomeScreen(
         Column(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(bottom = 62.dp)
                 .verticalScroll(rememberScrollState())
+                .padding(bottom = 62.dp + dockInset)
                 .padding(horizontal = 20.dp, vertical = 14.dp),
         ) {
             BlokirovkaBrandBar()
@@ -191,6 +194,7 @@ fun HomeScreen(
                     title = "VPN",
                     detail = vpnDetail,
                     state = snap.vpnState,
+                    powerControl = PowerControl.VPN,
                     iconGlyph = LucideGlyphs.GLOBE,
                     onToggle = {
                         vm.toggleVpnCard(
@@ -204,6 +208,7 @@ fun HomeScreen(
                     title = "Zapret",
                     detail = dpiDetail,
                     state = snap.dpiState,
+                    powerControl = PowerControl.ZAPRET,
                     iconGlyph = LucideGlyphs.SHIELD,
                     onToggle = { vm.toggleDpiCard(onRequestVpnStart) },
                 )
@@ -237,7 +242,7 @@ fun HomeScreen(
                 modifier = Modifier
                     .fillMaxWidth()
                     .align(Alignment.BottomCenter)
-                    .padding(bottom = 8.dp),
+                    .padding(bottom = 8.dp + dockInset),
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
                 PcRepairPill(

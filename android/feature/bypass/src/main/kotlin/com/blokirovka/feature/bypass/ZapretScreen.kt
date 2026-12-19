@@ -1,6 +1,5 @@
 package com.blokirovka.feature.bypass
 
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
@@ -11,16 +10,18 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -43,8 +44,11 @@ import com.blokirovka.core.model.SubState
 import com.blokirovka.core.ui.BlokirovkaCard
 import com.blokirovka.core.ui.BlokirovkaColors
 import com.blokirovka.core.ui.BlokirovkaScreenScaffold
+import com.blokirovka.core.ui.LocalDockInset
+import com.blokirovka.core.ui.rememberSessionPager
 import com.blokirovka.core.ui.LucideGlyphs
 import com.blokirovka.core.ui.LucideIcon
+import com.blokirovka.core.ui.PowerControl
 import com.blokirovka.core.ui.PcDarkActionButton
 import com.blokirovka.core.ui.PcHeroStage
 import com.blokirovka.core.ui.PcSubTabs
@@ -52,6 +56,7 @@ import com.blokirovka.core.ui.PillButton
 import com.blokirovka.core.ui.ScreenHeader
 import com.blokirovka.core.ui.Str
 import com.blokirovka.core.ui.skinClickable
+import com.blokirovka.core.ui.HapticAction
 import org.koin.androidx.compose.koinViewModel
 
 @OptIn(ExperimentalLayoutApi::class)
@@ -60,18 +65,17 @@ fun ZapretScreen(
     onRequestVpnStart: () -> Unit = {},
     vm: BypassViewModel = koinViewModel(),
 ) {
+    val dockInset = LocalDockInset.current
     val cfg by vm.config.collectAsStateWithLifecycle()
     val snap by vm.snapshot.collectAsStateWithLifecycle()
     val lang = cfg.language
     val isEn = Str.isEnglish(lang)
 
-    val pagerState = androidx.compose.foundation.pager.rememberPagerState(pageCount = { 3 })
+    val pagerState = rememberSessionPager(vm.zapretTab, 3) { vm.zapretTab = it }
     val scope = androidx.compose.runtime.rememberCoroutineScope()
-    var customArgsInput by remember(cfg.dpiCustomArgs) { mutableStateOf(cfg.dpiCustomArgs) }
+    var customArgsInput by rememberSaveable(cfg.dpiCustomArgs) { mutableStateOf(cfg.dpiCustomArgs) }
     var newDomainInput by remember { mutableStateOf("") }
     var domainSearch by remember { mutableStateOf("") }
-
-    LaunchedEffect(cfg.dpiCustomArgs) { customArgsInput = cfg.dpiCustomArgs }
 
     val effectivePresetId = if (snap.dpiState == SubState.RUNNING && snap.activeDpiPreset != null) {
         snap.activeDpiPreset!!
@@ -128,12 +132,11 @@ fun ZapretScreen(
 
             androidx.compose.foundation.pager.HorizontalPager(
                 state = pagerState,
-                beyondViewportPageCount = 1,
                 modifier = Modifier.weight(1f).fillMaxWidth(),
             ) { page ->
                 LazyColumn(
                     modifier = Modifier.fillMaxSize(),
-                    contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 2.dp, bottom = 16.dp),
+                    contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 2.dp, bottom = 16.dp + dockInset),
                     verticalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
                     when (page) {
@@ -154,6 +157,7 @@ fun ZapretScreen(
                         }
                         PcHeroStage(
                             state = snap.dpiState,
+                            powerControl = PowerControl.ZAPRET,
                             title = heroTitle,
                             subtitle = heroSub,
                             subtitleGlyph = if (heroSub != null) LucideGlyphs.SHIELD else null,
@@ -172,95 +176,54 @@ fun ZapretScreen(
                     }
 
                     item {
-                        BlokirovkaCard {
-                            Text(
-                                text = Str.pick(lang, "Профили", "Profiles"),
-                                fontSize = 15.sp,
-                                fontWeight = FontWeight.SemiBold,
-                                color = BlokirovkaColors.Text,
-                            )
-                            Spacer(Modifier.height(10.dp))
-                            val rows = DpiPresets.all.chunked(2)
-                            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                                for (pair in rows) {
+                        Text(
+                            text = Str.pick(lang, "Профили", "Profiles"),
+                            fontSize = 15.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            color = BlokirovkaColors.Text,
+                        )
+                    }
+
+                    val rows = DpiPresets.all.chunked(2)
+                    items(rows, key = { it.first().id }) { pair ->
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            for (preset in pair) {
+                                val selected = effectivePresetId == preset.id
+                                val ms = snap.dpiProbeResults[preset.id]
+                                Surface(
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .clip(RoundedCornerShape(12.dp))
+                                        .skinClickable(haptic = HapticAction.SELECT) { vm.selectDpiPreset(preset.id) },
+                                    shape = RoundedCornerShape(12.dp),
+                                    color = if (selected) BlokirovkaColors.ActiveCard else BlokirovkaColors.BgRaised,
+                                ) {
                                     Row(
-                                        modifier = Modifier.fillMaxWidth(),
-                                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                        modifier = Modifier.heightIn(min = 48.dp)
+                                            .padding(horizontal = 10.dp, vertical = 6.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
                                     ) {
-                                        for (preset in pair) {
-                                            val selected = effectivePresetId == preset.id
-                                            val ms = snap.dpiProbeResults[preset.id]
-                                            val fill = if (selected) BlokirovkaColors.ActiveCard else BlokirovkaColors.BgRaised
-                                            Surface(
-                                                modifier = Modifier
-                                                    .weight(1f)
-                                                    .clip(RoundedCornerShape(12.dp))
-                                                    .skinClickable { vm.selectDpiPreset(preset.id) },
-                                                shape = RoundedCornerShape(12.dp),
-                                                color = fill,
-                                            ) {
-                                                Column(
-                                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
-                                                ) {
-                                                    Row(
-                                                        modifier = Modifier.fillMaxWidth(),
-                                                        verticalAlignment = Alignment.CenterVertically,
-                                                        horizontalArrangement = Arrangement.SpaceBetween,
-                                                    ) {
-                                                        Text(
-                                                            text = if (isEn) preset.nameEn else preset.nameRu,
-                                                            fontSize = 13.sp,
-                                                            fontWeight = FontWeight.Medium,
-                                                            color = if (selected) BlokirovkaColors.Ok else BlokirovkaColors.TextDim,
-                                                            maxLines = 1,
-                                                            overflow = TextOverflow.Ellipsis,
-                                                            modifier = Modifier.weight(1f),
-                                                        )
-                                                        if (ms != null) {
-                                                            Spacer(Modifier.width(4.dp))
-                                                            Text(
-                                                                text = "${ms}мс",
-                                                                fontSize = 10.5.sp,
-                                                                color = BlokirovkaColors.Ok,
-                                                            )
-                                                        }
-                                                    }
-                                                    Spacer(Modifier.height(2.dp))
-                                                    Text(
-                                                        text = if (isEn) preset.descriptionEn else preset.descriptionRu,
-                                                        fontSize = 11.sp,
-                                                        color = BlokirovkaColors.TextFaint,
-                                                        maxLines = 2,
-                                                        overflow = TextOverflow.Ellipsis,
-                                                    )
-                                                }
-                                            }
-                                        }
-                                        if (pair.size == 1) {
-                                            Spacer(Modifier.weight(1f))
+                                        Text(
+                                            text = if (isEn) preset.nameEn else preset.nameRu,
+                                            fontSize = 12.sp,
+                                            fontWeight = FontWeight.Medium,
+                                            color = if (selected) BlokirovkaColors.Ok else BlokirovkaColors.TextDim,
+                                            maxLines = 2,
+                                            overflow = TextOverflow.Ellipsis,
+                                            modifier = Modifier.weight(1f),
+                                        )
+                                        if (ms != null) {
+                                            Spacer(Modifier.width(4.dp))
+                                            Text(
+                                                text = "$ms ${Str.pick(lang, "мс", "ms")}",
+                                                fontSize = 10.5.sp,
+                                                color = BlokirovkaColors.Ok,
+                                            )
                                         }
                                     }
                                 }
                             }
-
-                            if (effectivePresetId == DpiPresets.CUSTOM_ID) {
-                                Spacer(Modifier.height(12.dp))
-                                OutlinedTextField(
-                                    value = customArgsInput,
-                                    onValueChange = { customArgsInput = it },
-                                    modifier = Modifier.fillMaxWidth(),
-                                    singleLine = true,
-                                    label = { Text(Str.pick(lang, "Аргументы ciadpi", "ciadpi flags")) },
-                                    placeholder = { Text("-r-8+se -d1") },
-                                )
-                                Spacer(Modifier.height(8.dp))
-                                PillButton(
-                                    text = Str.pick(lang, "Применить аргументы", "Apply flags"),
-                                    primary = false,
-                                    onClick = { vm.setDpiCustomArgs(customArgsInput) },
-                                    modifier = Modifier.fillMaxWidth(),
-                                )
-                            }
+                            if (pair.size == 1) Spacer(Modifier.weight(1f))
                         }
                     }
                 }
@@ -290,7 +253,7 @@ fun ZapretScreen(
                                     onValueChange = { newDomainInput = it },
                                     singleLine = true,
                                     modifier = Modifier.weight(1f),
-                                    label = { Text("youtube.com, discord.com") },
+                                    label = { Text(Str.pick(lang, "Домен", "Domain")) },
                                 )
                                 PillButton(
                                     text = Str.pick(lang, "Добавить", "Add"),
@@ -350,7 +313,7 @@ fun ZapretScreen(
                                         Surface(
                                             shape = RoundedCornerShape(10.dp),
                                             color = BlokirovkaColors.BgRaised,
-                                            modifier = Modifier.clickable { vm.removeDpiDomain(dom) },
+                                            modifier = Modifier.skinClickable(haptic = HapticAction.ACTION) { vm.removeDpiDomain(dom) },
                                         ) {
                                             Row(
                                                 modifier = Modifier.padding(horizontal = 9.dp, vertical = 5.dp),
@@ -390,22 +353,16 @@ fun ZapretScreen(
                             Spacer(Modifier.height(10.dp))
                             OutlinedTextField(
                                 value = customArgsInput,
-                                onValueChange = { customArgsInput = it },
+                                onValueChange = {
+                                    customArgsInput = it
+                                    vm.setDpiCustomArgs(it)
+                                },
                                 singleLine = true,
                                 modifier = Modifier.fillMaxWidth(),
-                                label = { Text("ciadpi") },
+                                label = { Text(Str.pick(lang, "Аргументы", "Flags")) },
                                 placeholder = { Text("-r-8+se -d1") },
                             )
-                            Spacer(Modifier.height(10.dp))
-                            PillButton(
-                                text = Str.pick(lang, "Сохранить и выбрать", "Save & select"),
-                                primary = false,
-                                onClick = {
-                                    vm.setDpiCustomArgs(customArgsInput)
-                                    vm.selectDpiPreset(DpiPresets.CUSTOM_ID)
-                                },
-                                modifier = Modifier.fillMaxWidth(),
-                            )
+
                         }
                     }
 

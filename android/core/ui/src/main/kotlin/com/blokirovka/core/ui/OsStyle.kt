@@ -49,6 +49,7 @@ fun skinCardRadius(skin: UiSkin): Dp = when (skin) {
 
 fun Modifier.skinClickable(
     enabled: Boolean = true,
+    haptic: HapticAction = HapticAction.TAP,
     onClick: () -> Unit,
 ): Modifier = composed {
     val src = remember { MutableInteractionSource() }
@@ -58,7 +59,7 @@ fun Modifier.skinClickable(
             interactionSource = src,
             indication = ripple(),
             enabled = enabled,
-            onClick = onClick,
+            onClick = hapticCallback(haptic, onClick),
         )
 }
 

@@ -22,10 +22,12 @@ import android.os.ParcelFileDescriptor
 import androidx.core.app.NotificationCompat
 import com.blokirovka.core.data.ConfigStore
 import com.blokirovka.core.model.AppConfig
+import com.blokirovka.core.model.ServerEntry
 import com.blokirovka.core.model.isWhitelist
 import com.blokirovka.core.model.DpiPresets
 import com.blokirovka.core.model.EngineSnapshot
 import com.blokirovka.core.model.SubState
+import com.blokirovka.core.model.VpnMode
 import hev.htproxy.TProxyService
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -87,6 +89,7 @@ class BlokirovkaVpnService : VpnService() {
 
     private lateinit var configStore: ConfigStore
     private var tunFd: ParcelFileDescriptor? = null
+    private var xhttpBridge: XhttpBridge? = null
     private var singBoxProcess: Process? = null
     private var lastSingBoxConfigFile: File? = null
     private var byeDpiRunner: ByeDpiRunner? = null
@@ -98,10 +101,20 @@ class BlokirovkaVpnService : VpnService() {
     private var tgWsServer: TgWsProxyServer? = null
     private var statsJob: Job? = null
     private var healthJob: Job? = null
+    private var wifiAudioRoute: Pair<Network, String>? = null
+    private var wifiAudioBridge: XhttpBridge? = null
+    private var serviceNetwork: Network? = null
+    private var serviceRoutes: Map<ServiceRoute, String> = emptyMap()
+    private var serviceProbeNetwork: Network? = null
+    private val serviceFailures = mutableMapOf<ServiceRoute, Int>()
+    private val serviceBridges = mutableMapOf<String, XhttpBridge>()
+    @Volatile private var wifiTelegramVpnFirst = false
     @Volatile private var mobileVpnServices: Set<String> = emptySet()
     @Volatile private var mobileServerId: String? = null
-    @Volatile private var mobileServerNetwork: Network? = null
+    @Volatile private var lastWorkingMobileId: String? = null
     private var mobileSelectionJob: Job? = null
+    private var lastPartialSearchMs = -90_000L
+    private var lastMobileSelection: Pair<Network, Long>? = null
     private var tunShape: Triple<Boolean, Boolean, List<String>>? = null
     private var probeJob: Job? = null
     private var networkDebounceJob: Job? = null
@@ -131,6 +144,12 @@ class BlokirovkaVpnService : VpnService() {
 
     @Volatile
     private var activeSystemDnsIp: String = "77.88.8.8"
+
+    @Volatile
+    private var cachedSmartDns: Triple<Network?, Long, SmartDnsRoute?>? = null
+
+    @Volatile
+    private var activeSmartDns: SmartDnsRoute? = null
 
     @Volatile
     private var snapshot = EngineSnapshot()
@@ -215,6 +234,11 @@ class BlokirovkaVpnService : VpnService() {
     private suspend fun reloadEngineLocked() {
         if (snapshot.running) {
             val cfg = configStore.current()
+            if (appliedConfig != null && appliedConfig?.selectedServerId != cfg.selectedServerId) {
+                mobileServerId = null
+                lastMobileSelection = null
+                lastWorkingMobileId = null
+            }
             if (reloadVpnRoute(cfg)) return
             TgWsRouting.clearRouteCache()
             promoteToForeground("Переподключение BLOKIROVKA...")
@@ -243,23 +267,30 @@ class BlokirovkaVpnService : VpnService() {
      * При смене сети или топологии нужен полный перезапуск.
      */
     private suspend fun reloadVpnRoute(cfg: AppConfig): Boolean {
-        if (mobileVpnServices.isNotEmpty()) return false
+        if (serviceRoutes.isNotEmpty() || wifiAudioRoute != null || mobileVpnServices.isNotEmpty() || xhttpBridge != null || cfg.resolveServer()?.usesXhttp == true) return false
         val old = appliedConfig ?: return false
         val previous = singBoxProcess ?: return false
         val file = lastSingBoxConfigFile ?: return false
         val dpiPort = byeDpiRunner?.port ?: return false
         val preset = activeDpiPresetId ?: return false
-        if (cfg == old || tunFd == null || !previous.isAlive || activeSystemDnsIp != resolveSystemDnsIpv4() ||
+        if (cfg == old || tunFd == null || desiredTunShape(cfg) != tunShape ||
+            !previous.isAlive || activeSystemDnsIp != resolveSystemDnsIpv4() ||
             preset != cfg.effectiveDpiPreset(currentNetworkKey)) return false
         if (cfg.copy(vpnEnabled = old.vpnEnabled, vpnMode = old.vpnMode, selectedServerId = old.selectedServerId,
                 autoMode = old.autoMode, servers = old.servers, splitDomains = old.splitDomains) != old) return false
 
         val selected = cfg.resolveServer()
+        val usesSmartDns = cfg.aiSmartDnsEnabled &&
+            !(cfg.vpnEnabled && selected != null && cfg.vpnMode == VpnMode.FULL)
+        val usedSmartDns = old.aiSmartDnsEnabled &&
+            !(old.vpnEnabled && old.resolveServer() != null && old.vpnMode == VpnMode.FULL)
+        // Режим SmartDNS меняется вместе с конфигурацией и индикатором.
+        if (usesSmartDns != usedSmartDns) return false
         val mobile = currentNetworkKey == "mobile"
         val mobileTelegram = usesMobileTelegramVpn(cfg, selected != null)
         val server = selected.takeIf { cfg.vpnEnabled || mobileTelegram }
-        val telegramRoute = mobileTelegram
-        if (cfg.tgwsEnabled && telegramRoute != activeTelegramRoute) return false
+        val telegramRoute = mobileTelegram || usesTelegramVpnFallback(cfg, server != null)
+        if (cfg.tgwsEnabled && mobileTelegram != activeMobileTgVpn) return false
         val reserve = if (server != null && cfg.autoMode && cfg.vpnEnabled) findFreeLocalPort() else null
         val relay = DpiFallback(dpiPort, reserve)
         val directRelay = reserve?.let { DpiFallback(null, it) }
@@ -272,7 +303,8 @@ class BlokirovkaVpnService : VpnService() {
         val next = SingBoxConfigBuilder.build(cfg, server, activeSingBoxPort, dpiPort,
             activeSystemDnsIp, log.absolutePath, routeTelegramViaVpn = telegramRoute,
             forceEnableProxy = mobileTelegram, dpiPresetId = preset,
-            fallbackPort = relay.port, reservePort = reserve, directFirstPort = directRelay?.port)
+            fallbackPort = relay.port, reservePort = reserve, directFirstPort = directRelay?.port,
+            aiSmartDnsIp = activeSmartDns?.proxyIp.takeIf { usesSmartDns })
         val previousVpnState = snapshot.vpnState
         if (server != null && cfg.vpnEnabled && previousVpnState == SubState.OFF) {
             updateSnapshot { it.copy(vpnState = SubState.STARTING) }
@@ -326,14 +358,32 @@ class BlokirovkaVpnService : VpnService() {
     private fun desiredTunShape(cfg: AppConfig): Triple<Boolean, Boolean, List<String>>? {
         val server = cfg.resolveServer()
         val upstream = server != null && cfg.vpnEnabled
-        if (!upstream && !cfg.dpiEnabled) return null
+        if (!upstream && !cfg.dpiEnabled && !cfg.aiSmartDnsEnabled) return null
         return Triple(cfg.dpiEnabled || tunShape?.first == true,
-            cfg.tgwsEnabled && !usesMobileTelegramVpn(cfg, server != null), cfg.excludedPackages)
+            cfg.tgwsEnabled && !usesMobileTelegramVpn(cfg, server != null) &&
+                !usesTelegramVpnFallback(cfg, server != null), cfg.excludedPackages)
+    }
+
+    private suspend fun resolveSmartDns(cfg: AppConfig, needVpn: Boolean): SmartDnsRoute? {
+        if (!cfg.aiSmartDnsEnabled || (needVpn && cfg.vpnMode == VpnMode.FULL)) return null
+        val network = lastPrimaryNetwork ?: findPrimaryNonVpnNetwork()
+        val now = android.os.SystemClock.elapsedRealtime()
+        val cached = cachedSmartDns
+        if (cached != null && cached.first == network) {
+            val lifetime = if (cached.third == null) 15_000L else 10 * 60_000L
+            if (now - cached.second < lifetime) return cached.third
+        }
+        val route = SmartDnsProber.probeBest(network, ::appendLog)
+        cachedSmartDns = Triple(network, android.os.SystemClock.elapsedRealtime(), route)
+        return route
     }
 
     private fun usesMobileTelegramVpn(cfg: AppConfig, hasServer: Boolean): Boolean =
         currentNetworkKey == "mobile" && cfg.autoMode && cfg.vpnEnabled &&
             cfg.tgwsEnabled && cfg.autoVpnTelegramOnMobile && hasServer
+
+    private fun usesTelegramVpnFallback(cfg: AppConfig, hasServer: Boolean): Boolean =
+        cfg.vpnEnabled && cfg.tgwsEnabled && cfg.tgwsUseVpnFallback && hasServer
 
     private fun diagnoseLocalRoute(): String? {
         val network = lastPrimaryNetwork ?: findPrimaryNonVpnNetwork()
@@ -345,8 +395,17 @@ class BlokirovkaVpnService : VpnService() {
     }
 
     private suspend fun repairEngine() {
+        val cfg = configStore.current()
+        val mobileNetwork = lastPrimaryNetwork
+        if (snapshot.running && currentNetworkKey == "mobile" && mobileNetwork != null &&
+            cfg.autoMode && cfg.vpnEnabled && cfg.autoCandidates().size > 1
+        ) {
+            selectMobileServer(mobileNetwork, tryAnother = true)
+            return
+        }
         if (!repairMutex.tryLock()) return
         try {
+            cachedSmartDns = null
             engineMutex.withLock {
                 updateSnapshot { it.copy(repairing = true, repairResult = null, repairFailed = false,
                     probeStatus = "Проверяю YouTube и Discord…") }
@@ -398,9 +457,113 @@ class BlokirovkaVpnService : VpnService() {
         }
     }
 
+    private suspend fun checkWifiAudio() {
+        val cfg = appliedConfig ?: return
+        if (currentNetworkKey != "wifi" || !snapshot.running || !cfg.autoMode || !cfg.vpnEnabled ||
+            cfg.vpnMode != VpnMode.SPLIT || !cfg.dpiEnabled || activeSingBoxPort == 0) return
+        val network = lastPrimaryNetwork ?: findPrimaryNonVpnNetwork() ?: return
+        val port = activeSingBoxPort
+        val proxy = java.net.Proxy(java.net.Proxy.Type.HTTP, java.net.InetSocketAddress("127.0.0.1", port))
+        if (ServerProber.probeSoundCloud(proxy) &&
+            (wifiAudioRoute != null || ServerProber.checkSoundCloudPage(proxy))) return
+        val previous = wifiAudioRoute?.takeIf { it.first == network }?.second
+        val candidates = cfg.autoCandidates().filter { it.id != previous && it.protocol.scheme != "wireguard" }
+            .sortedWith(compareByDescending<ServerEntry> { it.id == lastWorkingMobileId }
+                .thenByDescending { it.usesXhttp }.thenByDescending { it.id == cfg.resolveServer()?.id })
+        suspend fun findAudioServer(servers: List<ServerEntry>): ServerEntry? {
+            if (servers.isEmpty()) return null
+            return ServerProber.pickMobileServer(
+                File(applicationInfo.nativeLibraryDir), cacheDir, servers, null, resolveSystemDnsIpv4(network),
+                ServerProber.MobileReachability(false, true), allowEqual = false, onSummary = ::appendLog,
+            )
+        }
+        // Быстрый ответ API другого узла не означает, что он отдаёт аудио.
+        val preferred = candidates.firstOrNull { it.id == lastWorkingMobileId }
+            ?: candidates.firstOrNull { it.usesXhttp }
+        val winner = findAudioServer(listOfNotNull(preferred))
+            ?: findAudioServer(candidates.filterNot { it.id == preferred?.id }) ?: return
+        serviceScope.launch {
+            engineMutex.withLock {
+                if (network != lastPrimaryNetwork || port != activeSingBoxPort || !snapshot.running ||
+                    currentNetworkKey != "wifi" || cfg != appliedConfig || cfg != configStore.current()) return@withLock
+                wifiAudioRoute = network to winner.id
+                appendLog("Wi-Fi: SoundCloud зависает, перевожу его на проверенный узел ${winner.name}")
+                reloadEngineLocked()
+            }
+        }
+    }
+
+    private suspend fun checkServiceRoutes() {
+        val cfg = appliedConfig ?: return
+        val network = lastPrimaryNetwork ?: findPrimaryNonVpnNetwork() ?: return
+        val port = activeSingBoxPort
+        if (!snapshot.running || !cfg.autoMode || !cfg.vpnEnabled || cfg.vpnMode != VpnMode.SPLIT || port == 0) return
+        if (currentNetworkKey !in setOf("wifi", "mobile")) return
+        val wifi = currentNetworkKey == "wifi"
+        val dc = tgWsServer?.lastProductionDc ?: 2
+        val telegram = wifi && cfg.tgwsEnabled && cfg.tgwsUseVpnFallback
+        val services = ServiceRoute.entries.filter { it != ServiceRoute.TELEGRAM || telegram }
+        val checks = kotlinx.coroutines.coroutineScope {
+            services.map { service ->
+                async { service to ServerProber.checkService(port, service, dc) }
+            }.awaitAll().toMap()
+        }
+        val active = cfg.servers.firstOrNull { it.id == mobileServerId } ?: cfg.resolveServer()
+        val candidates = cfg.autoCandidates().filter { it.protocol.scheme != "wireguard" }
+            .sortedWith(compareByDescending<ServerEntry> { it.id == lastWorkingMobileId }
+                .thenByDescending { it.usesXhttp }.thenByDescending { it.id == active?.id })
+        if (serviceProbeNetwork != network) {
+            serviceProbeNetwork = network
+            serviceFailures.clear()
+        }
+        val found = linkedMapOf<ServiceRoute, String>()
+        for ((service, ok) in checks) {
+            if (network != lastPrimaryNetwork || port != activeSingBoxPort) return
+            val previous = serviceRoutes[service]
+            // На Wi-Fi прямой маршрут Spotify мог обрываться после начала трека.
+            val needsSpotifyRoute = wifi && service == ServiceRoute.SPOTIFY && previous == null
+            if (ok && !needsSpotifyRoute) {
+                serviceFailures.remove(service)
+                continue
+            }
+            val failures = (serviceFailures[service] ?: 0) + 1
+            serviceFailures[service] = failures
+            if (previous != null && failures < 2) continue
+            val winner = ServerProber.findServiceServer(File(applicationInfo.nativeLibraryDir), cacheDir,
+                candidates.filter { it.id != previous }, service, dc, resolveSystemDnsIpv4(network))
+            if (winner != null) found[service] = winner.id
+        }
+        serviceScope.launch {
+            engineMutex.withLock {
+                if (network != lastPrimaryNetwork || port != activeSingBoxPort || !snapshot.running ||
+                    cfg != appliedConfig || cfg != configStore.current()) return@withLock
+                val preferVpn = telegram && (checks[ServiceRoute.TELEGRAM] == true ||
+                    ServiceRoute.TELEGRAM in found || (wifiTelegramVpnFirst && (serviceFailures[ServiceRoute.TELEGRAM] ?: 0) < 2))
+                val routeChanged = wifiTelegramVpnFirst != preferVpn
+                wifiTelegramVpnFirst = preferVpn
+                if (found.isNotEmpty()) {
+                    serviceNetwork = network
+                    serviceRoutes = serviceRoutes + found
+                    found.keys.forEach { serviceFailures.remove(it) }
+                    appendLog("Авто: проверенные VPN-маршруты для ${found.keys.joinToString { it.name }}")
+                    reloadEngineLocked()
+                }
+                if (routeChanged) tgWsServer?.reconnectClients()
+            }
+        }
+    }
+
     private fun startHealthMonitor() {
         healthJob?.cancel()
         healthJob = serviceScope.launch {
+            launch {
+                delay(750)
+                while (isActive) {
+                    checkServiceRoutes()
+                    delay(30_000)
+                }
+            }
+            if (wifiAudioRoute == null) checkWifiAudio()
             var previousFailures = emptySet<String>()
             var checkedNetwork: Network? = null
             var checkedPort = 0
@@ -412,6 +575,7 @@ class BlokirovkaVpnService : VpnService() {
                 val port = activeSingBoxPort
                 val network = lastPrimaryNetwork
                 if (currentNetworkKey == "mobile" && network != null) selectMobileServer(network)
+                if (currentNetworkKey == "wifi") checkWifiAudio()
                 val unavailable = checkMediaRoutes()
                 if (!snapshot.running || snapshot.repairing || port != activeSingBoxPort || network != lastPrimaryNetwork) continue
                 if (checkedNetwork != network || checkedPort != port) {
@@ -436,7 +600,7 @@ class BlokirovkaVpnService : VpnService() {
                     }
                 }
                 if (unavailable.isEmpty()) {
-                    if (lastReport.isNotEmpty()) appendLog("Доступ к YouTube и Discord восстановлен")
+                    if (lastReport.isNotEmpty()) appendLog("Доступ восстановлен: ${lastReport.joinToString()}")
                     lastReport = emptyList()
                     updateSnapshot { it.copy(lastCheckedAtMs = System.currentTimeMillis(), healthWarning = null) }
                 } else if (confirmed.isNotEmpty() && confirmed.toList() != lastReport) {
@@ -449,39 +613,64 @@ class BlokirovkaVpnService : VpnService() {
         }
     }
 
-    private fun selectMobileServer(network: Network) {
-        if (mobileSelectionJob?.isActive == true) return
+    private fun selectMobileServer(network: Network, tryAnother: Boolean = false) {
+        if (mobileSelectionJob?.isActive == true) {
+            if (tryAnother) appendLog("Мобильная сеть: подбор VPN-узла уже идёт")
+            return
+        }
+        val now = android.os.SystemClock.elapsedRealtime()
+        if (!tryAnother && lastMobileSelection?.let { it.first == network && now - it.second < 15_000L } == true) return
         mobileSelectionJob = serviceScope.launch {
             val cfg = configStore.current()
-            if (!cfg.autoMode || !cfg.vpnEnabled) return@launch
+            if (!cfg.autoMode || !cfg.vpnEnabled || network != (lastPrimaryNetwork ?: findPrimaryNonVpnNetwork())) return@launch
+            lastMobileSelection = network to now
             val current = cfg.servers.firstOrNull { it.id == mobileServerId } ?: cfg.resolveServer()
             val port = activeSingBoxPort
-            val telegramDc = tgWsServer?.lastProductionDc ?: 2
-            if (port > 0 && activeTelegramRoute) {
-                if (ServerProber.probeTelegram(port, telegramDc)) return@launch
-                // Один потерянный ответ не повод переключать рабочее соединение.
-                if (mobileServerNetwork == network && ServerProber.probeTelegram(port, telegramDc)) return@launch
-            }
-            val candidates = (listOfNotNull(current) + cfg.autoCandidates()
-                .sortedWith(compareBy({ it.isWhitelist }, { it.pingMs ?: Int.MAX_VALUE }))).distinctBy { it.id }
+            val telegramDc = (tgWsServer?.lastProductionDc ?: 2).takeIf { activeTelegramRoute }
+            val candidates = cfg.autoCandidates().filter { it.id != current?.id }
+                .sortedWith(compareByDescending<ServerEntry> { it.id == lastWorkingMobileId }
+                    .thenByDescending { it.isWhitelist }.thenBy { it.pingMs ?: Int.MAX_VALUE })
             if (candidates.isEmpty()) return@launch
-            ServerProber.firstWorkingMobileServer(File(applicationInfo.nativeLibraryDir), cacheDir, candidates, telegramDc) { winner ->
-                engineMutex.withLock {
-                    if (currentNetworkKey != "mobile" || network != lastPrimaryNetwork || !snapshot.running) return@withLock
-                    val latest = configStore.current()
-                    if (!latest.autoMode || !latest.vpnEnabled || latest.selectedServerId != cfg.selectedServerId ||
-                        latest.servers.none { it.id == winner.id && it.outboundJson == winner.outboundJson }) return@withLock
-                    mobileServerNetwork = network
-                    if (winner.id == current?.id && activeVpnUpstream) return@withLock
-                    mobileServerId = winner.id
-                    appendLog("Мобильная сеть: проверен рабочий VPN-узел ${winner.name}")
-                    reloadEngineLocked()
+            val currentReachability = if (port > 0 && activeVpnUpstream) {
+                val first = ServerProber.probeMobile(port, telegramDc)
+                if (first.complete && !tryAnother) return@launch
+                if (first.complete || tryAnother) first else {
+                    val retry = ServerProber.probeMobile(port, telegramDc)
+                    ServerProber.MobileReachability(first.soundCloud || retry.soundCloud, first.telegram || retry.telegram)
                 }
+            } else ServerProber.MobileReachability(soundCloud = false, telegram = telegramDc == null)
+            if (currentReachability.complete && !tryAnother) return@launch
+            if (currentReachability.soundCloud && current?.id == lastWorkingMobileId && !tryAnother) {
+                // Не запускаем массовую проверку каждые 15 секунд при сбое одного DC.
+                if (now - lastPartialSearchMs < 90_000L) return@launch
+                lastPartialSearchMs = now
+            }
+            if (network != lastPrimaryNetwork) return@launch
+            appendLog("Мобильная сеть: проверяю другие VPN-узлы (${candidates.size})")
+            val winner = ServerProber.pickMobileServer(
+                File(applicationInfo.nativeLibraryDir), cacheDir, candidates, telegramDc, resolveSystemDnsIpv4(network),
+                currentReachability, allowEqual = tryAnother, onSummary = ::appendLog,
+            )
+            engineMutex.withLock {
+                if (currentNetworkKey != "mobile" || network != lastPrimaryNetwork || !snapshot.running) return@withLock
+                val latest = configStore.current()
+                if (!latest.autoMode || !latest.vpnEnabled || latest.selectedServerId != cfg.selectedServerId) return@withLock
+                if (winner == null) {
+                    appendLog("Мобильная сеть: ни один запасной VPN-узел не прошёл проверку")
+                    return@withLock
+                }
+                if (latest.servers.none { it.id == winner.id && it.outboundJson == winner.outboundJson }) return@withLock
+                lastPartialSearchMs = android.os.SystemClock.elapsedRealtime()
+                lastWorkingMobileId = winner.id
+                mobileServerId = winner.id
+                appendLog("Мобильная сеть: проверен рабочий VPN-узел ${winner.name}")
+                reloadEngineLocked()
             }
         }
     }
 
     private suspend fun checkMediaRoutes(): List<String> = kotlinx.coroutines.coroutineScope {
+        val audioCheck = async(Dispatchers.IO) { checkSoundCloudAudioRoute() }
         val port = activeSingBoxPort
         val network = lastPrimaryNetwork ?: findPrimaryNonVpnNetwork()
         mapOf("YouTube" to ("https://www.youtube.com/generate_204" to 204),
@@ -508,7 +697,14 @@ class BlokirovkaVpnService : VpnService() {
                 }.getOrDefault(false)
                 name.takeUnless { ok }
             }
-        }.awaitAll().filterNotNull()
+        }.awaitAll().filterNotNull() + listOfNotNull("SoundCloud".takeUnless { audioCheck.await() })
+    }
+
+    private suspend fun checkSoundCloudAudioRoute(): Boolean {
+        val port = activeSingBoxPort
+        if (currentNetworkKey != "mobile" || port <= 0) return true
+        val proxy = java.net.Proxy(java.net.Proxy.Type.HTTP, java.net.InetSocketAddress("127.0.0.1", port))
+        return ServerProber.probeSoundCloud(proxy)
     }
 
     private suspend fun startEngine() = engineMutex.withLock {
@@ -529,20 +725,28 @@ class BlokirovkaVpnService : VpnService() {
         if (!isMobile || !cfg.autoMode || !cfg.vpnEnabled) {
             mobileVpnServices = emptySet()
             mobileServerId = null
-            mobileServerNetwork = null
+            if (!cfg.autoMode || !cfg.vpnEnabled) lastWorkingMobileId = null
+        } else {
+            // Лента и подписанные аудиопотоки могут отказывать, хотя публичная
+            // проба CDN отвечает. На мобильной сети ведём весь SoundCloud через VPN.
+            mobileVpnServices = mobileVpnServices + "SoundCloud"
+            if (mobileServerId == null && lastWorkingMobileId != null) {
+                mobileServerId = cfg.autoCandidates().firstOrNull { it.id == lastWorkingMobileId }?.id
+            }
         }
         val server = cfg.servers.firstOrNull { it.id == mobileServerId } ?: cfg.resolveServer()
         val needVpn = cfg.vpnEnabled && server != null
         val autoMobileTgVpn = usesMobileTelegramVpn(cfg, server != null)
-        val routeTgViaVpn = autoMobileTgVpn
+        val routeTgViaVpn = autoMobileTgVpn || usesTelegramVpnFallback(cfg, needVpn)
         val needDpi = cfg.dpiEnabled
         val needTgws = cfg.tgwsEnabled
+        val needAiSmartDns = cfg.aiSmartDnsEnabled && !(needVpn && cfg.vpnMode == VpnMode.FULL)
         val nextTunShape = desiredTunShape(cfg)
         activeMobileTgVpn = autoMobileTgVpn
         activeTelegramRoute = routeTgViaVpn
         activeVpnUpstream = needVpn
 
-        if (!needVpn && !needDpi && !needTgws) {
+        if (!needVpn && !needDpi && !needTgws && !needAiSmartDns) {
             updateSnapshot {
                 it.copy(
                     running = false,
@@ -609,7 +813,17 @@ class BlokirovkaVpnService : VpnService() {
 
             var sbPort = 0
             val sbLogFile = File(filesDir, "sing-box.log").apply { writeText("") }
-            if (needVpn || needDpi) {
+            if (needAiSmartDns) {
+                val privateDnsMode = runCatching {
+                    android.provider.Settings.Global.getString(contentResolver, "private_dns_mode")
+                }.getOrNull()
+                if (privateDnsMode == "hostname") {
+                    appendLog("Внимание: в Android включён ручной Частный DNS — отключите его для стабильной работы SmartDNS и Gemini")
+                }
+            }
+            val smartDns = resolveSmartDns(cfg, needVpn)
+            activeSmartDns = smartDns
+            if (needVpn || needDpi || needAiSmartDns) {
                 sbPort = if (tunFd != null) activeSingBoxPort else findFreeLocalPort()
                 activeSingBoxPort = sbPort
                 val sbConfigFile = File(filesDir, "sing-box.json")
@@ -627,10 +841,42 @@ class BlokirovkaVpnService : VpnService() {
                     dpiFallback = DpiFallback(dpiPort, reservePort).also { it.start(serviceScope) }
                 }
                 directFallback = reservePort?.let { DpiFallback(null, it).also { relay -> relay.start(serviceScope) } }
+                if (needVpn && server != null && server.usesXhttp) {
+                    xhttpBridge = XhttpBridge.start(File(applicationInfo.nativeLibraryDir), server)
+                    appendLog("Подключён транспорт XHTTP")
+                }
+                val wifiServer = wifiAudioRoute?.takeIf {
+                    currentNetworkKey == "wifi" && cfg.autoMode && needVpn && cfg.vpnMode == VpnMode.SPLIT &&
+                        it.first == findPrimaryNonVpnNetwork()
+                }?.let { route -> cfg.autoCandidates().firstOrNull { it.id == route.second } }
+                if (wifiServer == null) wifiAudioRoute = null
+                val audioOutbound = when {
+                    wifiServer == null -> null
+                    wifiServer.id == server?.id -> xhttpBridge?.localServer ?: server
+                    wifiServer.usesXhttp -> XhttpBridge.start(File(applicationInfo.nativeLibraryDir), wifiServer)
+                        .also { wifiAudioBridge = it }.localServer
+                    else -> wifiServer
+                }
+                val currentNetwork = findPrimaryNonVpnNetwork()
+                if (serviceNetwork != currentNetwork || !needVpn || !cfg.autoMode || cfg.vpnMode != VpnMode.SPLIT) {
+                    serviceRoutes = emptyMap()
+                }
+                val serviceOutbounds = serviceRoutes.mapNotNull { (service, id) ->
+                    val target = cfg.servers.firstOrNull { it.id == id } ?: return@mapNotNull null
+                    val outbound = when {
+                        target.id == server?.id -> xhttpBridge?.localServer ?: target
+                        target.id == wifiServer?.id && audioOutbound != null -> audioOutbound
+                        target.usesXhttp -> serviceBridges.getOrPut(id) {
+                            XhttpBridge.start(File(applicationInfo.nativeLibraryDir), target)
+                        }.localServer
+                        else -> target
+                    }
+                    service to outbound
+                }.toMap()
                 sbConfigFile.writeText(
                     SingBoxConfigBuilder.build(
                         cfg = cfg,
-                        server = if (needVpn) server else null,
+                        server = if (needVpn) xhttpBridge?.localServer ?: server else null,
                         socksPort = sbPort,
                         dpiPort = dpiPort,
                         systemDnsIp = systemDnsIp,
@@ -642,6 +888,9 @@ class BlokirovkaVpnService : VpnService() {
                         reservePort = reservePort,
                         directFirstPort = directFallback?.port,
                         mobileVpnServices = mobileVpnServices,
+                        wifiAudioServer = audioOutbound,
+                        serviceServers = serviceOutbounds,
+                        aiSmartDnsIp = smartDns?.proxyIp,
                     ),
                 )
                 lastSingBoxConfigFile = sbConfigFile
@@ -655,7 +904,8 @@ class BlokirovkaVpnService : VpnService() {
                 val desc = buildList {
                     if (needVpn && server != null) add("${server.protocol.badge} ${server.name}")
                     if (needDpi) add("ByeDPI")
-                }.joinToString(" + ")
+                    if (smartDns != null && !needVpn && !needDpi) add("SmartDNS AI")
+                }.joinToString(" + ").ifEmpty { "SmartDNS AI" }
                 appendLog("Запуск sing-box ($desc) на 127.0.0.1:$sbPort")
 
                 val proc = ProcessBuilder(bin.absolutePath, "run", "-c", sbConfigFile.absolutePath)
@@ -697,7 +947,7 @@ class BlokirovkaVpnService : VpnService() {
                     workerDomain = cfg.tgwsWorkerDomain,
                     useVpnFallback = cfg.tgwsUseVpnFallback,
                     upstreamSocksPortProvider = { if (activeVpnUpstream) activeSingBoxPort else 0 },
-                    preferVpnFirstProvider = { currentNetworkKey == "mobile" && activeMobileTgVpn },
+                    preferVpnFirstProvider = { activeMobileTgVpn || (currentNetworkKey == "wifi" && wifiTelegramVpnFirst && activeTelegramRoute) },
                     networkProvider = { lastPrimaryNetwork ?: findPrimaryNonVpnNetwork() },
                 )
                 tgWsServer = proxy
@@ -708,13 +958,13 @@ class BlokirovkaVpnService : VpnService() {
             engineStartedAtMs = System.currentTimeMillis()
             registerNetworkCallback()
             startStatsAndLogsLoop(sbLogFile)
-            startHealthMonitor()
 
             val activeModules = buildList {
                 if (cfg.vpnEnabled && needVpn) add("VPN") else if (autoMobileTgVpn) add("Telegram->VPN")
                 if (needDpi) add("ByeDPI")
                 if (needTgws) add("TgWsProxy")
-            }.joinToString(" + ")
+                if (smartDns != null && !(cfg.vpnEnabled && needVpn) && !needDpi) add("SmartDNS AI")
+            }.joinToString(" + ").ifEmpty { "SmartDNS AI" }
             promoteToForeground("Активно: $activeModules")
 
             updateSnapshot {
@@ -729,13 +979,18 @@ class BlokirovkaVpnService : VpnService() {
                     dpiPort = dpiPort ?: 0,
                     tgwsState = if (needTgws) SubState.RUNNING else SubState.OFF,
                     tgwsPort = tgPort,
+                    aiSmartDnsName = activeSmartDns?.let { route -> "${route.providerName} (${route.proxyIp})" },
                     networkKind = networkLabel(currentNetworkKey),
                     errorMessage = null,
                     lastCheckedAtMs = System.currentTimeMillis(),
                 )
             }
             appliedConfig = cfg
+            startHealthMonitor()
             appendLog("BLOKIROVKA активен: $activeModules")
+            if (isMobile && cfg.autoMode && needVpn) {
+                (lastPrimaryNetwork ?: findPrimaryNonVpnNetwork())?.let { selectMobileServer(it) }
+            }
         } catch (t: Throwable) {
             appendLog("Сбой запуска: ${t.message}")
             stopEngineSyncLocked(removeNotification = true)
@@ -816,6 +1071,18 @@ class BlokirovkaVpnService : VpnService() {
                 TProxyService.TProxyStopService()
             }
         }
+        serviceBridges.values.forEach { it.close() }
+        serviceBridges.clear()
+        if (removeNotification) {
+            serviceRoutes = emptyMap()
+            serviceNetwork = null
+            wifiTelegramVpnFirst = false
+        }
+        wifiAudioBridge?.close()
+        wifiAudioBridge = null
+        if (removeNotification) wifiAudioRoute = null
+        xhttpBridge?.close()
+        xhttpBridge = null
         val previousRouter = singBoxProcess
         singBoxProcess = null
         runCatching {
@@ -839,6 +1106,7 @@ class BlokirovkaVpnService : VpnService() {
             runCatching { tunFd?.close() }
             tunFd = null
             tunShape = null
+            activeSmartDns = null
         }
         activeMobileTgVpn = false
         activeVpnUpstream = false
@@ -858,6 +1126,7 @@ class BlokirovkaVpnService : VpnService() {
                 healthWarning = null,
                 dpiPort = if (keepDpi) it.dpiPort else 0,
                 tgwsPort = if (keepTg) it.tgwsPort else 0,
+                aiSmartDnsName = if (keepTun) it.aiSmartDnsName else null,
                 tgwsActiveConns = 0,
             )
         }
@@ -974,6 +1243,11 @@ class BlokirovkaVpnService : VpnService() {
                     }
                 }
 
+                if (xhttpBridge?.isAlive == false || wifiAudioBridge?.isAlive == false || serviceBridges.values.any { !it.isAlive }) {
+                    appendLog("Транспорт XHTTP остановился, восстанавливаю соединение")
+                    serviceScope.launch { reloadEngine() }
+                    return@launch
+                }
                 if (singBoxProcess != null && singBoxProcess?.isAlive == false) {
                     val now = System.currentTimeMillis()
                     while (sbRestartsWindow.isNotEmpty() && now - sbRestartsWindow.first() > 60_000L) {
@@ -1141,6 +1415,8 @@ class BlokirovkaVpnService : VpnService() {
 
             if (keyChanged) {
                 TgWsRouting.clearRouteCache()
+                wifiTelegramVpnFirst = false
+                tgWsServer?.reconnectClients()
             }
             val cfg = configStore.current()
             val shouldUseMobileTgVpn = usesMobileTelegramVpn(cfg, cfg.resolveServer() != null)

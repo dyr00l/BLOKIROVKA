@@ -24,6 +24,7 @@ data class EngineSnapshot(
     val tgwsPort: Int = 0,
     val tgwsActiveConns: Int = 0,
     val tgwsTotalConns: Long = 0L,
+    val aiSmartDnsName: String? = null,
     val networkKind: String = "",
     val probeStatus: String? = null,
     val repairing: Boolean = false,

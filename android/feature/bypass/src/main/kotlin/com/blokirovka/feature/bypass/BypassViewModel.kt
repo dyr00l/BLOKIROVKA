@@ -5,12 +5,15 @@ import androidx.lifecycle.viewModelScope
 import com.blokirovka.core.data.ConfigStore
 import com.blokirovka.core.model.AppConfig
 import com.blokirovka.core.model.EngineSnapshot
+import com.blokirovka.core.model.DpiPresets
 import com.blokirovka.core.model.SubState
 import com.blokirovka.engine.vpn.TgWsCrypto
 import com.blokirovka.engine.vpn.VpnController
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 class BypassViewModel(
@@ -24,6 +27,13 @@ class BypassViewModel(
     )
 
     val snapshot: StateFlow<EngineSnapshot> = vpnController.snapshot
+
+    internal var zapretTab = 0
+    internal var tgwsTab = 0
+
+    private var dpiArgsSave: Job? = null
+    private var portSave: Job? = null
+    private var workerSave: Job? = null
 
     init {
         viewModelScope.launch {
@@ -104,9 +114,14 @@ class BypassViewModel(
     }
 
     fun setDpiCustomArgs(args: String) {
-        viewModelScope.launch {
+        dpiArgsSave?.cancel()
+        dpiArgsSave = viewModelScope.launch {
+            delay(650)
+            val cfg = configStore.current()
+            if (args == cfg.dpiCustomArgs) return@launch
             configStore.setDpiCustomArgs(args)
-            vpnController.reloadIfRunning()
+            val preset = snapshot.value.activeDpiPreset ?: cfg.dpiPresetId
+            if (cfg.dpiEnabled && preset == DpiPresets.CUSTOM_ID) vpnController.reloadIfRunning()
         }
     }
 
@@ -157,14 +172,41 @@ class BypassViewModel(
         }
     }
 
-    fun saveTgwsSettings(portText: String, workerDomain: String, useVpnFallback: Boolean) {
-        val port = portText.trim().toIntOrNull()?.coerceIn(1024, 65535) ?: 10801
+    fun setTgwsPort(value: String) {
+        portSave?.cancel()
+        val port = value.toIntOrNull()?.takeIf { it in 1024..65535 } ?: return
+        portSave = viewModelScope.launch {
+            delay(650)
+            if (configStore.current().tgwsPort == port) return@launch
+            configStore.setTgwsConfig(port = port)
+            vpnController.reloadIfRunning()
+        }
+    }
+
+    fun setTgwsWorker(value: String) {
+        workerSave?.cancel()
+        val worker = value.trim().lowercase()
+        if (!isWorkerInputValid(worker)) return
+        workerSave = viewModelScope.launch {
+            delay(650)
+            if (configStore.current().tgwsWorkerDomain == worker) return@launch
+            configStore.setTgwsConfig(workerDomain = worker)
+            vpnController.reloadIfRunning()
+        }
+    }
+
+    fun isWorkerInputValid(value: String): Boolean {
+        val domain = value.trim()
+        return domain.isEmpty() || (domain.length <= 253 && '.' in domain &&
+            domain.split('.').all { label ->
+                label.length in 1..63 && label.first().isLetterOrDigit() && label.last().isLetterOrDigit() &&
+                    label.all { it.isLetterOrDigit() || it == '-' }
+            })
+    }
+
+    fun setTgwsVpnFallback(enabled: Boolean) {
         viewModelScope.launch {
-            configStore.setTgwsConfig(
-                port = port,
-                workerDomain = workerDomain.trim(),
-                useVpnFallback = useVpnFallback,
-            )
+            configStore.setTgwsConfig(useVpnFallback = enabled)
             vpnController.reloadIfRunning()
         }
     }
@@ -172,13 +214,6 @@ class BypassViewModel(
     fun setAutoVpnTelegramOnMobile(enabled: Boolean) {
         viewModelScope.launch {
             configStore.setTgwsConfig(autoVpnTelegramOnMobile = enabled)
-            vpnController.reloadIfRunning()
-        }
-    }
-
-    fun regenerateTgwsSecret() {
-        viewModelScope.launch {
-            configStore.regenerateTgwsSecret()
             vpnController.reloadIfRunning()
         }
     }

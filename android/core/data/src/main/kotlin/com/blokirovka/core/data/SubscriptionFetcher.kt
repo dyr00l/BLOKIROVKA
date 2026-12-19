@@ -20,11 +20,11 @@ data class FetchedSubscription(
  */
 class SubscriptionFetcher {
     private val userAgents = listOf(
+        "v2rayNG/1.9.10",
         "Happ/2.5.0",
         "v2rayTun/4.0.0",
         "sing-box/1.12.0",
         "HiddifyNext/2.0.5",
-        "v2rayNG/1.9.10",
     )
 
     suspend fun fetch(url: String, existingId: String? = null): FetchedSubscription =
@@ -34,7 +34,7 @@ class SubscriptionFetcher {
 
             var lastError: Throwable? = null
             val mergedServers = mutableListOf<ServerEntry>()
-            val seenEndpoints = HashSet<String>()
+            val seenServers = HashSet<String>()
             var totalRejected = 0
             var bestTitle: String? = null
             var bestUserInfo: String? = null
@@ -61,8 +61,8 @@ class SubscriptionFetcher {
                         bestUserInfo = result.userInfoHeader
                     }
                     for (srv in outcome.servers) {
-                        val endpointKey = "${srv.protocol}|${srv.host.lowercase()}|${srv.port}"
-                        if (seenEndpoints.add(endpointKey)) {
+                        // На одном адресе могут быть разные профили TLS и транспорты.
+                        if (seenServers.add(srv.id)) {
                             mergedServers += srv
                         }
                     }

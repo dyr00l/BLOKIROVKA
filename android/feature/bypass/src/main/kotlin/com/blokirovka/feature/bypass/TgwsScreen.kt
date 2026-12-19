@@ -5,6 +5,8 @@ import android.content.ClipboardManager
 import android.content.Intent
 import android.net.Uri
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.PaddingValues
@@ -18,16 +20,15 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.pager.HorizontalPager
-import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import kotlinx.coroutines.launch
@@ -43,13 +44,14 @@ import com.blokirovka.core.model.SubState
 import com.blokirovka.core.ui.BlokirovkaCard
 import com.blokirovka.core.ui.BlokirovkaColors
 import com.blokirovka.core.ui.BlokirovkaScreenScaffold
+import com.blokirovka.core.ui.LocalDockInset
+import com.blokirovka.core.ui.rememberSessionPager
 import com.blokirovka.core.ui.BlokirovkaSwitch
 import com.blokirovka.core.ui.LucideGlyphs
 import com.blokirovka.core.ui.PcDarkActionButton
 import com.blokirovka.core.ui.PcHeroStage
 import com.blokirovka.core.ui.PcModeTileCard
 import com.blokirovka.core.ui.PcSubTabs
-import com.blokirovka.core.ui.PillButton
 import com.blokirovka.core.ui.ScreenHeader
 import com.blokirovka.core.ui.Str
 import org.koin.androidx.compose.koinViewModel
@@ -59,19 +61,17 @@ fun TgwsScreen(
     onRequestVpnStart: () -> Unit = {},
     vm: BypassViewModel = koinViewModel(),
 ) {
+    val dockInset = LocalDockInset.current
     val cfg by vm.config.collectAsStateWithLifecycle()
     val snap by vm.snapshot.collectAsStateWithLifecycle()
     val lang = cfg.language
     val ctx = LocalContext.current
 
-    val pagerState = androidx.compose.foundation.pager.rememberPagerState(pageCount = { 2 })
+    val pagerState = rememberSessionPager(vm.tgwsTab, 2) { vm.tgwsTab = it }
     val scope = androidx.compose.runtime.rememberCoroutineScope()
-    var tgPortInput by remember(cfg.tgwsPort) { mutableStateOf(cfg.tgwsPort.toString()) }
-    var workerInput by remember(cfg.tgwsWorkerDomain) { mutableStateOf(cfg.tgwsWorkerDomain) }
+    var tgPortInput by rememberSaveable(cfg.tgwsPort) { mutableStateOf(cfg.tgwsPort.toString()) }
+    var workerInput by rememberSaveable(cfg.tgwsWorkerDomain) { mutableStateOf(cfg.tgwsWorkerDomain) }
     var copyFeedback by remember { mutableStateOf<String?>(null) }
-
-    LaunchedEffect(cfg.tgwsPort) { tgPortInput = cfg.tgwsPort.toString() }
-    LaunchedEffect(cfg.tgwsWorkerDomain) { workerInput = cfg.tgwsWorkerDomain }
 
     val tgUri = remember(cfg.tgwsPort, cfg.tgwsSecret) {
         vm.telegramProxyUri(cfg.tgwsPort, cfg.tgwsSecret)
@@ -129,12 +129,11 @@ fun TgwsScreen(
 
             androidx.compose.foundation.pager.HorizontalPager(
                 state = pagerState,
-                beyondViewportPageCount = 1,
                 modifier = Modifier.weight(1f).fillMaxWidth(),
             ) { page ->
                 LazyColumn(
                     modifier = Modifier.fillMaxSize(),
-                    contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 2.dp, bottom = 16.dp),
+                    contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 2.dp, bottom = 16.dp + dockInset),
                     verticalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
                     if (page == 0) {
@@ -235,7 +234,11 @@ fun TgwsScreen(
                         ) {
                             OutlinedTextField(
                                 value = workerInput,
-                                onValueChange = { workerInput = it },
+                                onValueChange = {
+                                    workerInput = it
+                                    vm.setTgwsWorker(it)
+                                },
+                                isError = !vm.isWorkerInputValid(workerInput),
                                 singleLine = true,
                                 modifier = Modifier.weight(1f),
                                 label = { Text("my-worker.workers.dev") },
@@ -245,7 +248,7 @@ fun TgwsScreen(
                                     text = Str.pick(lang, "Очистить", "Clear"),
                                     onClick = {
                                         workerInput = ""
-                                        vm.saveTgwsSettings(tgPortInput, "", cfg.tgwsUseVpnFallback)
+                                        vm.setTgwsWorker("")
                                     },
                                 )
                             }
@@ -269,7 +272,12 @@ fun TgwsScreen(
                             Spacer(Modifier.width(12.dp))
                             OutlinedTextField(
                                 value = tgPortInput,
-                                onValueChange = { tgPortInput = it.filter(Char::isDigit).take(5) },
+                                onValueChange = {
+                                    tgPortInput = it.filter { char -> char in '0'..'9' }.take(5)
+                                    vm.setTgwsPort(tgPortInput)
+                                },
+                                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                                isError = tgPortInput.toIntOrNull()?.let { it !in 1024..65535 } != false,
                                 singleLine = true,
                                 modifier = Modifier.width(110.dp),
                             )
@@ -281,16 +289,14 @@ fun TgwsScreen(
                             horizontalArrangement = Arrangement.SpaceBetween,
                         ) {
                             Text(
-                                text = Str.pick(lang, "Фолбэк медиа через VPN", "Media fallback via VPN"),
+                                text = Str.pick(lang, "Telegram через VPN при сбое прокси", "Use VPN if the Telegram proxy fails"),
                                 fontSize = 13.5.sp,
                                 color = BlokirovkaColors.TextDim,
                                 modifier = Modifier.weight(1f),
                             )
                             BlokirovkaSwitch(
                                 checked = cfg.tgwsUseVpnFallback,
-                                onCheckedChange = { checked ->
-                                    vm.saveTgwsSettings(tgPortInput, workerInput, checked)
-                                },
+                                onCheckedChange = vm::setTgwsVpnFallback,
                             )
                         }
                         Spacer(Modifier.height(10.dp))
@@ -314,25 +320,7 @@ fun TgwsScreen(
                                 onCheckedChange = vm::setAutoVpnTelegramOnMobile,
                             )
                         }
-                        Spacer(Modifier.height(12.dp))
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        ) {
-                            PillButton(
-                                text = Str.pick(lang, "Сохранить", "Save"),
-                                primary = false,
-                                onClick = { vm.saveTgwsSettings(tgPortInput, workerInput, cfg.tgwsUseVpnFallback) },
-                                modifier = Modifier.weight(1f),
-                            )
-                            PillButton(
-                                text = Str.pick(lang, "Новый секрет", "New secret"),
-                                glyph = LucideGlyphs.REFRESH,
-                                primary = false,
-                                onClick = vm::regenerateTgwsSecret,
-                                modifier = Modifier.weight(1f),
-                            )
-                        }
+
                     }
                 }
             }

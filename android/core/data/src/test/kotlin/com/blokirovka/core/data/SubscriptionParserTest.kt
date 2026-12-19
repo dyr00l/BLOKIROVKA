@@ -15,6 +15,18 @@ class SubscriptionParserTest {
     private val json = Json
 
     @Test
+    fun keepsXhttpStreamUpInSubscription() {
+        val link = "vless://12345678-1234-1234-1234-123456789abc@192.0.2.1:443?" +
+            "type=xhttp&mode=stream-up&security=tls&path=%2Fa%2Fb&host=cdn.test&sni=front.test&fp=edge#Mobile"
+        val server = SubscriptionParser.parseSubscription(link).servers.single()
+        val stream = json.parseToJsonElement(server.outboundJson).jsonObject.getValue("streamSettings").jsonObject
+        val transport = stream.getValue("xhttpSettings").jsonObject
+        assertEquals("stream-up", transport.getValue("mode").jsonPrimitive.content)
+        assertEquals("/a/b", transport.getValue("path").jsonPrimitive.content)
+        assertEquals("front.test", stream.getValue("tlsSettings").jsonObject.getValue("serverName").jsonPrimitive.content)
+    }
+
+    @Test
     fun parsesVlessReality() {
         val link =
             "vless://11111111-2222-3333-4444-555555555555@198.51.100.10:443" +

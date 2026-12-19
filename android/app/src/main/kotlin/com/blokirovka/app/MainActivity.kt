@@ -19,22 +19,16 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.SizeTransform
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.Spring
-import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.expandHorizontally
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkHorizontally
-import androidx.compose.animation.slideInHorizontally
-import androidx.compose.animation.slideOutHorizontally
-import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -52,11 +46,16 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.text.BasicText
+import androidx.compose.foundation.text.TextAutoSize
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.NavigationBarItemDefaults
+import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -72,7 +71,11 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -87,6 +90,17 @@ import com.blokirovka.core.ui.skinPressScale
 import com.blokirovka.core.ui.BlokirovkaColors
 import com.blokirovka.core.ui.BlokirovkaTheme
 import com.blokirovka.core.ui.LocalUiSkin
+import com.blokirovka.core.ui.LocalDockInset
+import com.blokirovka.core.ui.LocalHapticsEnabled
+import com.blokirovka.core.ui.LocalPowerHapticRequest
+import com.blokirovka.core.ui.rememberPowerHapticRequest
+import com.blokirovka.core.ui.HapticAction
+import com.blokirovka.core.ui.hapticCallback
+import com.blokirovka.core.ui.dockBackdrop
+import androidx.compose.foundation.layout.asPaddingValues
+import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.zIndex
 import com.blokirovka.core.ui.LucideGlyphs
 import com.blokirovka.core.ui.LucideIcon
 import com.blokirovka.core.ui.Str
@@ -99,6 +113,7 @@ import com.blokirovka.feature.home.HomeScreen
 import com.blokirovka.feature.settings.SettingsScreen
 import com.blokirovka.feature.vpn.VpnScreen
 import org.koin.android.ext.android.inject
+import kotlinx.coroutines.flow.distinctUntilChangedBy
 
 private enum class TopRoute(
     val route: String,
@@ -153,6 +168,11 @@ class MainActivity : ComponentActivity() {
         setContent {
             BlokirovkaTheme {
                 val cfg by configStore.config.collectAsStateWithLifecycle(initialValue = AppConfig())
+                val powerStates = remember {
+                    vpnController.snapshot.distinctUntilChangedBy {
+                        listOf(it.running, it.auto, it.vpnState, it.dpiState, it.tgwsState, it.errorMessage)
+                    }
+                }
                 val lang = cfg.language
                 val resolvedSkin = resolveUiSkin(cfg.uiSkin)
                 var selectedPage by remember { mutableIntStateOf(0) }
@@ -248,57 +268,38 @@ class MainActivity : ComponentActivity() {
 
                 val isFloating = cfg.navBarStyle == NavBarStyle.FLOATING
 
-                CompositionLocalProvider(LocalUiSkin provides resolvedSkin) {
-                    Scaffold(
-                        containerColor = BlokirovkaColors.Bg,
-                        contentWindowInsets = WindowInsets(0, 0, 0, 0),
-                        bottomBar = {
-                            if (!isFloating) {
-                                StandardAndroidNavBar(
-                                    currentRoute = currentRoute,
-                                    lang = lang,
-                                    onSelect = ::navigateTab,
-                                )
-                            }
-                        },
-                    ) { innerPadding ->
-                        Box(
-                            modifier = Modifier
-                                .fillMaxSize()
-                                .padding(innerPadding),
-                        ) {
+                val dockInset = if (isFloating) 88.dp + WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
+                    else 0.dp
+                CompositionLocalProvider(
+                    LocalUiSkin provides resolvedSkin,
+                    LocalHapticsEnabled provides cfg.hapticsEnabled,
+                    LocalDockInset provides dockInset,
+                ) {
+                    val snapshot by powerStates.collectAsStateWithLifecycle(vpnController.snapshot.value)
+                    val requestPowerHaptic = rememberPowerHapticRequest(snapshot, cfg)
+                    CompositionLocalProvider(LocalPowerHapticRequest provides requestPowerHaptic) {
+                        Scaffold(
+                            containerColor = BlokirovkaColors.Bg,
+                            contentWindowInsets = WindowInsets(0, 0, 0, 0),
+                            bottomBar = {
+                                if (!isFloating) {
+                                    StandardAndroidNavBar(
+                                        currentRoute = currentRoute,
+                                        lang = lang,
+                                        onSelect = ::navigateTab,
+                                    )
+                                }
+                            },
+                        ) { innerPadding ->
                             Box(
                                 modifier = Modifier
                                     .fillMaxSize()
-                                    .then(
-                                        if (isFloating) {
-                                            Modifier.navigationBarsPadding().padding(bottom = 88.dp)
-                                        } else {
-                                            Modifier
-                                        },
-                                    ),
+                                    .padding(innerPadding),
                             ) {
-                                AnimatedContent(
-                                    targetState = selectedPage,
-                                    transitionSpec = {
-                                        val forward = targetState >= initialState
-                                        (
-                                            slideInHorizontally(
-                                                animationSpec = tween(180, easing = FastOutSlowInEasing),
-                                            ) { width -> if (forward) width / 6 else -width / 6 } +
-                                                fadeIn(tween(170))
-                                            ).togetherWith(
-                                            slideOutHorizontally(
-                                                animationSpec = tween(160, easing = FastOutSlowInEasing),
-                                            ) { width -> if (forward) -width / 7 else width / 7 } +
-                                                fadeOut(tween(120)),
-                                        ).using(SizeTransform(clip = false))
-                                    },
-                                    label = "main_tab_transition",
-                                    modifier = Modifier.fillMaxSize(),
-                                ) { page ->
-                                    saveableStateHolder.SaveableStateProvider(key = TopRoute.entries[page].route) {
-                                        when (TopRoute.entries[page]) {
+                                val backdrop = if (isFloating) Modifier.dockBackdrop(dockInset) else Modifier
+                                Box(Modifier.fillMaxSize().clipToBounds().then(backdrop)) {
+                                    saveableStateHolder.SaveableStateProvider(key = TopRoute.entries[selectedPage].route) {
+                                        when (TopRoute.entries[selectedPage]) {
                                             TopRoute.HOME -> HomeScreen(
                                                 onRequestVpnStart = ::requestVpnStart,
                                                 onOpenVpnTab = { navigateTab(TopRoute.VPN.route) },
@@ -310,23 +311,47 @@ class MainActivity : ComponentActivity() {
                                         }
                                     }
                                 }
-                            }
 
-                            if (isFloating) {
-                                KittyTuneFloatingBar(
-                                    currentRoute = currentRoute,
-                                    lang = lang,
-                                    onSelect = ::navigateTab,
-                                    modifier = Modifier
-                                        .align(Alignment.BottomCenter)
-                                        .navigationBarsPadding()
-                                        .padding(horizontal = 12.dp, vertical = 12.dp),
-                                )
+                                if (isFloating) {
+                                    KittyTuneFloatingBar(
+                                        currentRoute = currentRoute,
+                                        lang = lang,
+                                        onSelect = ::navigateTab,
+                                        modifier = Modifier
+                                            .align(Alignment.BottomCenter)
+                                            .zIndex(1f)
+                                            .navigationBarsPadding()
+                                            .padding(horizontal = 8.dp, vertical = 12.dp),
+                                    )
+                                }
                             }
                         }
                     }
                 }
             }
+        }
+    }
+
+    override fun onResume() {
+        super.onResume()
+        requestHighRefreshRate()
+    }
+
+    @Suppress("DEPRECATION")
+    private fun requestHighRefreshRate() {
+        val screen = if (Build.VERSION.SDK_INT >= 30) display else windowManager.defaultDisplay
+        screen ?: return
+        val current = screen.mode
+        val fastest = screen.supportedModes.asSequence()
+            .filter { it.physicalWidth == current.physicalWidth && it.physicalHeight == current.physicalHeight }
+            .maxByOrNull { it.refreshRate } ?: return
+        val params = window.attributes
+        if (params.preferredRefreshRate != fastest.refreshRate) {
+            params.preferredRefreshRate = fastest.refreshRate
+            window.attributes = params
+        }
+        if (Build.VERSION.SDK_INT >= 35) {
+            window.decorView.requestedFrameRate = fastest.refreshRate
         }
     }
 }
@@ -346,130 +371,160 @@ private fun KittyTuneFloatingBar(
 ) {
     val settingsSelected = currentRoute == TopRoute.SETTINGS.route
 
-    Row(
-        modifier = modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.Center,
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Surface(
-            modifier = Modifier
-                .height(56.dp),
-            shape = RoundedCornerShape(999.dp),
-            color = Color(0xFF14171F).copy(alpha = 0.96f),
-            shadowElevation = 18.dp,
-        ) {
-            Row(
-                modifier = Modifier
-                    .fillMaxHeight()
-                    .padding(5.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(2.dp),
-            ) {
-                for (tab in TopRoute.MAIN_PILLS) {
-                    val selected = currentRoute == tab.route
-                    val tint by animateColorAsState(
-                        targetValue = if (selected) BlokirovkaColors.Accent else BlokirovkaColors.TextFaint,
-                        animationSpec = tween(280, easing = FastOutSlowInEasing),
-                        label = "kt_tint_${tab.route}",
-                    )
-                    val pillBg by animateColorAsState(
-                        targetValue = if (selected) BlokirovkaColors.Accent.copy(alpha = 0.16f) else Color.Transparent,
-                        animationSpec = tween(280, easing = FastOutSlowInEasing),
-                        label = "kt_bg_${tab.route}",
-                    )
-                    val horizPad by animateDpAsState(
-                        targetValue = if (selected) 12.dp else 10.dp,
-                        animationSpec = spring(dampingRatio = 0.88f, stiffness = Spring.StiffnessMediumLow),
-                        label = "kt_pad_${tab.route}",
-                    )
-                    val interaction = remember { MutableInteractionSource() }
+    BoxWithConstraints(modifier.fillMaxWidth()) {
+        val compact = maxWidth < 320.dp
+        val dockHeight = if (compact) 54.dp else 60.dp
+        val targetWidth = if (compact) 42.dp else 48.dp
+        val iconSize = if (compact) 21.dp else 23.dp
+        val gap = if (compact) 8.dp else 10.dp
+        val capsuleWidth = (maxWidth - dockHeight - gap).coerceAtLeast(0.dp)
+        val activeStartPadding = 5.dp
+        // У глифа Lucide есть внутренний отступ в области отрисовки.
+        val activeEndPadding = 7.dp
+        val labelWidth = (capsuleWidth - targetWidth * 3 - iconSize - activeStartPadding - activeEndPadding - 16.dp)
+            .coerceIn(0.dp, 84.dp)
+        val surfaceColor = BlokirovkaColors.BgRaised
+        val selectedColor = lerp(surfaceColor, BlokirovkaColors.Accent, 0.19f)
 
-                    Row(
-                        modifier = Modifier
-                            .fillMaxHeight()
-                            .skinPressScale(interactionSource = interaction)
-                            .clip(RoundedCornerShape(999.dp))
-                            .background(pillBg)
-                            .clickable(
-                                interactionSource = interaction,
-                                indication = null,
-                            ) { onSelect(tab.route) }
-                            .padding(horizontal = horizPad),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.Center,
-                    ) {
-                        LucideIcon(
-                            glyph = tab.glyph,
-                            tint = tint,
-                            size = 21.dp,
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.Center,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Surface(
+                modifier = Modifier
+                    .height(dockHeight)
+                    .widthIn(max = capsuleWidth),
+                shape = RoundedCornerShape(999.dp),
+                color = surfaceColor,
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxHeight()
+                        .padding(horizontal = 4.dp, vertical = 5.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(1.dp),
+                ) {
+                    for (tab in TopRoute.MAIN_PILLS) {
+                        val selected = currentRoute == tab.route
+                        val label = tab.label(lang)
+                        val tint by animateColorAsState(
+                            targetValue = if (selected) BlokirovkaColors.Accent else BlokirovkaColors.TextFaint,
+                            animationSpec = tween(280, easing = FastOutSlowInEasing),
+                            label = "kt_tint_${tab.route}",
                         )
-                        AnimatedVisibility(
-                            visible = selected,
-                            enter = fadeIn(tween(240, delayMillis = 40)) +
-                                expandHorizontally(
-                                    animationSpec = spring(dampingRatio = 0.88f, stiffness = Spring.StiffnessMediumLow),
-                                    expandFrom = Alignment.Start,
-                                    clip = true,
-                                ),
-                            exit = fadeOut(tween(140)) +
-                                shrinkHorizontally(
-                                    animationSpec = tween(240, easing = FastOutSlowInEasing),
-                                    shrinkTowards = Alignment.Start,
-                                    clip = true,
-                                ),
-                        ) {
-                            Row(
-                                modifier = Modifier.padding(end = 2.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                            ) {
-                                Spacer(Modifier.width(5.dp))
-                                Text(
-                                    text = tab.label(lang),
-                                    fontSize = 11.5.sp,
-                                    fontWeight = FontWeight.SemiBold,
-                                    color = BlokirovkaColors.Accent,
-                                    maxLines = 1,
-                                    softWrap = false,
+                        val pillBg by animateColorAsState(
+                            targetValue = if (selected) selectedColor else surfaceColor,
+                            animationSpec = tween(280, easing = FastOutSlowInEasing),
+                            label = "kt_bg_${tab.route}",
+                        )
+                        val interaction = remember { MutableInteractionSource() }
+                        val inactivePadding = if (compact) 9.dp else 11.dp
+
+                        Row(
+                            modifier = Modifier
+                                .fillMaxHeight()
+                                .widthIn(min = targetWidth)
+                                .skinPressScale(interactionSource = interaction)
+                                .clip(RoundedCornerShape(999.dp))
+                                .background(pillBg)
+                                .semantics { contentDescription = label }
+                                .clickable(
+                                    interactionSource = interaction,
+                                    indication = null,
+                                    role = Role.Tab,
+                                    onClick = hapticCallback(HapticAction.SELECT) { onSelect(tab.route) },
                                 )
+                                .padding(
+                                    start = if (selected) activeStartPadding else inactivePadding,
+                                    end = if (selected) activeEndPadding else inactivePadding,
+                                ),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.Center,
+                        ) {
+                            LucideIcon(
+                                glyph = tab.glyph,
+                                tint = tint,
+                                size = iconSize,
+                            )
+                            AnimatedVisibility(
+                                visible = selected && labelWidth >= 24.dp,
+                                enter = fadeIn(tween(240, delayMillis = 40)) +
+                                    expandHorizontally(
+                                        animationSpec = spring(dampingRatio = 0.88f, stiffness = Spring.StiffnessMediumLow),
+                                        expandFrom = Alignment.Start,
+                                        clip = true,
+                                    ),
+                                exit = fadeOut(tween(140)) +
+                                    shrinkHorizontally(
+                                        animationSpec = tween(240, easing = FastOutSlowInEasing),
+                                        shrinkTowards = Alignment.Start,
+                                        clip = true,
+                                    ),
+                            ) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                ) {
+                                    Spacer(Modifier.width(5.dp))
+                                    BasicText(
+                                        text = label,
+                                        modifier = Modifier.widthIn(max = labelWidth),
+                                        overflow = TextOverflow.Ellipsis,
+                                        style = LocalTextStyle.current.copy(
+                                            fontWeight = FontWeight.SemiBold,
+                                            color = BlokirovkaColors.Accent,
+                                        ),
+                                        autoSize = TextAutoSize.StepBased(
+                                            minFontSize = 11.sp,
+                                            maxFontSize = if (compact) 12.5.sp else 13.5.sp,
+                                            stepSize = 0.25.sp,
+                                        ),
+                                        maxLines = 1,
+                                        softWrap = false,
+                                    )
+                                }
                             }
                         }
                     }
                 }
             }
-        }
 
-        Spacer(Modifier.width(10.dp))
+            Spacer(Modifier.width(gap))
 
-        val gearBg by animateColorAsState(
-            targetValue = if (settingsSelected) BlokirovkaColors.Accent else Color(0xFF14171F).copy(alpha = 0.96f),
-            animationSpec = tween(200),
-            label = "kt_gear_bg",
-        )
-        val gearTint by animateColorAsState(
-            targetValue = if (settingsSelected) BlokirovkaColors.Bg else BlokirovkaColors.TextDim,
-            animationSpec = tween(200),
-            label = "kt_gear_tint",
-        )
-        val gearInteraction = remember { MutableInteractionSource() }
-        Surface(
-            modifier = Modifier
-                .size(56.dp)
-                .skinPressScale(interactionSource = gearInteraction)
-                .clip(RoundedCornerShape(16.dp))
-                .clickable(
-                    interactionSource = gearInteraction,
-                    indication = null,
-                ) { onSelect(TopRoute.SETTINGS.route) },
-            shape = RoundedCornerShape(22.dp),
-            color = gearBg,
-            shadowElevation = 18.dp,
-        ) {
-            Box(contentAlignment = Alignment.Center) {
-                LucideIcon(
-                    glyph = LucideGlyphs.GEAR,
-                    tint = gearTint,
-                    size = 23.dp,
-                )
+            val gearBg by animateColorAsState(
+                targetValue = if (settingsSelected) BlokirovkaColors.Accent else surfaceColor,
+                animationSpec = tween(200),
+                label = "kt_gear_bg",
+            )
+            val gearTint by animateColorAsState(
+                targetValue = if (settingsSelected) BlokirovkaColors.Bg else BlokirovkaColors.TextDim,
+                animationSpec = tween(200),
+                label = "kt_gear_tint",
+            )
+            val gearInteraction = remember { MutableInteractionSource() }
+            val settingsLabel = TopRoute.SETTINGS.label(lang)
+            Surface(
+                modifier = Modifier
+                    .size(dockHeight)
+                    .skinPressScale(interactionSource = gearInteraction)
+                    .clip(RoundedCornerShape(22.dp))
+                    .semantics { contentDescription = settingsLabel }
+                    .clickable(
+                        interactionSource = gearInteraction,
+                        indication = null,
+                        role = Role.Tab,
+                        onClick = hapticCallback(HapticAction.SELECT) { onSelect(TopRoute.SETTINGS.route) },
+                    ),
+                shape = RoundedCornerShape(22.dp),
+                color = gearBg,
+            ) {
+                Box(contentAlignment = Alignment.Center) {
+                    LucideIcon(
+                        glyph = LucideGlyphs.GEAR,
+                        tint = gearTint,
+                        size = iconSize + 2.dp,
+                    )
+                }
             }
         }
     }
@@ -503,7 +558,7 @@ private fun StandardAndroidNavBar(
                 val selected = currentRoute == tab.route
                 NavigationBarItem(
                     selected = selected,
-                    onClick = { onSelect(tab.route) },
+                    onClick = hapticCallback(HapticAction.SELECT) { onSelect(tab.route) },
                     icon = {
                         LucideIcon(
                             glyph = tab.glyph,

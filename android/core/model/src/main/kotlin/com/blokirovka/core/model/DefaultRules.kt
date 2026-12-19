@@ -12,13 +12,80 @@ object DefaultRules {
         "generativelanguage.googleapis.com", "alkalimakersuite-pa.clients6.google.com",
         "waa-pa.clients6.google.com", "aisandbox-pa.googleapis.com",
         "grok.com", "x.ai", "grok.x.com", "api.x.com",
+        "claude.ai", "anthropic.com", "copilot.microsoft.com",
+        "sydney.bing.com", "edgeservices.bing.com",
+        "geminiweb-pa.clients6.google.com", "aitestkitchen.withgoogle.com",
+        "notebooklm.google.com", "notebook.google.com", "jules.google.com",
+        "stitch.withgoogle.com", "flow.google.com", "o.pki.goog",
+        "sora.com", "auth0.com",
+    )
+
+    /**
+     * Точные имена хостов для sing-box DNS `type: "hosts"` (аналог /system/etc/hosts из Unlock AI, но без root).
+     * Тип `hosts` в sing-box сопоставляет полные доменные имена без подстановочных знаков.
+     */
+    val aiSmartDnsHosts: List<String> = listOf(
+        // Google Gemini / Android Gemini / AI Studio
+        "gemini.google.com", "bard.google.com", "geminiweb-pa.clients6.google.com",
+        "aistudio.google.com", "generativelanguage.googleapis.com",
+        "aitestkitchen.withgoogle.com", "aisandbox-pa.googleapis.com",
+        "aisandbox-pa.clients6.google.com",
+        "webchannel-alkalimakersuite-pa.clients6.google.com",
+        "webchannel-alkalimakersuite-pa.googleapis.com",
+        "alkalimakersuite-pa.clients6.google.com", "alkalimakersuite-pa.googleapis.com",
+        "jnn-pa.googleapis.com", "waa-pa.clients6.google.com",
+        "signaler-pa.googleapis.com", "assistant-s3-pa.googleapis.com",
+        "proactivebackend-pa.googleapis.com",
+        "proactivebackend-pa-webchannel.googleapis.com",
+        "geller-pa.googleapis.com", "robinfrontend-pa.googleapis.com",
+        "robinfrontend-pa.mtls.googleapis.com",
+        "webchannel-robinfrontend-pa.googleapis.com",
+        "assistantfrontend-pa.googleapis.com",
+        "assistantfrontend-pa.mtls.googleapis.com",
+        "speechs3proto2-pa.googleapis.com", "arstreamingsession-pa.googleapis.com",
+        "scone-pa.googleapis.com", "searchapp-pa.googleapis.com",
+        "searchlabspartnerservice-pa.googleapis.com", "zerostateproxy-pa.googleapis.com",
+        "assistant.google.com", "deepmind.google", "labs.google",
+        "notebooklm.google.com", "notebook.google.com", "jules.google.com",
+        "stitch.withgoogle.com", "flow.google.com", "o.pki.goog",
+        // OpenAI / ChatGPT
+        "chatgpt.com", "ab.chatgpt.com", "webrtc.chatgpt.com",
+        "android.chat.openai.com", "ios.chat.openai.com",
+        "operator.chatgpt.com", "sora.chatgpt.com", "sora.com",
+        "openai.com", "auth.openai.com", "auth0.openai.com",
+        "platform.openai.com", "cdn.platform.openai.com", "api.openai.com",
+        "tcr9i.chat.openai.com", "videos.openai.com", "developers.openai.com",
+        "cdn.oaistatic.com", "files.oaiusercontent.com", "cdn.auth0.com",
+        // Claude / Anthropic
+        "claude.ai", "a.claude.ai", "platform.claude.com",
+        "console.anthropic.com", "api.anthropic.com",
+        // Grok / xAI
+        "grok.com", "assets.grok.com", "grok.x.com",
+        "accounts.x.ai", "api.x.com",
     )
 
     val geminiAndroidDomains: List<String> = listOf(
         "alkalimakersuite-pa.googleapis.com", "jnn-pa.googleapis.com",
+        "webchannel-alkalimakersuite-pa.clients6.google.com",
+        "webchannel-alkalimakersuite-pa.googleapis.com",
         "signaler-pa.googleapis.com", "proactivebackend-pa.googleapis.com",
+        "proactivebackend-pa-webchannel.googleapis.com",
         "geller-pa.googleapis.com", "assistant-s3-pa.googleapis.com",
         "aisandbox-pa.clients6.google.com",
+        "robinfrontend-pa.googleapis.com",
+        "robinfrontend-pa.mtls.googleapis.com",
+        "webchannel-robinfrontend-pa.googleapis.com",
+        "assistantfrontend-pa.googleapis.com",
+        "assistantfrontend-pa.mtls.googleapis.com",
+        "speechs3proto2-pa.googleapis.com",
+        "arstreamingsession-pa.googleapis.com",
+        "scone-pa.googleapis.com",
+        "searchapp-pa.googleapis.com",
+        "searchlabspartnerservice-pa.googleapis.com",
+        "zerostateproxy-pa.googleapis.com",
+        "assistant.google.com",
+        "deepmind.google",
+        "labs.google",
     )
 
     val soundCloudDomains: List<String> = listOf(

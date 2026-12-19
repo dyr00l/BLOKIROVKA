@@ -12,6 +12,27 @@ New-Item -ItemType Directory -Force -Path $TmpDir | Out-Null
 
 [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
 
+# XHTTP для телефонов ARM64. Модули проверяются стандартной базой контрольных сумм Go.
+$xrayPath = Join-Path $JniDir "arm64-v8a\libxray.so"
+if (-not (Test-Path -LiteralPath $xrayPath)) {
+    $oldGoOS = $env:GOOS
+    $oldGoArch = $env:GOARCH
+    $oldCgo = $env:CGO_ENABLED
+    try {
+        $env:GOOS = "android"
+        $env:GOARCH = "arm64"
+        $env:CGO_ENABLED = "0"
+        go install -trimpath -ldflags="-s -w" github.com/xtls/xray-core/main@v1.260327.0
+        if ($LASTEXITCODE) { throw "Не удалось собрать Xray для Android" }
+        $goRoot = (go env GOPATH).Split([IO.Path]::PathSeparator)[0]
+        Copy-Item -LiteralPath (Join-Path $goRoot "bin\android_arm64\main") -Destination $xrayPath
+    } finally {
+        $env:GOOS = $oldGoOS
+        $env:GOARCH = $oldGoArch
+        $env:CGO_ENABLED = $oldCgo
+    }
+}
+
 $HevUrl = "https://github.com/heiher/hev-socks5-tunnel/releases/download/2.21.0/hev-socks5-tunnel.aar"
 $HevDst = Join-Path $LibsDir "hev-socks5-tunnel.aar"
 if (-not (Test-Path $HevDst) -or (Get-Item $HevDst).Length -lt 50000) {

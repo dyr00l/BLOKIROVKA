@@ -66,6 +66,8 @@ data class AppConfig(
     val tgwsWorkerDomain: String = "",
     val tgwsUseVpnFallback: Boolean = true,
     val autoVpnTelegramOnMobile: Boolean = true,
+    val aiSmartDnsEnabled: Boolean = true,
+    val hapticsEnabled: Boolean = true,
     val rulesRevision: Int = CURRENT_RULES_REVISION,
 ) {
     val automaticServer: Boolean

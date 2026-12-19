@@ -40,6 +40,9 @@ object SingBoxConfigBuilder {
         reservePort: Int? = null,
         directFirstPort: Int? = null,
         mobileVpnServices: Set<String> = emptySet(),
+        aiSmartDnsIp: String? = null,
+        wifiAudioServer: ServerEntry? = null,
+        serviceServers: Map<ServiceRoute, ServerEntry> = emptyMap(),
     ): String {
         val useProxyOutbound = (cfg.vpnEnabled || forceEnableProxy) && server != null
         val outboundObj = if (useProxyOutbound && server != null) {
@@ -66,14 +69,29 @@ object SingBoxConfigBuilder {
         val dpiDomains = cleanDomains(cfg.dpiDomains + automaticDpiDomains)
         val directDomains = cleanDomains(cfg.directDomains)
         fun matches(domain: String, suffix: String) = domain == suffix || domain.endsWith(".$suffix")
+        val smartDnsIp = aiSmartDnsIp?.trim()?.takeIf { it.isNotEmpty() }
+        val useAiSmartDns = cfg.aiSmartDnsEnabled && smartDnsIp != null && !fullVpnActive
+        val aiSmartDnsHosts = if (useAiSmartDns) {
+            cleanDomains(DefaultRules.aiSmartDnsHosts)
+                .filterNot { host -> directDomains.any { matches(host, it) } }
+        } else emptyList()
         val regionalAiDomains = if (splitVpnActive && cfg.autoMode) {
             (DefaultRules.regionalAiDomains + DefaultRules.geminiAndroidDomains)
                 .filterNot { domain -> directDomains.any { matches(domain, it) } }
         } else emptyList()
-        val mobileVpnDomains = if (hasProxy) mediaDomains.filter { domain ->
+        val wifiAudio = wifiAudioServer?.takeIf { splitVpnActive && cfg.autoMode }
+        val wifiDomains = if (wifiAudio == null) emptyList() else DefaultRules.soundCloudDomains.filter { domain ->
+            directDomains.none { matches(domain, it) }
+        }
+        val serviceDomains = if (splitVpnActive && cfg.autoMode) serviceServers.mapValues { (service, _) ->
+            val domains = if (service == ServiceRoute.TELEGRAM) DefaultRules.telegramDomains else service.domains
+            domains.filter { domain -> directDomains.none { matches(domain, it) } }
+        }.filterValues { it.isNotEmpty() } else emptyMap()
+        val mobileVpnDomains = if (splitVpnActive && cfg.autoMode) (mediaDomains + DefaultRules.soundCloudDomains).filter { domain ->
             directDomains.none { matches(domain, it) } && (
-                ("YouTube" in mobileVpnServices && mediaDomains.indexOf(domain) < mediaDomains.indexOf("discord.com")) ||
-                ("Discord" in mobileVpnServices && (domain.startsWith("discord") || domain == "dis.gd"))
+                ("YouTube" in mobileVpnServices && domain in mediaDomains.takeWhile { it != "discord.com" }) ||
+                ("Discord" in mobileVpnServices && (domain.startsWith("discord") || domain == "dis.gd")) ||
+                ("SoundCloud" in mobileVpnServices && domain in DefaultRules.soundCloudDomains)
             )
         } else emptyList()
         val reserveEnabled = hasProxy && cfg.autoMode && cfg.vpnEnabled && reservePort != null
@@ -124,6 +142,14 @@ object SingBoxConfigBuilder {
             }
 
             put("outbounds", buildJsonArray {
+                serviceDomains.keys.forEach { service ->
+                    val outbound = json.parseToJsonElement(serviceServers.getValue(service).outboundJson).jsonObject
+                    add(JsonObject(outbound + ("tag" to JsonPrimitive("service-${service.name.lowercase()}"))))
+                }
+                if (wifiAudio != null && wifiDomains.isNotEmpty()) {
+                    val audio = json.parseToJsonElement(wifiAudio.outboundJson).jsonObject
+                    add(JsonObject(audio + ("tag" to JsonPrimitive("wifi-audio"))))
+                }
                 if (adaptiveDomains.isNotEmpty()) add(buildJsonObject {
                     put("type", JsonPrimitive("socks"))
                     put("tag", JsonPrimitive("dpi-first"))
@@ -177,6 +203,35 @@ object SingBoxConfigBuilder {
                             put("detour", JsonPrimitive("proxy"))
                         })
                     }
+                    serviceDomains.keys.forEach { service ->
+                        val tag = "service-${service.name.lowercase()}"
+                        add(buildJsonObject {
+                            put("type", JsonPrimitive("tcp"))
+                            put("tag", JsonPrimitive("$tag-dns"))
+                            put("server", JsonPrimitive("8.8.8.8"))
+                            put("server_port", JsonPrimitive(53))
+                            put("detour", JsonPrimitive(tag))
+                        })
+                    }
+                    if (wifiDomains.isNotEmpty()) add(buildJsonObject {
+                        put("type", JsonPrimitive("tcp"))
+                        put("tag", JsonPrimitive("wifi-audio-dns"))
+                        put("server", JsonPrimitive("8.8.8.8"))
+                        put("server_port", JsonPrimitive(53))
+                        put("detour", JsonPrimitive("wifi-audio"))
+                    })
+                    if (aiSmartDnsHosts.isNotEmpty() && smartDnsIp != null) {
+                        // Эмуляция /system/etc/hosts без root для AI-сервисов через рабочий SNI-прокси.
+                        add(buildJsonObject {
+                            put("type", JsonPrimitive("hosts"))
+                            put("tag", JsonPrimitive("ai-hosts"))
+                            put("predefined", buildJsonObject {
+                                aiSmartDnsHosts.forEach { host ->
+                                    put(host, buildJsonArray { add(JsonPrimitive(smartDnsIp)) })
+                                }
+                            })
+                        })
+                    }
                 })
                 put("rules", buildJsonArray {
                     if ((hasProxy || hasDpi) && directDomains.isNotEmpty()) {
@@ -187,6 +242,22 @@ object SingBoxConfigBuilder {
                             put("server", JsonPrimitive("local"))
                         })
                     }
+                    if (aiSmartDnsHosts.isNotEmpty()) {
+                        add(buildJsonObject {
+                            put("domain", buildJsonArray { aiSmartDnsHosts.forEach { add(JsonPrimitive(it)) } })
+                            put("server", JsonPrimitive("ai-hosts"))
+                        })
+                    }
+                    serviceDomains.forEach { (service, domains) ->
+                        add(buildJsonObject {
+                            put("domain_suffix", buildJsonArray { domains.forEach { add(JsonPrimitive(it)) } })
+                            put("server", JsonPrimitive("service-${service.name.lowercase()}-dns"))
+                        })
+                    }
+                    if (wifiDomains.isNotEmpty()) add(buildJsonObject {
+                        put("domain_suffix", buildJsonArray { wifiDomains.forEach { add(JsonPrimitive(it)) } })
+                        put("server", JsonPrimitive("wifi-audio-dns"))
+                    })
                     if (mobileVpnDomains.isNotEmpty()) add(buildJsonObject {
                         put("domain_suffix", buildJsonArray { mobileVpnDomains.forEach { add(JsonPrimitive(it)) } })
                         put("server", JsonPrimitive("remote"))
@@ -280,6 +351,35 @@ object SingBoxConfigBuilder {
                             put("outbound", JsonPrimitive("direct"))
                         })
                     }
+                    if (aiSmartDnsHosts.isNotEmpty() && smartDnsIp != null) {
+                        // SNI-прокси работают только по TCP 443 и требуют нетронутый ClientHello:
+                        // отклоняем QUIC и пускаем AI-домены и IP прокси напрямую мимо ByeDPI и VPN.
+                        add(buildJsonObject {
+                            put("network", JsonPrimitive("udp"))
+                            put("port", JsonPrimitive(443))
+                            put("domain", buildJsonArray { aiSmartDnsHosts.forEach { add(JsonPrimitive(it)) } })
+                            put("action", JsonPrimitive("reject"))
+                        })
+                        add(buildJsonObject {
+                            put("domain", buildJsonArray { aiSmartDnsHosts.forEach { add(JsonPrimitive(it)) } })
+                            put("outbound", JsonPrimitive("direct"))
+                        })
+                        add(buildJsonObject {
+                            put("ip_cidr", buildJsonArray { add(JsonPrimitive("$smartDnsIp/32")) })
+                            put("outbound", JsonPrimitive("direct"))
+                        })
+                    }
+                    serviceDomains.forEach { (service, domains) ->
+                        val tag = "service-${service.name.lowercase()}"
+                        if (service == ServiceRoute.TELEGRAM) add(buildJsonObject {
+                            put("ip_cidr", buildJsonArray { DefaultRules.telegramIpCidrs.forEach { add(JsonPrimitive(it)) } })
+                            put("outbound", JsonPrimitive(tag))
+                        })
+                        add(buildJsonObject {
+                            put("domain_suffix", buildJsonArray { domains.forEach { add(JsonPrimitive(it)) } })
+                            put("outbound", JsonPrimitive(tag))
+                        })
+                    }
                     if (hasProxy && routeTelegramViaVpn) {
                         add(buildJsonObject {
                             put("ip_cidr", buildJsonArray {
@@ -296,6 +396,10 @@ object SingBoxConfigBuilder {
                             })
                         }
                     }
+                    if (wifiDomains.isNotEmpty()) add(buildJsonObject {
+                        put("domain_suffix", buildJsonArray { wifiDomains.forEach { add(JsonPrimitive(it)) } })
+                        put("outbound", JsonPrimitive("wifi-audio"))
+                    })
                     if (mobileVpnDomains.isNotEmpty()) add(buildJsonObject {
                         put("domain_suffix", buildJsonArray { mobileVpnDomains.forEach { add(JsonPrimitive(it)) } })
                         put("outbound", JsonPrimitive("proxy"))

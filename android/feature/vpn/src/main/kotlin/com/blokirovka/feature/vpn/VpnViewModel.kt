@@ -12,6 +12,7 @@ import com.blokirovka.core.model.EngineSnapshot
 import com.blokirovka.core.model.SubState
 import com.blokirovka.core.model.VpnMode
 import com.blokirovka.engine.vpn.VpnController
+import com.blokirovka.engine.vpn.ServerProber
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -33,6 +34,8 @@ class VpnViewModel(
 
     val snapshot: StateFlow<EngineSnapshot> = vpnController.snapshot
 
+    internal var connectionTab = 0
+
     private val _busy = MutableStateFlow(false)
     val busy: StateFlow<Boolean> = _busy.asStateFlow()
 
@@ -41,6 +44,15 @@ class VpnViewModel(
 
     private val _apps = MutableStateFlow<List<InstalledApp>>(emptyList())
     val apps: StateFlow<List<InstalledApp>> = _apps.asStateFlow()
+
+    private val _visiblePings = MutableStateFlow<Map<String, Int?>>(emptyMap())
+    val visiblePings = _visiblePings.asStateFlow()
+
+    suspend fun refreshVisiblePings() {
+        val servers = config.value.servers
+        if (servers.isEmpty()) return
+        _visiblePings.value = ServerProber.probeAllTcp(servers) {}
+    }
 
     fun clearMessage() {
         _message.value = null
@@ -156,13 +168,6 @@ class VpnViewModel(
     fun selectServer(serverId: String) {
         viewModelScope.launch {
             configStore.selectServer(serverId)
-            vpnController.reloadIfRunning()
-        }
-    }
-
-    fun removeServer(serverId: String) {
-        viewModelScope.launch {
-            configStore.removeServer(serverId)
             vpnController.reloadIfRunning()
         }
     }

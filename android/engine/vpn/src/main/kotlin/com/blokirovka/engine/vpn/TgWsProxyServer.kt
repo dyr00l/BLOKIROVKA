@@ -44,6 +44,7 @@ class TgWsProxyServer(
     private val onLog: (String) -> Unit,
 ) {
     private val rng = SecureRandom()
+    private val clients = java.util.concurrent.ConcurrentHashMap.newKeySet<Socket>()
     private val activeConns = AtomicInteger(0)
     private val totalConns = AtomicLong(0L)
     private val lastSecretMismatchLogMs = AtomicLong(0L)
@@ -88,6 +89,7 @@ class TgWsProxyServer(
                 } catch (_: Throwable) {
                     break
                 }
+                clients.add(client)
                 totalConns.incrementAndGet()
                 activeConns.incrementAndGet()
                 launch(Dispatchers.IO) {
@@ -117,6 +119,7 @@ class TgWsProxyServer(
                             }
                         }
                     } finally {
+                        clients.remove(client)
                         activeConns.decrementAndGet()
                         runCatching { client.close() }
                     }
@@ -125,11 +128,16 @@ class TgWsProxyServer(
         }
     }
 
+    fun reconnectClients() {
+        clients.forEach { runCatching { it.close() } }
+    }
+
     fun stop() {
         acceptJob?.cancel()
         acceptJob = null
         runCatching { serverSocket?.close() }
         serverSocket = null
+        reconnectClients()
         port = 0
     }
 
@@ -163,7 +171,7 @@ class TgWsProxyServer(
         val relay = TgWsCrypto.relayInit(clientInit.protocol, clientInit.dc, clientInit.media)
 
         val dcIp = dcIp(clientInit.dc, clientInit.test)
-        if (!clientInit.test && dcIp != null) lastProductionDc = clientInit.dc
+        if (!clientInit.test && !clientInit.media && dcIp != null) lastProductionDc = clientInit.dc
         val started = System.currentTimeMillis()
         val (upstream, routeLabel) = connectUpstream(
             dc = clientInit.dc,

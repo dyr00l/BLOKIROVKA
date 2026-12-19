@@ -144,7 +144,10 @@ class SingBoxConfigBuilderTest {
         val route = root["route"]!!.jsonObject["rules"]!!.jsonArray.map { it.jsonObject }
         val regional = route.first { "gemini.google.com" in domains(it) }
         assertEquals("proxy", regional["outbound"]?.jsonPrimitive?.content)
-        assertTrue(listOf("chatgpt.com", "generativelanguage.googleapis.com", "assistant-s3-pa.googleapis.com", "x.ai")
+        assertTrue(listOf("chatgpt.com", "generativelanguage.googleapis.com", "assistant-s3-pa.googleapis.com",
+            "webchannel-alkalimakersuite-pa.clients6.google.com", "x.ai",
+            "robinfrontend-pa.googleapis.com", "assistantfrontend-pa.googleapis.com",
+            "speechs3proto2-pa.googleapis.com", "scone-pa.googleapis.com")
             .all { it in domains(regional) })
         assertFalse("grok.com" in domains(regional))
         val directFirst = route.single { it["outbound"]?.jsonPrimitive?.content == "direct-first" }
@@ -153,8 +156,29 @@ class SingBoxConfigBuilderTest {
         val dns = root["dns"]!!.jsonObject["rules"]!!.jsonArray.map { it.jsonObject }
         val apiDns = dns.first { "generativelanguage.googleapis.com" in domains(it) || "googleapis.com" in domains(it) }
         assertEquals("remote", apiDns["server"]?.jsonPrimitive?.content)
+        val robinDns = dns.first { "robinfrontend-pa.googleapis.com" in domains(it) }
+        assertEquals("remote", robinDns["server"]?.jsonPrimitive?.content)
+        val dpiDns = dns.firstOrNull { "googleapis.com" in domains(it) }
+        if (dpiDns != null) {
+            assertTrue(dns.indexOf(robinDns) < dns.indexOf(dpiDns))
+        }
         assertFalse(build(cfg.copy(vpnEnabled = false)).toString().contains("gemini.google.com"))
         assertFalse(build(cfg.copy(autoMode = false)).toString().contains("gemini.google.com"))
+    }
+
+    @Test
+    fun wifiAudioFallbackRoutesOnlySoundCloudAndRespectsVpnSwitch() {
+        fun build(enabled: Boolean) = json.parseToJsonElement(SingBoxConfigBuilder.build(
+            cfg = AppConfig(vpnEnabled = enabled), server = sampleServer(), socksPort = 10810,
+            dpiPort = 10881, fallbackPort = 10882, reservePort = 10883, wifiAudioServer = sampleServer(),
+        )).jsonObject
+        val root = build(true)
+        val rules = root.getValue("route").jsonObject.getValue("rules").jsonArray.map { it.jsonObject }
+        val audio = rules.first { "inbound" !in it && "sndcdn.com" in it.toString() }
+        assertEquals("wifi-audio", audio.getValue("outbound").jsonPrimitive.content)
+        assertFalse("youtube.com" in audio.toString())
+        assertTrue("wifi-audio-dns" in root.getValue("dns").toString())
+        assertFalse("wifi-audio" in build(false).toString())
     }
 
     @Test
@@ -267,5 +291,87 @@ class SingBoxConfigBuilderTest {
         assertFalse(proxyRules.any {
             it.jsonObject["domain_suffix"]?.jsonArray?.any { d -> d.jsonPrimitive.content == "chatgpt.com" } == true
         })
+    }
+
+    @Test
+    fun aiSmartDnsInjectsHostsAndDirectRoutesBeforeByeDpiAndVpn() {
+        val proxyIp = "109.120.187.249"
+        val cfg = AppConfig(
+            vpnMode = VpnMode.SPLIT,
+            vpnEnabled = true,
+            dpiEnabled = true,
+            aiSmartDnsEnabled = true,
+            directDomains = listOf("grok.com"),
+        )
+        val raw = SingBoxConfigBuilder.build(
+            cfg = cfg,
+            server = sampleServer(),
+            socksPort = 10812,
+            dpiPort = 10885,
+            fallbackPort = 10886,
+            reservePort = 10887,
+            directFirstPort = 10888,
+            aiSmartDnsIp = proxyIp,
+        )
+        val root = json.parseToJsonElement(raw).jsonObject
+
+        // 1. Проверяем DNS-сервер type=hosts с predefined для gemini.google.com и robinfrontend-pa.googleapis.com
+        val dns = root["dns"]!!.jsonObject
+        val dnsServers = dns["servers"]!!.jsonArray.map { it.jsonObject }
+        val aiHostsServer = dnsServers.single { it["tag"]?.jsonPrimitive?.content == "ai-hosts" }
+        assertEquals("hosts", aiHostsServer["type"]?.jsonPrimitive?.content)
+        val predefined = aiHostsServer["predefined"]!!.jsonObject
+        assertEquals(listOf(proxyIp), predefined["gemini.google.com"]!!.jsonArray.map { it.jsonPrimitive.content })
+        assertEquals(
+            listOf(proxyIp),
+            predefined["robinfrontend-pa.googleapis.com"]!!.jsonArray.map { it.jsonPrimitive.content },
+        )
+        assertFalse(predefined.containsKey("grok.com"))
+
+        // 2. DNS-правило ai-hosts должно идти раньше regionalAiDomains (remote) и dpiDomains (local)
+        val dnsRules = dns["rules"]!!.jsonArray.map { it.jsonObject }
+        val aiDnsRuleIdx = dnsRules.indexOfFirst { it["server"]?.jsonPrimitive?.content == "ai-hosts" }
+        val remoteDnsRuleIdx = dnsRules.indexOfFirst { it["server"]?.jsonPrimitive?.content == "remote" }
+        val dpiDnsRuleIdx = dnsRules.indexOfFirst {
+            it["domain_suffix"]?.jsonArray?.any { d -> d.jsonPrimitive.content == "googleapis.com" } == true
+        }
+        assertTrue(aiDnsRuleIdx >= 0)
+        assertTrue(remoteDnsRuleIdx > aiDnsRuleIdx)
+        assertTrue(dpiDnsRuleIdx > aiDnsRuleIdx)
+
+        // 3. Маршрутизация: UDP 443 reject, domain -> direct, ip_cidr /32 -> direct до proxy/dpi-first/byedpi
+        val routeRules = root["route"]!!.jsonObject["rules"]!!.jsonArray.map { it.jsonObject }
+        val quicRejectIdx = routeRules.indexOfFirst {
+            it["network"]?.jsonPrimitive?.content == "udp" &&
+                it["port"]?.jsonPrimitive?.content?.toInt() == 443 &&
+                it["action"]?.jsonPrimitive?.content == "reject" &&
+                it["domain"]?.jsonArray?.any { d -> d.jsonPrimitive.content == "gemini.google.com" } == true
+        }
+        val aiDirectIdx = routeRules.indexOfFirst {
+            it["outbound"]?.jsonPrimitive?.content == "direct" &&
+                it["domain"]?.jsonArray?.any { d -> d.jsonPrimitive.content == "robinfrontend-pa.googleapis.com" } == true
+        }
+        val proxyIpDirectIdx = routeRules.indexOfFirst {
+            it["outbound"]?.jsonPrimitive?.content == "direct" &&
+                it["ip_cidr"]?.jsonArray?.any { c -> c.jsonPrimitive.content == "$proxyIp/32" } == true
+        }
+        val proxyIdx = routeRules.indexOfFirst { it["outbound"]?.jsonPrimitive?.content == "proxy" && "inbound" !in it }
+        val dpiFirstIdx = routeRules.indexOfFirst { it["outbound"]?.jsonPrimitive?.content == "dpi-first" }
+        val byedpiIdx = routeRules.indexOfFirst { it["outbound"]?.jsonPrimitive?.content == "byedpi" }
+
+        assertTrue(quicRejectIdx >= 0)
+        assertTrue(aiDirectIdx > quicRejectIdx)
+        assertTrue(proxyIpDirectIdx > aiDirectIdx)
+        assertTrue(aiDirectIdx < proxyIdx)
+        assertTrue(aiDirectIdx < dpiFirstIdx)
+        assertTrue(aiDirectIdx < byedpiIdx)
+
+        // 4. При отключённом флаге, режиме FULL или aiSmartDnsIp == null секция ai-hosts отсутствует
+        val disabled = SingBoxConfigBuilder.build(cfg.copy(aiSmartDnsEnabled = false), sampleServer(), 10812, 10885, aiSmartDnsIp = proxyIp)
+        val full = SingBoxConfigBuilder.build(cfg.copy(vpnMode = VpnMode.FULL), sampleServer(), 10812, 10885, aiSmartDnsIp = proxyIp)
+        val noIp = SingBoxConfigBuilder.build(cfg, sampleServer(), 10812, 10885, aiSmartDnsIp = null)
+        assertFalse(disabled.contains("ai-hosts"))
+        assertFalse(full.contains("ai-hosts"))
+        assertFalse(noIp.contains("ai-hosts"))
     }
 }

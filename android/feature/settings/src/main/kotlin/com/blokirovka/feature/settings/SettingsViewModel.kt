@@ -26,10 +26,16 @@ class SettingsViewModel(
 
     val snapshot: StateFlow<EngineSnapshot> = vpnController.snapshot
 
+    internal var settingsTab = 0
+
     fun setLanguage(lang: AppLanguage) {
         viewModelScope.launch {
             configStore.setLanguage(lang)
         }
+    }
+
+    fun setHapticsEnabled(enabled: Boolean) {
+        viewModelScope.launch { configStore.setHapticsEnabled(enabled) }
     }
 
     fun setNavBarStyle(style: NavBarStyle) {
@@ -41,6 +47,13 @@ class SettingsViewModel(
     fun setUiSkin(skin: UiSkin) {
         viewModelScope.launch {
             configStore.setUiSkin(skin)
+        }
+    }
+
+    fun setAiSmartDnsEnabled(enabled: Boolean) {
+        viewModelScope.launch {
+            configStore.setAiSmartDnsEnabled(enabled)
+            vpnController.reloadIfRunning()
         }
     }
 
