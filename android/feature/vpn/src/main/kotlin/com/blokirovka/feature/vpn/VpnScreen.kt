@@ -442,14 +442,12 @@ fun VpnScreen(
                                     )
                                 }
                                 Spacer(Modifier.width(6.dp))
-                                Row(verticalAlignment = Alignment.CenterVertically) {
-                                    if (selected) {
-                                        LucideIcon(LucideGlyphs.CHECK, tint = BlokirovkaColors.Ok, size = 16.dp)
-                                    } else {
-                                        Spacer(Modifier.width(16.dp))
-                                    }
-                                    Spacer(Modifier.width(6.dp))
-                                    Box(Modifier.width(72.dp), contentAlignment = Alignment.CenterStart) {
+                                Box(Modifier.width(94.dp), contentAlignment = Alignment.CenterEnd) {
+                                    Row(verticalAlignment = Alignment.CenterVertically) {
+                                        if (selected) {
+                                            LucideIcon(LucideGlyphs.CHECK, tint = BlokirovkaColors.Ok, size = 16.dp)
+                                            Spacer(Modifier.width(6.dp))
+                                        }
                                         val ms = if (srv.id in pings) pings[srv.id] else srv.pingMs
                                         if (ms != null) {
                                             val pingColor = when {
