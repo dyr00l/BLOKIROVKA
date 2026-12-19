@@ -1,0 +1,11 @@
+.gradle/
+build/
+*/build/
+*/*/build/
+local.properties
+.idea/
+*.iml
+captures/
+.cxx/
+engine/vpn/libs/*.aar
+engine/vpn/src/main/jniLibs/**/*.so
