@@ -561,6 +561,7 @@ fn default_target_set() -> TargetSet {
         ],
         ip_prefixes: vec![],
         discord_voice_udp_ports: vec![(19294, 19344), (50000, 50200)],
+        sni_excludes: Vec::new(),
         ipset_all: false,
     }
 }

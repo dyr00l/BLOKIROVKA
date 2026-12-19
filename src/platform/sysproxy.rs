@@ -395,3 +395,47 @@ pub fn active_port() -> Option<u16> {
     port.parse().ok()
 }
 
+/// Включает зашифрованный DNS over HTTPS (1.1.1.1 / 8.8.8.8) на активном
+/// IPv4-интерфейсе Windows (с шлюзом по умолчанию) и сбрасывает DNS-кэш.
+/// Требует прав администратора.
+pub fn enable_windows_doh() -> Result<String, String> {
+    use std::os::windows::process::CommandExt;
+    const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+    let script = r#"
+$ErrorActionPreference = 'Stop'
+$idx = (Get-NetRoute -DestinationPrefix '0.0.0.0/0' -ErrorAction Stop | Sort-Object RouteMetric, InterfaceMetric | Select-Object -First 1).InterfaceIndex
+$alias = (Get-NetAdapter -InterfaceIndex $idx -ErrorAction Stop).Name
+Set-DnsClientServerAddress -InterfaceIndex $idx -ServerAddresses @('1.1.1.1','8.8.8.8')
+foreach ($ip in @('1.1.1.1','8.8.8.8')) {
+    $tpl = if ($ip -eq '1.1.1.1') { 'https://cloudflare-dns.com/dns-query' } else { 'https://dns.google/dns-query' }
+    if (Get-DnsClientDohServerAddress -ServerAddress $ip -ErrorAction SilentlyContinue) {
+        Set-DnsClientDohServerAddress -ServerAddress $ip -DohTemplate $tpl -AllowFallbackToUdp $true -AutoUpgrade $true
+    } else {
+        Add-DnsClientDohServerAddress -ServerAddress $ip -DohTemplate $tpl -AllowFallbackToUdp $true -AutoUpgrade $true
+    }
+}
+ipconfig /flushdns | Out-Null
+Write-Output $alias
+"#;
+    let out = std::process::Command::new("powershell")
+        .args(["-NoProfile", "-NonInteractive", "-Command", script])
+        .creation_flags(CREATE_NO_WINDOW)
+        .output()
+        .map_err(|e| format!("не удалось запустить PowerShell: {e}"))?;
+    if out.status.success() {
+        let alias = String::from_utf8_lossy(&out.stdout).trim().to_string();
+        if alias.is_empty() {
+            Ok("DoH включён (1.1.1.1 / 8.8.8.8)".into())
+        } else {
+            Ok(format!("DoH включён на «{alias}» (1.1.1.1 / 8.8.8.8)"))
+        }
+    } else {
+        let err = String::from_utf8_lossy(&out.stderr).trim().to_string();
+        Err(if err.is_empty() {
+            "не удалось включить DoH (нужны права администратора)".into()
+        } else {
+            err.lines().next().unwrap_or("ошибка настройки DoH").to_string()
+        })
+    }
+}
+

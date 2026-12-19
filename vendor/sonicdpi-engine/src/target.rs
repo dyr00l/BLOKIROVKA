@@ -30,6 +30,10 @@ pub struct TargetSet {
     pub ip_prefixes: Vec<(IpNet, Target)>,
     /// UDP port ranges that look like Discord voice (RTP shape).
     pub discord_voice_udp_ports: Vec<(u16, u16)>,
+    /// SNI/Host-исключения (включая поддомены): такие соединения никогда не
+    /// искажаются даже в режиме ipset_all или при совпадении с IP-префиксами.
+    #[serde(default)]
+    pub sni_excludes: Vec<String>,
     /// Режим ipset = All: применять обход ко всем внешним TCP-потокам при отсутствии SNI-совпадения.
     #[serde(default)]
     pub ipset_all: bool,
@@ -42,12 +46,11 @@ impl TargetSet {
             if let Some(host) = extract_sni(pkt.payload())
                 .or_else(|| extract_http_host(pkt.payload()))
             {
+                if self.sni_excludes.iter().any(|ex| host_matches(&host, ex)) {
+                    return None;
+                }
                 for (needle, t) in &self.sni_patterns {
-                    if host == *needle
-                        || (host.len() > needle.len()
-                            && host.ends_with(needle.as_str())
-                            && host.as_bytes()[host.len() - needle.len() - 1] == b'.')
-                    {
+                    if host_matches(&host, needle) {
                         return Some(*t);
                     }
                 }
@@ -131,6 +134,13 @@ impl TargetSet {
             }
         }
     }
+}
+
+fn host_matches(host: &str, needle: &str) -> bool {
+    host == needle
+        || (host.len() > needle.len()
+            && host.ends_with(needle)
+            && host.as_bytes()[host.len() - needle.len() - 1] == b'.')
 }
 
 fn is_non_routable(ip: &std::net::IpAddr) -> bool {
@@ -223,5 +233,43 @@ mod tests {
         stun[1] = 0x01;
         stun[4..8].copy_from_slice(&[0x21, 0x12, 0xA4, 0x42]);
         assert!(looks_like_discord_rtp(&stun));
+    }
+
+    #[test]
+    fn sni_excludes_bypass_patterns_and_ipset_all() {
+        use crate::flow::{Direction, FlowKey, L4Proto};
+        use etherparse::PacketBuilder;
+
+        let targets = TargetSet {
+            sni_patterns: vec![("hcaptcha.com".into(), Target::DiscordCloudflare)],
+            ip_prefixes: Vec::new(),
+            discord_voice_udp_ports: Vec::new(),
+            sni_excludes: vec!["hcaptcha.com".into(), "challenges.cloudflare.com".into()],
+            ipset_all: true,
+        };
+        let make_pkt = |dst: [u8; 4], sport: u16, payload: &[u8]| {
+            let mut bytes = Vec::new();
+            PacketBuilder::ipv4([10, 0, 0, 2], dst, 64)
+                .tcp(sport, 80, 1, 65535)
+                .write(&mut bytes, payload)
+                .unwrap();
+            let pkt = Packet::parse(bytes, Direction::Outbound).unwrap();
+            let flow = Flow::new(FlowKey {
+                proto: L4Proto::Tcp,
+                src: pkt.src,
+                dst: pkt.dst,
+                src_port: sport,
+                dst_port: 80,
+            });
+            (pkt, flow)
+        };
+
+        let (pkt_excl, flow_excl) =
+            make_pkt([104, 16, 1, 1], 50001, b"GET / HTTP/1.1\r\nHost: js.hcaptcha.com\r\n\r\n");
+        assert_eq!(targets.identify(&pkt_excl, &flow_excl), None);
+
+        let (pkt_other, flow_other) =
+            make_pkt([93, 184, 216, 34], 50002, b"GET / HTTP/1.1\r\nHost: example.org\r\n\r\n");
+        assert_eq!(targets.identify(&pkt_other, &flow_other), Some(Target::YouTube));
     }
 }

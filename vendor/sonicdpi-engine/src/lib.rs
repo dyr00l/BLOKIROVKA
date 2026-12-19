@@ -72,6 +72,12 @@ impl Engine {
         t.sni_patterns = patterns;
     }
 
+    /// Горячее обновление SNI-исключений без перезапуска WinDivert.
+    pub fn update_sni_excludes(&self, excludes: Vec<String>) {
+        let mut t = self.targets.write();
+        t.sni_excludes = excludes;
+    }
+
     /// Добавляет новые домены в активный обход за микросекунды, не перезапуская драйвер.
     pub fn add_sni_domains(&self, domains: &[String]) {
         let mut t = self.targets.write();

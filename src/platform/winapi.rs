@@ -76,13 +76,16 @@ pub fn default_route() -> Option<DefaultRoute> {
     }
 }
 
-/// Маршрут до 198.18.0.1 обслуживается нашим TUN (маска /30 нашей подсети).
+/// Сравниваем исходный адрес маршрута в интернет с адресом TUN из singbox.
+/// Наличие локального маршрута /30 само по себе не определяет, чей VPN активен.
 pub fn default_route_is_our_tun() -> bool {
-    unsafe {
-        best_route_row(u32::from_be_bytes([198, 18, 0, 1]))
-            .map(|r| r.dwForwardMask == 0xFFFF_FFFC)
-            .unwrap_or(false)
-    }
+    // UDP connect выбирает интерфейс без отправки пакета.
+    std::net::UdpSocket::bind("0.0.0.0:0")
+        .and_then(|socket| {
+            socket.connect("1.1.1.1:80")?;
+            socket.local_addr()
+        })
+        .is_ok_and(|addr| addr.ip() == std::net::Ipv4Addr::new(198, 18, 0, 1))
 }
 
 use windows_sys::Win32::UI::WindowsAndMessaging::{

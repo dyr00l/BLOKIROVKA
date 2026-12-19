@@ -532,6 +532,9 @@ fn params_tab(ui: &mut egui::Ui, ctx: &mut UiCtx) {
                     let _ = open::that(&paths.logs);
                 }
             }
+            if action_button(ui, "Включить DoH (1.1.1.1)", theme::text_dim(), false) {
+                ctx.send(Command::EnableDoH);
+            }
             let adv = &mut ctx.inputs.settings_advanced_open;
             if action_button(
                 ui,

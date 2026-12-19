@@ -62,6 +62,7 @@ impl ProbeResult {
 #[derive(Clone)]
 pub struct Prober {
     system: Client,
+    system_v4: Client,
     direct: Option<Client>,
     proxy: Option<Client>,
     direct_port: u16,
@@ -75,6 +76,7 @@ impl Prober {
         let proxy = Some(build_client(Some(proxy_port)));
         Self {
             system,
+            system_v4: build_probe_client(None, true),
             direct,
             proxy,
             direct_port,
@@ -153,32 +155,42 @@ impl Prober {
                 url,
                 expect,
                 reject_block_page,
-            } => match client.get(url).send().await {
-                Ok(resp) => {
+            } => match self.http_request(client, url, path).await {
+                Ok(mut resp) => {
                     let status = resp.status().as_u16();
-                    let final_url = resp.url().as_str().to_ascii_lowercase();
                     result.status = Some(status);
                     let matched = match expect {
                         Expect::Status(s) => status == s,
                         Expect::AnyBelow(limit) => status < limit,
                     };
-                    if !matched {
-                        result.error = Some(format!("HTTP {status}"));
-                    } else {
-                        // Читаем небольшой хвост, чтобы отличить заглушку провайдера
-                        // или геоблок (403 по региону / unsupported_country).
-                        let body = resp.text().await.unwrap_or_default();
-                        let body_trim = body.trim();
-                        if is_geo_block(status, &final_url, body_trim) {
-                            result.geo_blocked = true;
-                            result.error = Some("геоблок (403 / регион)".into());
-                        } else if matches!(expect, Expect::Status(204)) && !body_trim.is_empty() {
-                            result.error = Some("непустой ответ на generate_204".into());
-                        } else if reject_block_page && is_block_page(body_trim) {
-                            result.error = Some("похоже на заглушку провайдера".into());
-                        } else {
-                            result.ok = true;
+                    // Для геоблоков важны и ответы вне ожидаемого диапазона.
+                    // Читаем только начало страницы, не скачивая её целиком.
+                    let mut sample = Vec::new();
+                    while sample.len() <= BODY_LIMIT {
+                        match resp.chunk().await {
+                            Ok(Some(bytes)) => {
+                                let take = bytes.len().min(BODY_LIMIT + 1 - sample.len());
+                                sample.extend_from_slice(&bytes[..take]);
+                            }
+                            Ok(None) => break,
+                            Err(_) => {
+                                result.error = Some("ответ прерван".into());
+                                break;
+                            }
                         }
+                    }
+                    let body = String::from_utf8_lossy(&sample);
+                    if is_geo_block(status, resp.url().as_str(), &body) {
+                        result.geo_blocked = true;
+                        result.error = Some(format!("геоблок (HTTP {status})"));
+                    } else if !matched {
+                        result.error = Some(format!("HTTP {status}"));
+                    } else if matches!(expect, Expect::Status(204)) && !body.trim().is_empty() {
+                        result.error = Some("непустой ответ на generate_204".into());
+                    } else if reject_block_page && is_block_page(&body) {
+                        result.error = Some("похоже на заглушку провайдера".into());
+                    } else {
+                        result.ok = result.error.is_none();
                     }
                 }
                 Err(e) => result.error = Some(classify(&e.to_string())),
@@ -187,6 +199,27 @@ impl Prober {
 
         result.latency_ms = started.elapsed().as_millis().min(u64::MAX as u128) as u64;
         result
+    }
+
+    async fn http_request(
+        &self,
+        client: &Client,
+        url: &str,
+        path: ProbePath,
+    ) -> reqwest::Result<reqwest::Response> {
+        let started = Instant::now();
+        match client.get(url).send().await {
+            // У части сетей IPv6 принимает TCP, но сбрасывает TLS. Повторяем
+            // только системную GET-пробу в пределах исходных трёх секунд.
+            Err(err) if path == ProbePath::System && err.is_connect() => {
+                let left = Duration::from_secs(3).saturating_sub(started.elapsed());
+                if left < Duration::from_millis(250) {
+                    return Err(err);
+                }
+                self.system_v4.get(url).timeout(left).send().await
+            }
+            other => other,
+        }
     }
 }
 
@@ -235,6 +268,10 @@ async fn probe_tcp(host: &str, port: u16, socks_port: Option<u16>) -> Result<(),
 }
 
 fn build_client(socks_port: Option<u16>) -> Client {
+    build_probe_client(socks_port, false)
+}
+
+fn build_probe_client(socks_port: Option<u16>, ipv4: bool) -> Client {
     let mut builder = Client::builder()
         .timeout(Duration::from_secs(3))
         .connect_timeout(Duration::from_secs(2))
@@ -244,6 +281,9 @@ fn build_client(socks_port: Option<u16>) -> Client {
         // Пробы должны идти тем путём, который задаёт приложение, а не через
         // HTTP_PROXY/HTTPS_PROXY из окружения: иначе «системный» путь врёт.
         .no_proxy();
+    if ipv4 {
+        builder = builder.local_address(std::net::IpAddr::V4(std::net::Ipv4Addr::UNSPECIFIED));
+    }
     if let Some(port) = socks_port {
         if let Ok(proxy) = reqwest::Proxy::all(format!("socks5h://127.0.0.1:{port}")) {
             builder = builder.proxy(proxy);
@@ -271,11 +311,13 @@ fn classify(err: &str) -> String {
     }
 }
 
+const BODY_LIMIT: usize = 16_384;
+
 fn is_block_page(body: &str) -> bool {
-    if body.len() > 16_384 {
+    if body.len() > BODY_LIMIT {
         return false;
     }
-    let lower = body.to_ascii_lowercase();
+    let lower = body.to_lowercase();
     const MARKERS: [&str; 8] = [
         "доступ ограничен",
         "доступ заблокирован",
@@ -302,7 +344,7 @@ fn is_geo_block(status: u16, final_url: &str, body: &str) -> bool {
     if status == 451 {
         return true;
     }
-    let mut cut = body.len().min(16_384);
+    let mut cut = body.len().min(BODY_LIMIT);
     while cut > 0 && !body.is_char_boundary(cut) {
         cut -= 1;
     }
@@ -585,6 +627,37 @@ fn build_probe_client_hello(host: &str) -> Vec<u8> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[tokio::test]
+    async fn http_status_body_and_truncated_response() {
+        for (code, body, extra, ok, geo) in [
+            (403, "not available in your country", 0, false, true),
+            (403, "forbidden", 0, false, false),
+            (451, "", 0, false, true),
+            (200, "ДОСТУП ЗАБЛОКИРОВАН", 0, false, false),
+            (200, "обрыв", 10, false, false),
+            (200, "готово", 0, true, false),
+        ] {
+            let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+            let url = format!("http://{}/", listener.local_addr().unwrap());
+            let response = format!(
+                "HTTP/1.1 {code} Test\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
+                body.len() + extra
+            );
+            let server = tokio::spawn(async move {
+                let (mut socket, _) = listener.accept().await.unwrap();
+                socket.read(&mut [0; 2048]).await.unwrap();
+                socket.write_all(response.as_bytes()).await.unwrap();
+            });
+            let mut svc = crate::core::targets::idle_check().remove(0);
+            svc.targets = vec![crate::core::targets::http(
+                "тест", url.leak(), Expect::Status(200), true,
+            )];
+            let results = Prober::new(0, 0).probe_service(&svc, ProbePath::System).await;
+            server.await.unwrap();
+            assert_eq!((results[0].ok, results[0].geo_blocked), (ok, geo), "{code} {body}");
+        }
+    }
 
     #[test]
     fn detects_geo_block_403_and_redirect() {

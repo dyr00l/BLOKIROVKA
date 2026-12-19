@@ -109,18 +109,23 @@ impl Default for AppConfig {
 impl AppConfig {
     pub fn load_or_create(paths: &Paths) -> anyhow::Result<Self> {
         paths.ensure()?;
-        if paths.config.exists() {
+        if paths.config.try_exists()? {
             let text = std::fs::read_to_string(&paths.config)
                 .with_context(|| format!("чтение {}", paths.config.display()))?;
             // Блокнот и PowerShell сохраняют UTF-8 с BOM - TOML его не ждёт.
             let text = text.strip_prefix('\u{feff}').unwrap_or(&text);
-            let mut cfg: Self = toml::from_str(text).unwrap_or_else(|err| {
-                tracing::warn!("конфиг повреждён, беру значения по умолчанию: {err}");
-                Self::default()
-            });
+            // Ошибка TOML содержит исходную строку, в том числе ссылку подписки
+            // или секрет. Сообщаем только номер строки и не перезаписываем файл.
+            anyhow::ensure!(!text.trim().is_empty(), "файл настроек пуст");
+            let mut cfg: Self = toml::from_str(text).map_err(|err: toml::de::Error| {
+                let offset = err.span().map_or(0, |span| span.start);
+                let line = text.bytes().take(offset).filter(|b| *b == b'\n').count() + 1;
+                anyhow::anyhow!("не удалось прочитать настройки в строке {line}")
+            })?;
+            anyhow::ensure!(cfg.version <= CONFIG_VERSION, "настройки созданы более новой версией приложения");
             let migrated = cfg.migrate();
             if migrated {
-                let _ = cfg.save(paths);
+                cfg.save(paths)?;
             }
             Ok(cfg)
         } else {
@@ -463,6 +468,7 @@ pub enum IpsetMode {
     Basic,
     Full,
     All,
+    Any,
 }
 
 fn default_true() -> bool {
@@ -690,6 +696,19 @@ impl Default for Subscription {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn config_errors_preserve_file_and_hide_values() {
+        let paths = Paths::from_root(std::env::temp_dir().join(uuid::Uuid::new_v4().to_string()));
+        paths.ensure().unwrap();
+        for text in ["", "[tg]\nsecret = 'test-secret", "version = 99999"] {
+            std::fs::write(&paths.config, text).unwrap();
+            let err = AppConfig::load_or_create(&paths).unwrap_err();
+            assert!(!format!("{err:#}").contains("test-secret"));
+            assert_eq!(std::fs::read_to_string(&paths.config).unwrap(), text);
+        }
+        std::fs::remove_dir_all(&paths.root).unwrap();
+    }
 
     #[test]
     fn roundtrip_config() {

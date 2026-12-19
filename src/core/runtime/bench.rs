@@ -6,12 +6,48 @@ use std::time::{Duration, Instant};
 
 use parking_lot::Mutex;
 
-use crate::components::{dpi_native, singbox, vpn_native};
+use crate::components::{dpi_native, process, singbox, vpn_native};
 use crate::core::config::GameFilter;
 use crate::core::probe::{ProbePath, Prober};
 use crate::platform::job::JobObject;
 
 use super::{BenchShared, CREATE_NO_WINDOW, PROBE_USER_AGENT, ProbeTarget, PROBE_TARGETS};
+
+/// Даже при отмене задачи удаляем конфиг с параметрами сервера.
+struct BenchConfig(PathBuf);
+
+impl Drop for BenchConfig {
+    fn drop(&mut self) {
+        let _ = std::fs::remove_file(&self.0);
+    }
+}
+
+fn bench_ports() -> std::io::Result<[u16; 3]> {
+    // Удерживаем все три порта до конца выбора, иначе Windows может выдать один дважды.
+    let bind = || std::net::TcpListener::bind("127.0.0.1:0");
+    let sockets = [bind()?, bind()?, bind()?];
+    Ok([sockets[0].local_addr()?.port(), sockets[1].local_addr()?.port(), sockets[2].local_addr()?.port()])
+}
+
+fn score_services(
+    services: &[crate::core::targets::Service],
+    results: &[crate::core::probe::ProbeResult],
+) -> (usize, Vec<&'static str>) {
+    let mut passed = 0;
+    let mut missed = Vec::new();
+    let mut useful = false;
+    for svc in services {
+        // Учитываем сервис один раз. Открытый порт и один Google не доказывают
+        // доступность целевых сайтов через сервер.
+        if results.iter().any(|r| r.service_id == svc.id && r.ok && r.status.is_some()) {
+            passed += 1;
+            useful |= svc.id != "google";
+        } else {
+            missed.push(svc.id);
+        }
+    }
+    (if useful { passed } else { 0 }, missed)
+}
 
 /// Подбор лучшего VPN-сервера: параллельный TCP-предфильтр, затем пакетная проверка
 /// контрольных сайтов через изолированный локальный SOCKS5-прокси (без TUN).
@@ -26,7 +62,8 @@ pub(super) async fn run_vpn_benchmark(
     let test_services: Arc<Vec<crate::core::targets::Service>> = Arc::new(
         crate::core::targets::services()
             .into_iter()
-            .filter(|s| matches!(s.id, "chatgpt" | "gemini" | "spotify" | "google"))
+            .filter(|s| matches!(s.id, "chatgpt" | "gemini" | "spotify" | "google"
+                | "youtube" | "discord" | "telegram"))
             .collect(),
     );
     let target_count = test_services.len().max(1);
@@ -39,7 +76,9 @@ pub(super) async fn run_vpn_benchmark(
         tcp_set.spawn(async move {
             let _permit = sem.acquire_owned().await;
             let start = Instant::now();
-            let ok = tokio::time::timeout(
+            // Для QUIC отсутствие TCP на том же порту нормально.
+            let udp = matches!(item.4["type"].as_str(), Some("hysteria" | "hysteria2" | "tuic" | "wireguard"));
+            let ok = udp || tokio::time::timeout(
                 Duration::from_millis(1500),
                 tokio::net::TcpStream::connect((item.2.as_str(), item.3)),
             )
@@ -77,7 +116,7 @@ pub(super) async fn run_vpn_benchmark(
     // 2. Параллельная проверка до 3 прокси одновременно (на отдельных эфемерных портах).
     let proxy_sem = Arc::new(tokio::sync::Semaphore::new(3));
     let mut proxy_set = tokio::task::JoinSet::new();
-    for (idx, (id, name, _host, _port, outbound, _known_ping), tcp_rtt) in reachable {
+    for (_, (id, name, _host, _port, outbound, _known_ping), tcp_rtt) in reachable {
         if shared.lock().cancelled {
             break;
         }
@@ -104,9 +143,10 @@ pub(super) async fn run_vpn_benchmark(
                 ctx.request_repaint();
             }
 
-            let temp_cfg_path = runtime_c.join(format!("singbox-bench-{idx}.json"));
+            let run_id = uuid::Uuid::new_v4();
+            let temp_cfg = BenchConfig(runtime_c.join(format!("singbox-bench-{run_id}.json")));
             let mut native_proxy: Option<vpn_native::Proxy> = None;
-            let mut sb_child: Option<tokio::process::Child> = None;
+            let mut sb_child: Option<process::ChildProc> = None;
             let mut sb_job: Option<crate::platform::job::JobObject> = None;
 
             let proxy_port: Option<u16> = if vpn_native::protocol_of(&outbound).is_some() {
@@ -119,19 +159,7 @@ pub(super) async fn run_vpn_benchmark(
                         port
                     })
             } else if let Some(exe) = &singbox_c {
-                let p1 = std::net::TcpListener::bind("127.0.0.1:0")
-                    .ok()
-                    .and_then(|l| l.local_addr().ok())
-                    .map(|a| a.port());
-                let p2 = std::net::TcpListener::bind("127.0.0.1:0")
-                    .ok()
-                    .and_then(|l| l.local_addr().ok())
-                    .map(|a| a.port());
-                let p3 = std::net::TcpListener::bind("127.0.0.1:0")
-                    .ok()
-                    .and_then(|l| l.local_addr().ok())
-                    .map(|a| a.port());
-                if let (Some(local_port), Some(direct_port), Some(proxy_port)) = (p1, p2, p3) {
+                if let Ok([local_port, direct_port, proxy_port]) = bench_ports() {
                     let _ = std::fs::create_dir_all(&runtime_c);
                     let params = singbox::ConfigParams {
                         outbound: Some(outbound.clone()),
@@ -147,40 +175,26 @@ pub(super) async fn run_vpn_benchmark(
                         proxy_port,
                     };
                     let cfg = singbox::build_config(&params);
-                    if singbox::write_config(&temp_cfg_path, &cfg).is_ok() {
-                        let mut cmd = tokio::process::Command::new(exe);
-                        cmd.arg("run")
-                            .arg("-c")
-                            .arg(&temp_cfg_path)
-                            .stdout(std::process::Stdio::null())
-                            .stderr(std::process::Stdio::null())
-                            .creation_flags(CREATE_NO_WINDOW)
-                            .kill_on_drop(true);
-                        if let Ok(child) = cmd.spawn() {
-                            if let Ok(job) =
-                                crate::platform::job::JobObject::new("Blokirovka.VpnBench")
-                            {
-                                if let Some(raw) = child.raw_handle() {
-                                    let _ = job.assign_raw(raw as *mut std::ffi::c_void);
-                                }
-                                sb_job = Some(job);
+                    let job = JobObject::new(&format!("Blokirovka.VpnBench.{run_id}")).ok()?;
+                    singbox::write_config(&temp_cfg.0, &cfg).ok()?;
+                    let spec = process::SpawnSpec::new("vpn-bench", exe.clone(), runtime_c.clone())
+                        .args(["run", "-c"]).arg(temp_cfg.0.to_string_lossy());
+                    let (tx, _rx) = tokio::sync::mpsc::unbounded_channel();
+                    if let Ok(mut child) = process::spawn(spec, Some(&job), &tx) {
+                        let mut ready = false;
+                        let deadline = Instant::now() + Duration::from_secs(4);
+                        while Instant::now() < deadline && child.is_running() && !shared_c.lock().cancelled {
+                            if tokio::time::timeout(Duration::from_millis(100),
+                                tokio::net::TcpStream::connect(("127.0.0.1", proxy_port))
+                            ).await.is_ok_and(|r| r.is_ok()) {
+                                ready = true;
+                                break;
                             }
-                            sb_child = Some(child);
-                            let mut ready = false;
-                            for _ in 0..20 {
-                                if tokio::net::TcpStream::connect(("127.0.0.1", proxy_port))
-                                    .await
-                                    .is_ok()
-                                {
-                                    ready = true;
-                                    break;
-                                }
-                                tokio::time::sleep(Duration::from_millis(120)).await;
-                            }
-                            ready.then_some(proxy_port)
-                        } else {
-                            None
+                            tokio::time::sleep(Duration::from_millis(50)).await;
                         }
+                        sb_job = Some(job);
+                        sb_child = Some(child);
+                        ready.then_some(proxy_port)
                     } else {
                         None
                     }
@@ -194,25 +208,18 @@ pub(super) async fn run_vpn_benchmark(
             let outcome = if let Some(port) = proxy_port {
                 let prober = Prober::new(0, port);
                 let results = prober.probe_many(&services_c, ProbePath::Proxy).await;
-                let passed = results.iter().filter(|r| r.ok).count();
+                let (passed, missed) = score_services(&services_c, &results);
                 if passed > 0 {
-                    let lat_sum: u64 = results
-                        .iter()
-                        .filter(|r| r.ok)
-                        .map(|r| r.latency_ms)
-                        .sum();
-                    let avg_ms = (lat_sum / (passed as u64)).max(tcp_rtt.min(1));
-                    let missed: Vec<&str> = results
-                        .iter()
-                        .filter(|r| !r.ok)
-                        .map(|r| r.service_id.as_str())
-                        .collect();
+                    let mut times: Vec<_> = results.iter()
+                        .filter(|r| r.ok && r.status.is_some()).map(|r| r.latency_ms).collect();
+                    times.sort_unstable();
+                    let median_ms = times[times.len() / 2].max(1);
                     let note = if missed.is_empty() {
-                        format!("{passed}/{target_count} · {avg_ms} мс")
+                        format!("{passed}/{target_count} · {median_ms} мс")
                     } else {
                         format!("{passed}/{target_count} · без {}", missed.join(", "))
                     };
-                    Some((id, passed, avg_ms, note))
+                    Some((id, passed, median_ms, note))
                 } else {
                     Some((id, 0, tcp_rtt, "не открыл сайты".to_string()))
                 }
@@ -222,10 +229,10 @@ pub(super) async fn run_vpn_benchmark(
 
             drop(native_proxy);
             if let Some(mut child) = sb_child.take() {
-                let _ = child.kill().await;
+                child.stop().await;
             }
             drop(sb_job);
-            let _ = std::fs::remove_file(&temp_cfg_path);
+            drop(temp_cfg);
             outcome
         });
     }
@@ -233,16 +240,24 @@ pub(super) async fn run_vpn_benchmark(
     let mut ranked: Vec<(String, usize, u64)> = Vec::new();
     while let Some(res) = proxy_set.join_next().await {
         if shared.lock().cancelled {
-            proxy_set.abort_all();
+            proxy_set.shutdown().await;
             break;
         }
         done_count += 1;
-        if let Ok(Some((id, passed, avg_ms, note))) = res {
+        if let Ok(Some((id, passed, median_ms, note))) = res {
             let mut s = shared.lock();
+            // Слабый узел остаётся в списке для ручного выбора. В резерв
+            // отправляем только узлы, открывшие большинство сервисов.
+            let usable = passed > target_count / 2;
+            let note = if passed > 0 && !usable {
+                format!("частично · {note}")
+            } else {
+                note
+            };
             s.notes.insert(id.clone(), note);
             s.view.done = done_count.min(total);
-            if passed > 0 {
-                ranked.push((id, passed, avg_ms));
+            if usable {
+                ranked.push((id, passed, median_ms));
                 ranked.sort_by_key(|(_, p, ms)| (std::cmp::Reverse(*p), *ms));
                 let best_now = ranked.first().map(|(bid, _, _)| bid.clone());
                 let working_now: Vec<String> = ranked.iter().map(|(wid, _, _)| wid.clone()).collect();
@@ -265,7 +280,9 @@ pub(super) async fn run_vpn_benchmark(
         let was_cancelled = s.cancelled;
         s.generation += 1;
         s.view.running = false;
-        s.view.done = total;
+        if !was_cancelled {
+            s.view.done = total;
+        }
         s.view.current = None;
         s.view.best = best_id.clone();
         s.view.working = Some(working_ids.clone());
@@ -282,11 +299,105 @@ pub(super) async fn run_vpn_benchmark(
     }
 }
 
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::core::{config, targets};
+
+    #[test]
+    fn distinct_ports_and_cancel_cleanup() {
+        let [a, b, c] = bench_ports().unwrap();
+        assert!(a != b && b != c && a != c);
+        let path = std::env::temp_dir().join(format!("bench-{}.json", uuid::Uuid::new_v4()));
+        std::fs::write(&path, "{}").unwrap();
+        drop(BenchConfig(path.clone()));
+        assert!(!path.exists());
+    }
+
+    #[test]
+    fn benchmark_counts_services_once_and_requires_useful_http() {
+        let services = [targets::by_id("google").unwrap(), targets::by_id("youtube").unwrap()];
+        let mut results = vec![crate::core::probe::ProbeResult {
+            service_id: "google".into(), service_title: "Google".into(), target: "черновик".into(),
+            path: ProbePath::Proxy, ok: true, status: Some(204), error: None,
+            geo_blocked: false, latency_ms: 10, at: String::new(),
+        }];
+        assert_eq!(score_services(&services, &results), (0, vec!["youtube"]));
+        let mut youtube = results[0].clone();
+        youtube.service_id = "youtube".into();
+        results.extend([youtube.clone(), youtube]);
+        assert_eq!(score_services(&services, &results), (2, vec![]));
+    }
+
+    #[tokio::test]
+    #[ignore = "живая проверка системного маршрута, нужны сеть и curl"]
+    async fn live_system_paths() {
+        let services: Vec<_> = targets::critical().into_iter()
+            .filter(|s| matches!(s.id, "youtube" | "discord" | "telegram"))
+            .collect();
+        let prober = Prober::new(0, 0);
+        let results = prober.probe_many(&services, ProbePath::System).await;
+        for r in &results {
+            println!("{} · {} · {:?} · {}", r.service_id, r.target, r.status, r.ok);
+        }
+        let (code, _, _) = curl_probe("https://www.youtube.com/generate_204", 4, None).await.unwrap();
+        println!("Проверка Zapret · HTTP {code}");
+        assert_eq!(code, 204);
+        assert_eq!(score_services(&services, &results).0, services.len());
+    }
+
+    #[tokio::test]
+    #[ignore = "живая проверка сохранённых узлов без изменения настроек и TUN"]
+    async fn live_vpn_benchmark() {
+        let paths = config::Paths::discover();
+        let text = std::fs::read_to_string(&paths.config).unwrap();
+        let cfg: config::AppConfig = toml::from_str(text.trim_start_matches('\u{feff}'))
+            .ok().expect("не удалось прочитать настройки");
+        let exe = singbox::resolve(cfg.components.singbox_path.as_deref(), &paths.singbox_dir())
+            .expect("нет sing-box").exe;
+        let candidates: Vec<_> = cfg.servers.iter()
+            .filter(|s| super::super::server_enabled(&cfg, s))
+            .filter_map(|s| crate::components::subscription::parse_link(&s.raw_link).ok())
+            .filter(|p| !p.is_placeholder())
+            .enumerate()
+            .map(|(i, p)| (i.to_string(), "тест".to_string(), p.host, p.port, p.outbound, None))
+            .collect();
+        let dir = paths.runtime.join(format!("live-{}", uuid::Uuid::new_v4()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let shared = Arc::new(Mutex::new(BenchShared::default()));
+        run_vpn_benchmark(shared.clone(), candidates, Some(exe), dir.clone(), None).await;
+        std::fs::remove_dir(&dir).expect("остались временные файлы");
+        let s = shared.lock();
+        for (i, note) in &s.notes {
+            println!("Узел {i} · {note}");
+        }
+        assert!(s.view.best.is_some(), "подходящих узлов не найдено");
+    }
+}
+
 /// `39500..=39563`, чтобы изолированный подбор не трогал живой интернет.
 pub(super) async fn curl_probe(
     url: &str,
     budget: u64,
     port_range: Option<(u16, u16)>,
+) -> Result<(u16, f64, f64), String> {
+    let started = Instant::now();
+    let first = curl_attempt(url, budget, port_range, false).await?;
+    let left = Duration::from_secs(budget).saturating_sub(started.elapsed()).as_secs();
+    if first.0 != 0 || left == 0 {
+        return Ok(first);
+    }
+    // При сбросе TLS по IPv6 перепроверяем профиль по IPv4. Ответ HTTP
+    // (включая 403) уже является результатом, его не подменяем повтором.
+    let (code, size, _) = curl_attempt(url, left, port_range, true).await?;
+    Ok((code, size, started.elapsed().as_secs_f64()))
+}
+
+async fn curl_attempt(
+    url: &str,
+    budget: u64,
+    port_range: Option<(u16, u16)>,
+    ipv4: bool,
 ) -> Result<(u16, f64, f64), String> {
     let exe = std::env::var_os("SystemRoot")
         .map(|root| {
@@ -297,6 +408,9 @@ pub(super) async fn curl_probe(
         .filter(|path| path.exists())
         .unwrap_or_else(|| std::path::PathBuf::from("curl.exe"));
     let mut cmd = tokio::process::Command::new(&exe);
+    if ipv4 {
+        cmd.arg("-4");
+    }
     cmd.args([
         "-s",
         "-S",

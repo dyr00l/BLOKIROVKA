@@ -71,6 +71,10 @@ pub struct InstallProgress {
 struct GhRelease {
     tag_name: String,
     assets: Vec<GhAsset>,
+    #[serde(default)]
+    draft: bool,
+    #[serde(default)]
+    prerelease: bool,
 }
 
 #[derive(Debug, serde::Deserialize)]
@@ -406,7 +410,21 @@ pub fn is_newer_semver(latest: &str, current: &str) -> bool {
     }
 }
 
-/// Проверяет последний релиз `dyr00l/BLOKIROVKA` на GitHub с различением ошибки сети и актуальной версии.
+fn latest_desktop_release(releases: &[GhRelease]) -> Option<(&GhRelease, &GhAsset)> {
+    releases.iter()
+        .filter(|release| !release.draft && !release.prerelease && release.tag_name.starts_with('v'))
+        .filter_map(|release| {
+            let version = parse_semver(&release.tag_name)?;
+            let asset = release.assets.iter().find(|asset| {
+                asset.name.eq_ignore_ascii_case("BLOKIROVKA-Portable.zip")
+            })?;
+            Some((version, release, asset))
+        })
+        .max_by_key(|(version, _, _)| *version)
+        .map(|(_, release, asset)| (release, asset))
+}
+
+/// Проверяет последний стабильный выпуск Desktop, даже если на GitHub первым стоит Android.
 pub async fn check_app_update_result(
     current_version: &str,
 ) -> anyhow::Result<Option<AppUpdateRelease>> {
@@ -414,8 +432,8 @@ pub async fn check_app_update_result(
         .user_agent(concat!("BLOKIROVKA/", env!("CARGO_PKG_VERSION")))
         .timeout(std::time::Duration::from_secs(12))
         .build()?;
-    let release: GhRelease = client
-        .get("https://api.github.com/repos/dyr00l/BLOKIROVKA/releases/latest")
+    let releases: Vec<GhRelease> = client
+        .get("https://api.github.com/repos/dyr00l/BLOKIROVKA/releases?per_page=30")
         .header("Accept", "application/vnd.github+json")
         .send()
         .await?
@@ -423,18 +441,12 @@ pub async fn check_app_update_result(
         .json()
         .await?;
 
+    let Some((release, asset)) = latest_desktop_release(&releases) else {
+        return Ok(None);
+    };
     if !is_newer_semver(&release.tag_name, current_version) {
         return Ok(None);
     }
-
-    let asset = release
-        .assets
-        .iter()
-        .find(|a| {
-            let lower = a.name.to_ascii_lowercase();
-            lower.contains("portable") && lower.ends_with(".zip")
-        })
-        .ok_or_else(|| anyhow::anyhow!("в релизе нет архива Portable.zip"))?;
 
     Ok(Some(AppUpdateRelease {
         version: release.tag_name.trim_start_matches(['v', 'V']).to_string(),

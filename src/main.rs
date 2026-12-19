@@ -137,17 +137,23 @@ fn main() -> eframe::Result {
         }
     };
 
-    let mut cfg = match AppConfig::load_or_create(&paths) {
+    let cfg = match AppConfig::load_or_create(&paths) {
         Ok(cfg) => cfg,
         Err(err) => {
-            tracing::error!("конфиг не загружен, беру значения по умолчанию: {err:#}");
-            AppConfig::default()
+            use windows_sys::Win32::UI::WindowsAndMessaging::{MessageBoxW, MB_ICONERROR, MB_OK};
+            tracing::error!("конфиг не загружен: {err:#}");
+            let message: Vec<u16> = format!(
+                "Не удалось загрузить настройки.\n{err:#}\n\nПроверьте файл {} и запустите приложение снова.\0",
+                paths.config.display()
+            ).encode_utf16().collect();
+            let title: Vec<u16> = "BLOKIROVKA\0".encode_utf16().collect();
+            // Окно приложения ещё не создано. Обе строки живут до закрытия диалога.
+            unsafe {
+                MessageBoxW(std::ptr::null_mut(), message.as_ptr(), title.as_ptr(), MB_ICONERROR | MB_OK);
+            }
+            return Ok(());
         }
     };
-    if silent && !cfg.auto.enabled {
-        cfg.auto.enabled = true;
-        let _ = cfg.save(&paths);
-    }
 
     if !platform::winapi::is_admin() {
         tracing::warn!("нет прав администратора: TUN и обход DPI недоступны");
@@ -234,6 +240,7 @@ fn self_check(paths: &core::config::Paths) -> i32 {
     }
 
     let cfg = AppConfig::load_or_create(paths).unwrap_or_else(|err| {
+        ok = false;
         say!("конфиг не загружен: {err:#}");
         AppConfig::default()
     });
@@ -341,7 +348,7 @@ fn self_check(paths: &core::config::Paths) -> i32 {
             }
             let dir = paths.runtime.join("singbox");
             let _ = std::fs::create_dir_all(&dir);
-            let config_path = dir.join("check-config.json");
+            let config_path = dir.join(format!("check-{}.json", std::process::id()));
             let value = components::singbox::build_config(&params);
             match components::singbox::write_config(&config_path, &value) {
                 Ok(()) => {
@@ -353,6 +360,10 @@ fn self_check(paths: &core::config::Paths) -> i32 {
                         .and_then(|rt| {
                             rt.block_on(components::singbox::validate(&install.exe, &config_path))
                         });
+                    if std::fs::remove_file(&config_path).is_err() {
+                        ok = false;
+                        say!("  не удалось удалить временный конфиг проверки");
+                    }
                     match check {
                         Ok(()) => say!("  проверка схемы: ок"),
                         Err(err) => {
@@ -376,8 +387,11 @@ fn self_check(paths: &core::config::Paths) -> i32 {
     say!("TgWsProxy: встроен в BLOKIROVKA (нативный Rust, отдельного процесса нет)");
 
     let report_path = paths.root.join("check-report.txt");
-    let _ = std::fs::write(&report_path, lines.join("\r\n") + "\r\n");
     say!("итог: {}", if ok { "всё готово" } else { "есть проблемы" });
+    if let Err(err) = std::fs::write(&report_path, lines.join("\r\n") + "\r\n") {
+        eprintln!("не удалось записать отчёт: {err}");
+        return 2;
+    }
     say!("отчёт: {}", report_path.display());
     if ok { 0 } else { 2 }
 }

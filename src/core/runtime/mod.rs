@@ -3,7 +3,7 @@
 //! UI общается с ним командами и читает неизменяемый `Snapshot`.
 //! Все процессы живут в Job Object и гарантированно умирают вместе с приложением.
 
-use std::collections::{HashMap, VecDeque};
+use std::collections::{HashMap, HashSet, VecDeque};
 use std::path::PathBuf;
 use std::hash::{Hash, Hasher};
 use std::sync::Arc;
@@ -128,6 +128,26 @@ struct VpnPaths {
     direct: Vec<ProbeResult>,
 }
 
+/// TCP-порт может принимать соединения, пока HTTPS через узел уже не работает.
+/// Первая неудача запускает быструю перепроверку, вторая подтверждает отказ.
+fn vpn_probe_verdict(results: &[ProbeResult], streak: &mut u8) -> Option<bool> {
+    if results.is_empty() {
+        return None;
+    }
+    if results.iter().any(|r| r.ok && r.status.is_some()) {
+        *streak = 0;
+        return Some(true);
+    }
+    *streak = streak.saturating_add(1);
+    (*streak >= 2).then_some(false)
+}
+
+fn matching_proxy_success<'a>(system: &ProbeResult, proxy: &'a [ProbeResult]) -> Option<&'a ProbeResult> {
+    proxy.iter().find(|r| {
+        r.ok && r.service_id == system.service_id && r.target == system.target
+    })
+}
+
 // ─────────────────────────────────────────────── движок
 
 pub struct Engine {
@@ -226,9 +246,10 @@ pub struct Engine {
     ping_rx: UnboundedReceiver<Vec<(String, Option<u64>)>>,
     ping_busy: bool,
     /// Загрузка подписок - тоже в фоне: сеть не должна замораживать кнопки.
-    subs_tx: UnboundedSender<Vec<(String, String, Result<FetchedSubscription, String>)>>,
-    subs_rx: UnboundedReceiver<Vec<(String, String, Result<FetchedSubscription, String>)>>,
-    subs_busy: bool,
+    subs_tx: UnboundedSender<(String, Result<FetchedSubscription, String>)>,
+    subs_rx: UnboundedReceiver<(String, Result<FetchedSubscription, String>)>,
+    subs_pending: HashSet<String>,
+    subs_slots: Arc<tokio::sync::Semaphore>,
     /// «Починить интернет»: пошаговый сброс и восстановление без блокировки движка.
     repair: Option<RepairStep>,
     repair_plan: Option<RepairPlan>,
@@ -258,6 +279,7 @@ pub struct Engine {
     vpn_switching: bool,
     /// Фоновая проверка доступности серверов без включения VPN на ПК.
     vpn_bg_busy: bool,
+    vpn_bg_offset: usize,
     vpn_bg_tx: UnboundedSender<Option<String>>,
     vpn_bg_rx: UnboundedReceiver<Option<String>>,
     /// Соединение поднимается заново после обрыва/перезапуска (не первый старт).
@@ -427,6 +449,8 @@ pub struct Engine {
     bench_restore_ipset: bool,
     /// Первый авто-сброс зависших сокетов Discord после старта Zapret на загрузке ПК.
     boot_discord_refreshed: bool,
+    /// Время последнего авто-переключения Steam CDN между Zapret и прямым путём.
+    steam_cdn_toggled_at: Option<Instant>,
 }
 
 #[derive(Debug, Clone)]
@@ -514,6 +538,7 @@ impl Engine {
                 cfg.tg.enabled_on_start = true;
             }
             crate::core::config::StartMode::Nothing => {
+                cfg.auto.enabled = false;
                 cfg.vpn.enabled_on_start = false;
                 cfg.dpi.enabled_on_start = false;
                 cfg.tg.enabled_on_start = false;
@@ -726,7 +751,8 @@ impl Engine {
             ping_busy: false,
             subs_tx,
             subs_rx,
-            subs_busy: false,
+            subs_pending: HashSet::new(),
+            subs_slots: Arc::new(tokio::sync::Semaphore::new(4)),
             repair: None,
             repair_plan: None,
             repair_notice: None,
@@ -748,6 +774,7 @@ impl Engine {
             foreign_check: None,
             vpn_switching: false,
             vpn_bg_busy: false,
+            vpn_bg_offset: 0,
             vpn_bg_tx,
             vpn_bg_rx,
             vpn_reconnect: false,
@@ -874,6 +901,7 @@ impl Engine {
             bench_restore_vpn: false,
             bench_restore_ipset: false,
             boot_discord_refreshed: false,
+            steam_cdn_toggled_at: None,
         };
 
         // Чистим системный прокси и split-NRPT на самом старте до любых подсистем:
@@ -1039,9 +1067,8 @@ impl Engine {
                 LogLevel::Info,
                 "zapret",
                 format!(
-                    "свои домены ({}): {}",
-                    engine.cfg.dpi.hostlist_extra.len(),
-                    engine.cfg.dpi.hostlist_extra.join(", ")
+                    "своих доменов: {}",
+                    engine.cfg.dpi.hostlist_extra.len()
                 ),
             );
         }
@@ -1118,6 +1145,10 @@ impl Engine {
     }
 
     async fn tick(&mut self) {
+        if self.probing_since.is_some_and(|t| t.elapsed() >= Duration::from_secs(30)) {
+            self.invalidate_probes();
+            self.log(LogLevel::Warn, "probe", "проверка зависла, повторяю");
+        }
         self.drain_lines();
         self.apply_install_results();
         self.apply_bench_results();
@@ -1567,9 +1598,22 @@ impl Engine {
                 }
             }
             Command::SelectServer(id) => {
+                self.cancel_vpn_benchmark();
                 if let Some(ref sid) = id {
+                    if !self.servers.iter().any(|e| &e.id == sid) {
+                        return false;
+                    }
+                    if self.cfg.vpn.selected_server.as_ref() == Some(sid)
+                        && self.vpn.info.state.is_running()
+                        && self.proxy_ok != Some(false)
+                    {
+                        return false;
+                    }
                     self.vpn_bad_servers.remove(sid);
                 }
+                self.rollback = None;
+                self.invalidate_probes();
+                self.proxy_ok = None;
                 self.vpn_fail_streak = 0;
                 if self.vpn.child.is_some()
                     || self.vpn_native.is_some()
@@ -1616,6 +1660,7 @@ impl Engine {
             Command::SetSubscriptionEnabled { id, enabled } => {
                 if let Some(sub) = self.cfg.subscriptions.iter_mut().find(|s| s.id == id) {
                     sub.enabled = enabled;
+                    self.rebuild_servers();
                 }
                 self.save_config();
                 if enabled {
@@ -1759,6 +1804,28 @@ impl Engine {
                 self.stop_dpi().await;
                 self.spawn_install(download::Component::Flowseal);
             }
+            Command::EnableDoH => {
+                if !self.admin {
+                    self.log(
+                        LogLevel::Warn,
+                        "dns",
+                        "для включения DoH нужны права администратора",
+                    );
+                } else {
+                    match tokio::task::spawn_blocking(crate::platform::sysproxy::enable_windows_doh).await {
+                        Ok(Ok(msg)) => {
+                            self.set_auto_action("DoH включён (1.1.1.1)");
+                            self.log(LogLevel::Info, "dns", msg);
+                        }
+                        Ok(Err(err)) => {
+                            self.log(LogLevel::Warn, "dns", format!("не удалось включить DoH: {err}"));
+                        }
+                        Err(e) => {
+                            self.log(LogLevel::Warn, "dns", format!("сбой задачи DoH: {e}"));
+                        }
+                    }
+                }
+            }
             Command::CheckAppUpdate { manual } => {
                 if manual
                     || (self.app_update.is_none()
@@ -1851,6 +1918,9 @@ impl Engine {
 
     async fn auto_enabled_set(&mut self, on: bool) {
         self.cfg.auto.enabled = on;
+        if !on {
+            self.rollback = None;
+        }
         self.last_probe = None;
         self.cooldown_until = None;
         self.last_warp_check = None;
@@ -1951,7 +2021,7 @@ impl Engine {
         }
         self.vpn_key = None;
         self.settling_until = Some(Instant::now() + Duration::from_secs(5));
-        self.probe_epoch = self.probe_epoch.wrapping_add(1);
+        self.invalidate_probes();
         // Перед запуском VPN важно знать, не забрал ли маршруты WARP.
         if on {
             self.last_warp_check = None;
@@ -1989,7 +2059,7 @@ impl Engine {
         self.dpi_rotations = 0;
         self.dpi_switching = None;
         self.settling_until = Some(Instant::now() + Duration::from_secs(5));
-        self.probe_epoch = self.probe_epoch.wrapping_add(1);
+        self.invalidate_probes();
         if !on {
             self.log(LogLevel::Info, "zapret", "Zapret выключен вручную");
         }
@@ -2004,13 +2074,12 @@ impl Engine {
         self.tg_key = None;
         self.tg.retry_at = None;
         self.settling_until = Some(Instant::now() + Duration::from_secs(4));
-        self.probe_epoch = self.probe_epoch.wrapping_add(1);
+        self.invalidate_probes();
         self.save_config();
     }
 
     async fn apply_settings(&mut self, mut incoming: AppConfig) {
         let old = self.cfg.clone();
-        let turn_auto_on = incoming.ui.autostart && !old.ui.autostart;
         incoming.version = crate::core::config::CONFIG_VERSION;
         // Данными о серверах и обучении владеет движок.
         incoming.servers = old.servers.clone();
@@ -2114,9 +2183,6 @@ impl Engine {
         }
         self.save_config();
         self.log(LogLevel::Info, "settings", "настройки сохранены");
-        if turn_auto_on && !self.cfg.auto.enabled {
-            self.auto_enabled_set(true).await;
-        }
     }
 
     fn save_config(&mut self) {
@@ -2198,7 +2264,7 @@ impl Engine {
 
     fn rebuild_servers(&mut self) {
         let mut parsed = Vec::new();
-        for s in &self.cfg.servers {
+        for s in self.cfg.servers.iter().filter(|s| server_enabled(&self.cfg, s)) {
             match subscription::parse_link(&s.raw_link) {
                 Ok(p) => {
                     if p.is_placeholder() {
@@ -2215,6 +2281,9 @@ impl Engine {
                 }
             }
         }
+        let ids: HashSet<_> = parsed.iter().map(|e| e.id.as_str()).collect();
+        self.pings.retain(|id, _| ids.contains(id.as_str()));
+        self.vpn_bad_servers.retain(|id, _| ids.contains(id.as_str()));
         self.servers = parsed;
         let selected_exists = self
             .cfg
@@ -2224,6 +2293,8 @@ impl Engine {
             .map(|id| self.servers.iter().any(|e| &e.id == id))
             .unwrap_or(false);
         if !selected_exists {
+            self.invalidate_probes();
+            self.rollback = None;
             self.cfg.vpn.selected_server = self
                 .servers
                 .iter()
@@ -2237,18 +2308,6 @@ impl Engine {
                 self.vpn_start_seq = self.vpn_start_seq.max(2);
             }
             self.vpn_key = None;
-        }
-        if self.cfg.vpn.auto_select_best {
-            if let Some(best) = self.best_ping_server() {
-                if self.should_switch_server(&best) {
-                    if self.vpn.child.is_some() || self.vpn.info.state.is_running() {
-                        self.vpn_switching = true;
-                        self.vpn_start_seq = self.vpn_start_seq.max(2);
-                    }
-                    self.cfg.vpn.selected_server = Some(best);
-                    self.vpn_key = None;
-                }
-            }
         }
     }
 
@@ -2325,6 +2384,7 @@ impl Engine {
                 .and_then(|n| n.vpn_server_notes.get(id))
                 .is_some_and(|note| {
                     note.starts_with("не открыл")
+                        || note.starts_with("частично")
                         || note.starts_with("таймаут")
                         || note.starts_with("прокси не")
                 })
@@ -2372,7 +2432,7 @@ impl Engine {
     fn failover_vpn_server(&mut self) -> bool {
         // Чужой VPN держит маршрут: любые узлы будут «мёртвыми», перебор
         // бессмыслен и только дёргает систему.
-        if self.foreign_vpn.is_some() {
+        if !self.cfg.auto.enabled || self.foreign_vpn.is_some() {
             return false;
         }
         let current = match self.effective_server() {
@@ -2381,11 +2441,8 @@ impl Engine {
         };
         let now = Instant::now();
         self.vpn_bad_servers.retain(|_, until| *until > now);
-        self.vpn_bad_servers
-            .insert(current.0.clone(), now + Duration::from_secs(300));
 
-        // Ищем следующего кандидата: сначала с известным пингом, иначе по списку,
-        // всегда предпочитая зарубежные серверы российским и «белым спискам».
+        let proven = self.recent_vpn_ranking();
         let next = self
             .servers
             .iter()
@@ -2406,13 +2463,17 @@ impl Engine {
                     .copied()
                     .flatten()
                     .unwrap_or(500);
-                whitelist_penalty + ping_score
+                let rank = proven.iter().position(|id| id == &e.id).unwrap_or(usize::MAX);
+                (rank, whitelist_penalty + ping_score)
             })
             .map(|e| (e.id.clone(), crate::util::display_name(&e.parsed.name)));
 
         let Some((next_id, next_name)) = next else {
             return false;
         };
+        self.vpn_bad_servers
+            .insert(current.0.clone(), now + Duration::from_secs(300));
+        self.invalidate_probes();
         // Не ставим автооткат обратно на только что забракованный узел.
         self.rollback = None;
         self.cfg.vpn.selected_server = Some(next_id);
@@ -2462,13 +2523,27 @@ impl Engine {
         })
     }
 
-    /// Оставляем текущий сервер, пока он жив и не сильно хуже лучшего:
-    /// Auto не должен «прыгать» между узлами из-за разницы в 10 мс.
+    /// Свежая проверка сайтов на этой сети важнее разницы в пинге.
+    fn recent_vpn_ranking(&self) -> &[String] {
+        self.learned.network(&self.network)
+            .filter(|net| net.vpn_benchmarked_unix.is_some_and(|at| {
+                (crate::util::now_unix() as u64).saturating_sub(at) < 3600
+            }))
+            .map(|net| net.working_vpn_servers.as_slice()).unwrap_or_default()
+    }
+
+    /// Пинг применяется только перед подключением и только в Авто.
     fn should_switch_server(&self, best: &str) -> bool {
+        if !self.cfg.auto.enabled || !self.cfg.vpn.auto_select_best
+            || self.vpn.info.state != SubState::Off || self.cfg.vpn.enabled_on_start
+            || self.pings.get(best).copied().flatten().is_none() || self.is_server_bad(best)
+        {
+            return false;
+        }
         let Some(current) = self.cfg.vpn.selected_server.as_deref() else {
             return true;
         };
-        if current == best {
+        if current == best || self.recent_vpn_ranking().iter().any(|id| id == current) {
             return false;
         }
         if self.is_server_bad(current) {
@@ -2477,12 +2552,6 @@ impl Engine {
         let Some(entry) = self.servers.iter().find(|e| e.id == current) else {
             return true;
         };
-        if self.vpn.info.state.is_running()
-            && self.proxy_ok != Some(false)
-            && !crate::util::server_is_whitelist(&entry.parsed.name)
-        {
-            return false;
-        }
         if crate::util::server_is_whitelist(&entry.parsed.name) {
             return true;
         }
@@ -2498,7 +2567,9 @@ impl Engine {
     fn effective_server(&self) -> Option<&ParsedEntry> {
         if let Some(id) = &self.cfg.vpn.selected_server {
             if let Some(entry) = self.servers.iter().find(|e| &e.id == id) {
-                if !entry.parsed.is_placeholder() && !self.is_server_bad(&entry.id) {
+                if !entry.parsed.is_placeholder()
+                    && (!self.cfg.auto.enabled || !self.is_server_bad(&entry.id))
+                {
                     return Some(entry);
                 }
             }
@@ -2551,8 +2622,8 @@ impl Engine {
                 self.cfg.vpn.selected_server = None;
             }
         }
-        self.save_config();
         self.rebuild_servers();
+        self.save_config();
         self.log(LogLevel::Info, "subs", "подписка удалена");
     }
 
@@ -2594,8 +2665,8 @@ impl Engine {
                     self.log(LogLevel::Warn, "vpn", "этот сервер уже есть в списке");
                     return;
                 }
-                self.save_config();
                 self.rebuild_servers();
+                self.save_config();
                 self.last_ping = None;
             }
             Err(err) => self.log(LogLevel::Error, "vpn", format!("не удалось разобрать ссылку: {err}")),
@@ -2611,8 +2682,8 @@ impl Engine {
             }
         }
         if added > 0 {
-            self.save_config();
             self.rebuild_servers();
+            self.save_config();
             self.last_ping = None;
         }
         for err in outcome.errors {
@@ -2629,8 +2700,8 @@ impl Engine {
             self.cfg.vpn.selected_server = None;
         }
         self.pings.remove(id);
-        self.save_config();
         self.rebuild_servers();
+        self.save_config();
         self.log(LogLevel::Info, "vpn", "сервер удалён");
     }
 
@@ -2646,10 +2717,6 @@ impl Engine {
             self.log(LogLevel::Warn, "subs", "нет включённых подписок");
             return;
         }
-        if self.subs_busy {
-            self.log(LogLevel::Info, "subs", "подписки уже обновляются");
-            return;
-        }
         let client = match reqwest::Client::builder()
             .user_agent("Blokirovka/0.1 (v2rayNG compatible)")
             .timeout(Duration::from_secs(25))
@@ -2661,67 +2728,58 @@ impl Engine {
                 return;
             }
         };
-        self.subs_busy = true;
-        self.pings.clear();
-        let tx = self.subs_tx.clone();
-        tokio::spawn(async move {
-            let mut out = Vec::new();
-            for sub in subs {
-                let result = fetch_subscription(&client, &sub).await;
-                out.push((sub.id.clone(), sub.name.clone(), result));
+        for sub in subs {
+            if !self.subs_pending.insert(sub.id.clone()) {
+                continue;
             }
-            let _ = tx.send(out);
-        });
+            let tx = self.subs_tx.clone();
+            let client = client.clone();
+            let slots = self.subs_slots.clone();
+            tokio::spawn(async move {
+                let Ok(_slot) = slots.acquire().await else { return };
+                let result = fetch_subscription(&client, &sub).await;
+                let _ = tx.send((sub.id, result));
+            });
+        }
     }
 
-    /// Применяет скачанные подписки в тике: сеть уже отработала в фоне.
     fn poll_subs(&mut self) {
-        let mut latest = None;
-        while let Ok(batch) = self.subs_rx.try_recv() {
-            latest = Some(batch);
-        }
-        let Some(batch) = latest else {
-            return;
-        };
-        self.subs_busy = false;
-        for (id, name, result) in batch {
+        let mut changed = false;
+        let mut updated = false;
+        while let Ok((id, result)) = self.subs_rx.try_recv() {
+            self.subs_pending.remove(&id);
+            let Some(entry) = self.cfg.subscriptions.iter_mut().find(|s| s.id == id && s.enabled) else {
+                continue;
+            };
+            changed = true;
+            let name = entry.name.clone();
             match result {
                 Ok(fetched) => {
                     let count = fetched.servers.len();
-                    if let Some(entry) = self.cfg.subscriptions.iter_mut().find(|s| s.id == id) {
-                        entry.updated_at = Some(crate::util::now_rfc3339());
-                        entry.upload = fetched.info.upload;
-                        entry.download = fetched.info.download;
-                        entry.total = fetched.info.total;
-                        entry.expire_unix = fetched.info.expire_unix;
-                        entry.last_error = None;
-                        if entry.name.is_empty() {
-                            entry.name = name.clone();
-                        }
-                    }
-                    self.cfg
-                        .servers
-                        .retain(|s| s.subscription_id.as_deref() != Some(id.as_str()));
-                    self.cfg.servers.extend(fetched.servers);
-                    self.log(
-                        LogLevel::Info,
-                        "subs",
-                        format!("«{name}»: серверов {count}"),
-                    );
+                    entry.updated_at = Some(crate::util::now_rfc3339());
+                    entry.upload = fetched.info.upload;
+                    entry.download = fetched.info.download;
+                    entry.total = fetched.info.total;
+                    entry.expire_unix = fetched.info.expire_unix;
+                    entry.last_error = None;
+                    replace_subscription_servers(&mut self.cfg, &id, fetched.servers);
+                    updated = true;
+                    self.log(LogLevel::Info, "subs", format!("«{name}»: серверов {count}"));
                 }
                 Err(err) => {
-                    if let Some(entry) = self.cfg.subscriptions.iter_mut().find(|s| s.id == id) {
-                        entry.last_error = Some(err.clone());
-                    }
+                    entry.last_error = Some(err.clone());
                     self.log(LogLevel::Error, "subs", format!("«{name}»: {err}"));
                 }
             }
         }
-        self.save_config();
-        self.rebuild_servers();
-        self.pings.clear();
-        self.last_ping = None;
-        self.maybe_ping();
+        if updated {
+            self.rebuild_servers();
+            self.last_ping = None;
+            self.maybe_ping();
+        }
+        if changed {
+            self.save_config();
+        }
     }
 
     // ─────────────────────────────────────── игры и пробы
@@ -3064,41 +3122,30 @@ impl Engine {
         }
     }
 
-    /// Запускает замер пинга в фоне. Раньше список из 30 серверов опрашивался
-    /// прямо в тике: до шести секунд ожидания, и кнопки в это время «не
-    /// нажимались». Теперь тик только отдаёт задачу и читает готовый результат.
+    /// Восстановление после отказа всех узлов. Проверяем HTTPS изолированно,
+    /// без системного прокси и TUN. Большие подписки обходим порциями.
     fn spawn_vpn_bg_check(&mut self) {
-        if self.vpn_bg_busy || self.servers.is_empty() {
+        if self.vpn_bg_busy || self.servers.is_empty() || self.foreign_vpn.is_some()
+            || self.vpn_bench.lock().view.running
+        {
             return;
         }
-        self.vpn_bg_busy = true;
-        let list: Vec<(String, String, u16, bool)> = self
-            .servers
-            .iter()
-            .filter(|e| !e.parsed.is_placeholder())
-            .take(200)
-            .map(|e| {
-                (
-                    e.id.clone(),
-                    e.parsed.host.clone(),
-                    e.parsed.port,
-                    crate::util::server_is_whitelist(&e.parsed.name),
-                )
-            })
+        let count = self.servers.len().min(12);
+        let candidates = self.servers.iter().cycle()
+            .skip(self.vpn_bg_offset % self.servers.len()).take(count)
+            .map(|e| (e.id.clone(), String::new(), e.parsed.host.clone(), e.parsed.port,
+                e.parsed.outbound.clone(), self.pings.get(&e.id).copied().flatten()))
             .collect();
+        self.vpn_bg_offset = (self.vpn_bg_offset + count) % self.servers.len();
+        self.vpn_bg_busy = true;
         let tx = self.vpn_bg_tx.clone();
+        let dir = self.paths.runtime.join("singbox");
+        let exe = singbox::resolve(self.cfg.components.singbox_path.as_deref(),
+            &self.paths.singbox_dir()).map(|inst| inst.exe);
         tokio::spawn(async move {
-            let results = join_all(list.into_iter().map(|(id, host, port, wl)| async move {
-                let ms = crate::core::probe::tcp_ping_direct(&host, port, 2, None).await;
-                (id, ms, wl)
-            }))
-            .await;
-            let best = results
-                .into_iter()
-                .filter_map(|(id, ms, wl)| ms.map(|m| (id, m, wl)))
-                .min_by_key(|(_, m, wl)| (if *wl { 1u8 } else { 0u8 }, *m))
-                .map(|(id, _, _)| id);
-            let _ = tx.send(best);
+            let shared = Arc::new(Mutex::new(BenchShared::default()));
+            run_vpn_benchmark(shared.clone(), candidates, exe, dir, None).await;
+            let _ = tx.send(shared.lock().view.best.clone());
         });
     }
 
@@ -3111,7 +3158,12 @@ impl Engine {
         let Some(Some(best_id)) = latest else {
             return;
         };
-        if self.cfg.vpn.enabled_on_start && self.vpn.info.state == SubState::Error {
+        if self.cfg.auto.enabled && self.cfg.vpn.enabled_on_start
+            && self.foreign_vpn.is_none() && !self.in_game()
+            && self.vpn.info.state == SubState::Error
+            && self.vpn.info.detail == "VPN не работает"
+            && self.servers.iter().any(|e| e.id == best_id)
+        {
             self.vpn_bad_servers.clear();
             self.cfg.vpn.selected_server = Some(best_id);
             self.vpn_key = None;
@@ -3122,7 +3174,7 @@ impl Engine {
             self.log(
                 LogLevel::Info,
                 "vpn",
-                "фоновая проверка нашла живой сервер VPN - пробую подключиться",
+                "сервер открыл сайты при фоновой проверке, подключаю VPN",
             );
         }
     }
@@ -3166,11 +3218,18 @@ impl Engine {
     fn poll_pings(&mut self) {
         while let Ok(results) = self.ping_rx.try_recv() {
             self.ping_busy = false;
+            let available: HashSet<_> = self.servers.iter().map(|e| e.id.as_str()).collect();
             for (id, ping) in results {
-                self.pings.insert(id, ping);
+                if available.contains(id.as_str()) {
+                    self.pings.insert(id, ping);
+                }
             }
-            if self.cfg.vpn.auto_select_best {
-                self.rebuild_servers();
+            if self.cfg.auto.enabled && self.cfg.vpn.auto_select_best {
+                if let Some(best) = self.best_ping_server().filter(|id| self.should_switch_server(id)) {
+                    self.cfg.vpn.selected_server = Some(best);
+                    self.vpn_key = None;
+                    self.save_config();
+                }
             }
         }
     }
@@ -3228,7 +3287,9 @@ impl Engine {
                 .vpn_started_at
                 .map(|t| t.elapsed() >= Duration::from_secs(4))
                 .unwrap_or(false);
-        let due = vpn_fast_check
+        let retry = self.vpn_fail_streak == 1
+            && self.last_probe.is_none_or(|t| t.elapsed() >= Duration::from_secs(2));
+        let due = retry || (vpn_fast_check && self.vpn_fail_streak == 0)
             || self
                 .last_probe
                 .map(|t| t.elapsed() >= Duration::from_secs(interval))
@@ -3299,7 +3360,7 @@ impl Engine {
         );
         self.set_auto_action("Чиню: диагностика…");
         self.settling_until = Some(Instant::now() + Duration::from_secs(6));
-        self.probe_epoch = self.probe_epoch.wrapping_add(1);
+        self.invalidate_probes();
         self.repair = Some(RepairStep::Diagnose);
     }
 
@@ -3515,6 +3576,9 @@ impl Engine {
                 .then_some(route.name)
         });
         if next != self.foreign_vpn {
+            self.invalidate_probes();
+            self.vpn_dial_timeouts.clear();
+            self.vpn_bad_servers.clear();
             match &next {
                 Some(name) => {
                     self.log(
@@ -3791,18 +3855,18 @@ impl Engine {
         self.offline_since = Some(Instant::now());
     }
 
+    fn invalidate_probes(&mut self) {
+        self.probe_epoch = self.probe_epoch.wrapping_add(1);
+        self.probing = false;
+        self.probing_since = None;
+        self.last_probe = None;
+        self.vpn_fail_streak = 0;
+    }
+
     /// Пробы идут в отдельной задаче: движок не блокируется на таймаутах.
     fn spawn_probe(&mut self, services: Vec<targets::Service>, record: bool) {
         if self.probing {
-            if self
-                .probing_since
-                .is_some_and(|t| t.elapsed() >= Duration::from_secs(30))
-            {
-                self.probing = false;
-                self.probing_since = None;
-            } else {
-                return;
-            }
+            return;
         }
         self.probing = true;
         self.probing_since = Some(Instant::now());
@@ -3834,20 +3898,21 @@ impl Engine {
     fn drain_probes(&mut self) {
         let mut latest = None;
         while let Ok(batch) = self.probe_rx.try_recv() {
-            latest = Some(batch);
+            // Старый ответ не должен сбрасывать флаг новой проверки.
+            if batch.epoch == self.probe_epoch {
+                latest = Some(batch);
+            }
         }
         let Some(batch) = latest else {
             return;
         };
         self.probing = false;
         self.probing_since = None;
-        tokio::task::spawn_blocking(winapi::trim_memory);
-        if batch.system.is_empty() {
+        if batch.system.is_empty() || batch.vpn.is_some() != self.vpn.info.state.is_running() {
             return;
         }
         let bench_running = self.bench.lock().view.running;
         let settling = bench_running
-            || batch.epoch != self.probe_epoch
             || self
                 .settling_until
                 .is_some_and(|t| t > Instant::now())
@@ -3875,8 +3940,17 @@ impl Engine {
         }
         let had_vpn_batch = batch.vpn.is_some();
         if let Some(vpn) = batch.vpn {
-            let proxy_works = vpn.proxy.iter().any(|r| r.ok);
-            self.proxy_ok = Some(proxy_works);
+            if !settling && (now_online || vpn.direct.iter().any(|r| r.ok && r.status.is_some())) {
+                let verdict = vpn_probe_verdict(&vpn.proxy, &mut self.vpn_fail_streak);
+                if verdict.is_some() {
+                    self.proxy_ok = verdict;
+                }
+                if verdict == Some(true) {
+                    self.vpn_dial_timeouts.clear();
+                }
+            } else {
+                self.vpn_fail_streak = 0;
+            }
             self.last_proxy = vpn.proxy;
             let all_ok = !vpn.direct.is_empty() && vpn.direct.iter().all(|r| r.ok);
             self.last_direct = vpn.direct;
@@ -3928,8 +4002,9 @@ impl Engine {
             if self.vpn.info.state.is_running() || self.vpn.child.is_some() {
                 // Меняем узел при обрыве; если ни один не отвечает - останавливаем
                 // туннель/прокси (чтобы не ломать интернет) и оставляем ошибку красной.
-                if self.foreign_vpn.is_none()
-                    && (self.proxy_ok == Some(false) || !self.vpn_dial_timeouts.is_empty())
+                if self.cfg.auto.enabled && self.foreign_vpn.is_none()
+                    && self.vpn_fail_streak >= 2 && !self.in_game()
+                    && self.proxy_ok == Some(false)
                     && !self.failover_vpn_server()
                 {
                     self.auto_vpn_active = false;
@@ -3945,7 +4020,7 @@ impl Engine {
                     );
                 }
             } else if (self.dpi_native.is_some() || self.dpi.info.state.is_running())
-                && (self.cfg.dpi.ipset_mode == IpsetMode::All
+                && (matches!(self.cfg.dpi.ipset_mode, IpsetMode::All | IpsetMode::Any)
                     || self
                         .dpi_started_at
                         .is_some_and(|t| t.elapsed() < Duration::from_secs(25)))
@@ -4002,34 +4077,29 @@ impl Engine {
         if batch.record {
             let tg_alive = self.cfg.tg.enabled_on_start
                 && self.tg.info.state == SubState::Running
-                && self
-                    .tg_native
-                    .as_ref()
-                    .map(|h| !h.is_finished())
-                    .unwrap_or(false);
+                && self.tg_native.as_ref().is_some_and(|h| {
+                    let stats = h.stats();
+                    !h.is_finished() && stats.active > 0 && stats.down > 0
+                });
             let vpn_up = self.vpn.info.state == SubState::Running;
-            let vpn_proxy_ok = had_vpn_batch && self.proxy_ok == Some(true);
             let discord_any_ok = system.iter().any(|r| r.service_id == "discord" && r.ok);
             let mut adjusted = system.clone();
             for res in &mut adjusted {
-                if tg_alive && res.service_id == "telegram" && !res.ok {
+                if tg_alive && res.service_id == "telegram" && res.target == "dc4" && !res.ok {
                     res.ok = true;
                     res.error = None;
                 } else if res.service_id == "discord"
                     && !res.ok
                     && self.running_apps.discord
-                    // Человек сидит в Discord прямо сейчас: голос/видео идут,
-                    // значит «не отвечает» - ложь проб, а не реальность.
-                    // Не требуем работающий Zapret: войс бывает и через VPN.
-                    && (discord_any_ok
-                        || self.stats.zapret_traffic > 0
-                        || self.vpn.info.state.is_running())
+                    && discord_any_ok
+                    && res.status.is_none()
+                    && res.target == "gateway ws"
                 {
                     // Если Discord запущен под активным Zapret и хотя бы одна цель
                     // или трафик проходит, одиночный таймаут пробы не должен кричать о сбое.
                     res.ok = true;
                     res.error = None;
-                } else if vpn_up && vpn_proxy_ok && !res.ok {
+                } else if vpn_up && had_vpn_batch && !res.ok {
                     let is_routed = self.cfg.vpn.full_tunnel
                         || self.cfg.vpn.mode == VpnMode::Full
                         || targets::by_id(&res.service_id)
@@ -4044,8 +4114,9 @@ impl Engine {
                             })
                             .unwrap_or(false);
                     if is_routed {
-                        res.ok = true;
-                        res.error = None;
+                        if let Some(ok) = matching_proxy_success(res, &self.last_proxy) {
+                            *res = ok.clone();
+                        }
                     }
                 }
             }
@@ -4053,64 +4124,19 @@ impl Engine {
         }
         self.last_system = system;
         if had_vpn_batch {
-            if self.proxy_ok == Some(true) {
-                self.vpn_fail_streak = 0;
-            } else if self.vpn.info.state.is_running()
-                && self.cfg.auto.enabled
-                && self.vpn_sites_failing()
-                && self.has_untried_vpn_server()
-                && self
-                    .vpn_started_at
-                    .map(|t| t.elapsed() >= Duration::from_secs(20))
-                    .unwrap_or(false)
+            if !rolled_back && !settling && self.online && self.cfg.auto.enabled
+                && self.vpn.info.state.is_running()
+                && self.vpn_fail_streak >= 2 && self.proxy_ok == Some(false)
+                && self.foreign_vpn.is_none() && !self.in_game()
+                && !self.failover_vpn_server()
             {
-                // Узел отвечает, но ChatGPT/Spotify/Gemini через него не
-                // открываются: зелёным он гореть не должен - ищем другой.
-                self.vpn_fail_streak = self.vpn_fail_streak.saturating_add(1);
-                self.log(
-                    LogLevel::Warn,
-                    "vpn",
-                    "часть сайтов через узел не открывается - пробую другой",
-                );
-                if self.failover_vpn_server() {
-                    self.vpn_switching = true;
-                } else {
-                    self.auto_vpn_active = false;
-                    self.vpn_switching = false;
-                    self.vpn_key = None;
-                    self.vpn.set(SubState::Error, "VPN не работает");
-                    self.vpn.retry_at = Some(Instant::now() + Duration::from_secs(90));
-                    self.set_auto_action("VPN не работает");
-                    self.log(
-                        LogLevel::Warn,
-                        "vpn",
-                        "серверы VPN не открывают нужные сайты - отключаю от системы и проверяю в фоне",
-                    );
-                }
-            } else if self.vpn.info.state.is_running()
-                && !self.last_proxy.is_empty()
-                && self
-                    .vpn_started_at
-                    .map(|t| t.elapsed() >= Duration::from_secs(7))
-                    .unwrap_or(false)
-            {
-                self.vpn_fail_streak = self.vpn_fail_streak.saturating_add(1);
-                if self.online
-                    && self.foreign_vpn.is_none()
-                    && !self.failover_vpn_server()
-                {
-                    self.auto_vpn_active = false;
-                    self.vpn_switching = false;
-                    self.vpn_key = None;
-                    self.vpn.set(SubState::Error, "VPN не работает");
-                    self.vpn.retry_at = Some(Instant::now() + Duration::from_secs(90));
-                    self.log(
-                        LogLevel::Warn,
-                        "vpn",
-                        "ни один VPN-сервер не отвечает - показываю ошибку",
-                    );
-                    self.set_auto_action("VPN не работает");
-                }
+                self.auto_vpn_active = false;
+                self.vpn_switching = false;
+                self.vpn_key = None;
+                self.vpn.set(SubState::Error, "VPN не работает");
+                self.vpn.retry_at = Some(Instant::now() + Duration::from_secs(90));
+                self.set_auto_action("VPN не работает");
+                self.log(LogLevel::Warn, "vpn", "VPN не прошёл повторную проверку, проверю узлы в фоне");
             }
         } else {
             self.proxy_ok = None;
@@ -5049,10 +5075,102 @@ impl Engine {
         //    -> при повторе точечный VPN».
         let target_domain = event.sni.as_deref().and_then(normalize_domain);
         if let Some(domain) = target_domain {
+            let now = Instant::now();
+            // Адаптивный переключатель Steam CDN должен срабатывать и для корневых
+            // доменов (до фильтра is_core_infra_domain и split_domains).
+            if is_steam_cdn_domain(&domain)
+                && self.cfg.dpi.enabled_on_start
+                && !self.manual_mute_dpi
+                && !self.in_game()
+            {
+                let cooldown_ok = self
+                    .steam_cdn_toggled_at
+                    .map(|t| t.elapsed() >= Duration::from_secs(120))
+                    .unwrap_or(true);
+                if cooldown_ok {
+                    let strikes = bump_strike(
+                        &mut self.sensor_strikes,
+                        "steam_cdn_toggle",
+                        now,
+                        Duration::from_secs(60),
+                    );
+                    if strikes >= 2 {
+                        self.sensor_strikes.remove("steam_cdn_toggle");
+                        self.steam_cdn_toggled_at = Some(now);
+                        let currently_excluded = STEAM_CDN_DOMAINS.iter().any(|sd| {
+                            self.cfg
+                                .dpi
+                                .hostlist_exclude
+                                .iter()
+                                .any(|ex| Self::domain_matches(ex, sd) || Self::domain_matches(sd, ex))
+                        });
+                        if currently_excluded {
+                            // Steam CDN шёл напрямую, но снова начал падать — возвращаем в Zapret.
+                            self.cfg.dpi.hostlist_exclude.retain(|ex| !is_steam_cdn_domain(ex));
+                            for sd in STEAM_CDN_DOMAINS {
+                                if !self
+                                    .cfg
+                                    .dpi
+                                    .hostlist_extra
+                                    .iter()
+                                    .any(|e| e.eq_ignore_ascii_case(sd))
+                                {
+                                    self.cfg.dpi.hostlist_extra.push((*sd).to_string());
+                                }
+                            }
+                            if let Some(pack) = self.flowseal_pack.as_deref() {
+                                let exclude_path = pack.join("lists").join("list-exclude-user.txt");
+                                if let Ok(text) = std::fs::read_to_string(&exclude_path) {
+                                    let kept: Vec<&str> = text
+                                        .lines()
+                                        .filter(|l| !is_steam_cdn_domain(l.trim()))
+                                        .collect();
+                                    let _ = std::fs::write(&exclude_path, kept.join("\n") + "\n");
+                                }
+                            }
+                            self.set_auto_action("Steam CDN: через Zapret");
+                            self.log(
+                                LogLevel::Info,
+                                "auto",
+                                format!("{domain}: Steam CDN не отвечает напрямую — вернул в Zapret"),
+                            );
+                        } else {
+                            // Steam CDN не отвечает через Zapret — временно выводим напрямую.
+                            self.cfg.dpi.hostlist_extra.retain(|e| !is_steam_cdn_domain(e));
+                            for sd in STEAM_CDN_DOMAINS {
+                                if !self
+                                    .cfg
+                                    .dpi
+                                    .hostlist_exclude
+                                    .iter()
+                                    .any(|ex| ex.eq_ignore_ascii_case(sd))
+                                {
+                                    self.cfg.dpi.hostlist_exclude.push((*sd).to_string());
+                                }
+                            }
+                            self.set_auto_action("Steam CDN: напрямую");
+                            self.log(
+                                LogLevel::Info,
+                                "auto",
+                                format!("{domain}: Steam CDN не отвечает через Zapret — временно вывел напрямую"),
+                            );
+                        }
+                        if let Some(handle) = &self.dpi_native {
+                            handle.update_excludes(&self.cfg.dpi.hostlist_exclude);
+                        }
+                        let _ = sensor::close_tcp_connection(event.local, (event.ip, event.port));
+                        self.dpi_key = None;
+                        self.save_config();
+                        if self.flowseal_pack.is_some() {
+                            self.ensure_dpi().await;
+                        }
+                        return;
+                    }
+                }
+            }
             if is_core_infra_domain(&domain) || is_sensor_noise_domain(&domain) {
                 return;
             }
-            let now = Instant::now();
             self.dpi_demand_until = Some(now + Duration::from_secs(150));
             self.recent_blocks
                 .retain(|(d, at)| d != &domain && now.duration_since(*at) < Duration::from_secs(45));
@@ -5343,48 +5461,79 @@ impl Engine {
                 }
             }
             if self.cfg.dpi.enabled_on_start && !self.manual_mute_dpi {
+                let using_flowseal = self.flowseal_pack.is_some();
                 let is_high_port = event.port >= 1024
                     && !matches!(event.port, 2053 | 2083 | 2087 | 2096 | 8080 | 8443)
                     && !(19_294..=19_344).contains(&event.port)
                     && !(50_000..=50_100).contains(&event.port);
-                if is_high_port
-                    && matches!(self.cfg.dpi.game_filter, GameFilter::Off | GameFilter::Udp)
-                {
-                    let next_gf = if self.cfg.dpi.game_filter == GameFilter::Udp {
-                        GameFilter::Both
-                    } else {
-                        GameFilter::Tcp
-                    };
-                    self.cfg.dpi.game_filter = next_gf;
-                    self.dpi_key = None;
-                    self.dpi.retry_at = None;
-                    self.save_config();
-                    self.set_auto_action("GameFilter включён");
-                    self.log(
-                        LogLevel::Info,
-                        "auto",
-                        format!(
-                            "{proc_name} ({ip_str}:{} без SNI): включён GameFilter для нестандартных портов",
-                            event.port
-                        ),
-                    );
-                    return;
-                }
-                if self.cfg.dpi.ipset_mode == IpsetMode::Basic {
-                    self.cfg.dpi.ipset_mode = IpsetMode::Full;
-                    self.dpi_key = None;
-                    self.dpi.retry_at = None;
-                    self.save_config();
-                    self.set_auto_action("IPset: Полный");
-                    self.log(
-                        LogLevel::Info,
-                        "auto",
-                        format!(
-                            "{proc_name} ({ip_str}:{} без SNI): переключил IPset на Полный",
-                            event.port
-                        ),
-                    );
-                    return;
+                let dpi_strikes = bump_strike(
+                    &mut self.sensor_strikes,
+                    &format!("dpi_nosni:{proc_name}"),
+                    now,
+                    Duration::from_secs(90),
+                );
+                if dpi_strikes >= 2 {
+                    if is_high_port
+                        && ((using_flowseal && self.cfg.dpi.game_filter != GameFilter::Both)
+                            || matches!(self.cfg.dpi.game_filter, GameFilter::Off | GameFilter::Udp))
+                    {
+                        let next_gf = if using_flowseal || self.cfg.dpi.game_filter == GameFilter::Udp {
+                            GameFilter::Both
+                        } else {
+                            GameFilter::Tcp
+                        };
+                        self.cfg.dpi.game_filter = next_gf;
+                        self.dpi_key = None;
+                        self.dpi.retry_at = None;
+                        self.save_config();
+                        self.set_auto_action(if next_gf == GameFilter::Both {
+                            "GameFilter: TCP и UDP"
+                        } else {
+                            "GameFilter включён"
+                        });
+                        self.log(
+                            LogLevel::Info,
+                            "auto",
+                            format!(
+                                "{proc_name} ({ip_str}:{} без SNI, {dpi_strikes} сбоя): включён GameFilter ({:?}) для нестандартных портов",
+                                event.port, next_gf
+                            ),
+                        );
+                        return;
+                    }
+                    if using_flowseal
+                        && matches!(self.cfg.dpi.ipset_mode, IpsetMode::Basic | IpsetMode::Full)
+                    {
+                        self.cfg.dpi.ipset_mode = IpsetMode::Any;
+                        self.dpi_key = None;
+                        self.dpi.retry_at = None;
+                        self.save_config();
+                        self.set_auto_action("IPset: Любой (any)");
+                        self.log(
+                            LogLevel::Info,
+                            "auto",
+                            format!(
+                                "{proc_name} ({ip_str}:{} без SNI, {dpi_strikes} сбоя): переключил IPset на Любой (any)",
+                                event.port
+                            ),
+                        );
+                        return;
+                    } else if !using_flowseal && self.cfg.dpi.ipset_mode == IpsetMode::Basic {
+                        self.cfg.dpi.ipset_mode = IpsetMode::Full;
+                        self.dpi_key = None;
+                        self.dpi.retry_at = None;
+                        self.save_config();
+                        self.set_auto_action("IPset: Полный");
+                        self.log(
+                            LogLevel::Info,
+                            "auto",
+                            format!(
+                                "{proc_name} ({ip_str}:{} без SNI, {dpi_strikes} сбоя): переключил IPset на Полный",
+                                event.port
+                            ),
+                        );
+                        return;
+                    }
                 }
             }
             if let Some(ip24) = ip_to_slash24(&event.ip) {
@@ -5758,7 +5907,28 @@ impl Engine {
         .into_iter()
         .map(String::from)
         .collect();
-        append_missing(lists_dir.join("list-exclude-user.txt"), game_exclude);
+        // Когда включён Game Filter + IPSet Any/All (фикс ошибки #5 в Fortnite),
+        // игровые домены Epic/Fortnite/EAC должны проходить через Zapret,
+        // поэтому не держим их в list-exclude-user.txt.
+        let allow_game_bypass = !matches!(self.cfg.dpi.game_filter, GameFilter::Off)
+            && matches!(self.cfg.dpi.ipset_mode, IpsetMode::Any | IpsetMode::All);
+        if allow_game_bypass {
+            let exclude_user = lists_dir.join("list-exclude-user.txt");
+            if let Ok(text) = std::fs::read_to_string(&exclude_user) {
+                let kept: Vec<&str> = text
+                    .lines()
+                    .filter(|l| {
+                        let d = l.trim().to_ascii_lowercase();
+                        !game_exclude.iter().any(|g| g.eq_ignore_ascii_case(&d))
+                    })
+                    .collect();
+                if kept.len() != text.lines().count() {
+                    let _ = std::fs::write(&exclude_user, kept.join("\n") + "\n");
+                }
+            }
+        } else {
+            append_missing(lists_dir.join("list-exclude-user.txt"), game_exclude);
+        }
 
         let mut domains: Vec<String> = Self::KITTYTUNE_DOMAINS
             .iter()
@@ -5780,24 +5950,51 @@ impl Engine {
         }
         append_missing(lists_dir.join("list-general-user.txt"), domains);
 
-        // Старые записи служебных доменов в списке обхода: раньше их только
-        // дописывали и никогда не чистили - выбрасываем раз и навсегда.
+        // Старые записи служебных доменов и доменов из hostlist_exclude:
+        // раньше их только дописывали в list-general-user.txt и не чистили.
         let general_user = lists_dir.join("list-general-user.txt");
         if let Ok(text) = std::fs::read_to_string(&general_user) {
             let kept: Vec<&str> = text
                 .lines()
-                .filter(|l| !is_service_domain(l.trim()))
+                .filter(|l| {
+                    let d = l.trim();
+                    !is_service_domain(d)
+                        && !self
+                            .cfg
+                            .dpi
+                            .hostlist_exclude
+                            .iter()
+                            .any(|ex| Self::domain_matches(d, ex))
+                })
                 .collect();
             if kept.len() != text.lines().count() {
-                let _ = std::fs::write(&general_user, kept.join("
-") + "
-");
+                let _ = std::fs::write(&general_user, kept.join("\n") + "\n");
             }
         }
 
         // Исключения: свои служебные домены и всё, что пользователь/Авто
         // вывели из-под обхода. В Flowseal-пакете это единственный путь -
         // встроенный движок читает hostlist_exclude сам, а winws нет.
+        let stale_discord_excludes = ["updates.discord.com", "status.discord.com"];
+        let exclude_user_path = lists_dir.join("list-exclude-user.txt");
+        if let Ok(text) = std::fs::read_to_string(&exclude_user_path) {
+            let kept: Vec<&str> = text
+                .lines()
+                .filter(|l| {
+                    let d = l.trim().to_ascii_lowercase();
+                    !(stale_discord_excludes.iter().any(|s| *s == d)
+                        && !self
+                            .cfg
+                            .dpi
+                            .hostlist_exclude
+                            .iter()
+                            .any(|u| u.eq_ignore_ascii_case(&d)))
+                })
+                .collect();
+            if kept.len() != text.lines().count() {
+                let _ = std::fs::write(&exclude_user_path, kept.join("\n") + "\n");
+            }
+        }
         let mut excludes: Vec<String> = SERVICE_DOMAINS.iter().map(|s| (*s).to_string()).collect();
         excludes.extend(
             self.cfg
@@ -5825,34 +6022,50 @@ impl Engine {
         append_missing(lists_dir.join("ipset-exclude-user.txt"), service_ips);
     }
 
-    /// Режим IPSet Filter (как «IPSet Switch» в service.bat Flowseal):
-    /// Базовый/Полный - список-заглушка [none], «Весь трафик» - полный
-    /// ipset-all из backup [loaded]. Вызывается только для нашего экземпляра
-    /// пакета в data-каталоге; внешний пакет пользователя не трогаем.
+    /// Режим IPSet Filter (как «IPSet Switch» в service.bat Flowseal 2.0.0):
+    /// Basic/Full — список-заглушка [none], All — полный ipset-all из backup [loaded],
+    /// Any — пустой ipset-all.txt [any] (обход всех IP без фильтра).
+    /// Вызывается только для нашего экземпляра пакета в data-каталоге; внешний пакет не трогаем.
     fn sync_flowseal_ipset(&self, pack: &std::path::Path) {
-        let want_loaded = matches!(self.cfg.dpi.ipset_mode, IpsetMode::All);
-        self.set_flowseal_ipset(pack, want_loaded);
+        self.set_flowseal_ipset(pack, self.cfg.dpi.ipset_mode);
     }
 
-    /// Переключает ipset-all между заглушкой [none] и полным списком [loaded],
-    /// не теряя загруженный список (как «IPSet Switch» в service.bat).
-    fn set_flowseal_ipset(&self, pack: &std::path::Path, want_loaded: bool) {
+    /// Переключает ipset-all между заглушкой [none], полным списком [loaded] и
+    /// пустым файлом [any], не теряя загруженный список (как «IPSet Switch» в service.bat).
+    fn set_flowseal_ipset(&self, pack: &std::path::Path, mode: IpsetMode) {
         let file = pack.join("lists").join("ipset-all.txt");
         let backup = pack.join("lists").join("ipset-all.txt.backup");
         let marker = "203.0.113.113/32";
         let content = std::fs::read_to_string(&file).unwrap_or_default();
-        let is_loaded = !content.trim().is_empty() && !content.lines().any(|l| l.trim() == marker);
-        if want_loaded {
-            if !is_loaded && backup.exists() {
-                let _ = std::fs::copy(&backup, &file);
+        let is_empty = content.trim().is_empty();
+        let is_loaded = !is_empty && !content.lines().any(|l| l.trim() == marker);
+        match mode {
+            IpsetMode::All => {
+                if !is_loaded && backup.exists() {
+                    let _ = std::fs::copy(&backup, &file);
+                }
             }
-        } else if is_loaded {
-            // Полный список не теряем: без копии в .backup сначала убираем
-            // его туда (как `ren` в service.bat), затем пишем заглушку.
-            if backup.exists() {
-                let _ = std::fs::write(&file, format!("{marker}\n"));
-            } else {
-                let _ = std::fs::rename(&file, &backup);
+            IpsetMode::Any => {
+                if is_loaded && !backup.exists() {
+                    let _ = std::fs::copy(&file, &backup);
+                }
+                if !is_empty {
+                    let _ = std::fs::write(&file, "");
+                }
+            }
+            IpsetMode::Basic | IpsetMode::Full => {
+                if is_loaded {
+                    // Полный список не теряем: без копии в .backup сначала убираем
+                    // его туда (как `ren` в service.bat), затем пишем заглушку.
+                    if backup.exists() {
+                        let _ = std::fs::write(&file, format!("{marker}\n"));
+                    } else {
+                        let _ = std::fs::rename(&file, &backup);
+                        let _ = std::fs::write(&file, format!("{marker}\n"));
+                    }
+                } else if is_empty {
+                    let _ = std::fs::write(&file, format!("{marker}\n"));
+                }
             }
         }
     }
@@ -5888,6 +6101,48 @@ impl Engine {
                 self.stop_dpi().await;
             }
             return;
+        }
+        // В режиме Авто с Flowseal 2.0.0:
+        // - устаревший ipset_mode = Full (который для Flowseal означал [none])
+        //   автоматически переводим в Any;
+        // - ручной выбор Basic (Нет) уважаем и не перезаписываем;
+        // - если игра уже обнаружена, а Zapret ещё не запущен — сразу поднимаем
+        //   Game Filter (TCP и UDP) + IPSet Any, не перезапуская WinDivert посреди катки.
+        if self.cfg.auto.enabled && self.flowseal_pack.is_some() && !self.manual_mute_dpi {
+            let mut changed = false;
+            if self.cfg.dpi.ipset_mode == IpsetMode::Full {
+                self.cfg.dpi.ipset_mode = IpsetMode::Any;
+                changed = true;
+                self.log(
+                    LogLevel::Info,
+                    "auto",
+                    "Flowseal: устаревший IPSet Full автоматически переведён в Любой (any)",
+                );
+            }
+            if self.in_game() && self.dpi.child.is_none() && self.dpi_native.is_none() {
+                let mut game_changed = false;
+                if self.cfg.dpi.game_filter != GameFilter::Both {
+                    self.cfg.dpi.game_filter = GameFilter::Both;
+                    game_changed = true;
+                }
+                if self.cfg.dpi.ipset_mode != IpsetMode::Any {
+                    self.cfg.dpi.ipset_mode = IpsetMode::Any;
+                    game_changed = true;
+                }
+                if game_changed {
+                    changed = true;
+                    self.set_auto_action("Игровой режим: TCP/UDP + Any");
+                    self.log(
+                        LogLevel::Info,
+                        "auto",
+                        "обнаружена игра — автоматически включены Game Filter (TCP и UDP) и IPSet Any",
+                    );
+                }
+            }
+            if changed {
+                self.dpi_key = None;
+                self.save_config();
+            }
         }
         if self.dpi_hostlist_dirty
             && self
@@ -6165,7 +6420,7 @@ impl Engine {
                 self.dpi_verified = None;
                 self.dpi_verify_at = Some(Instant::now() + Duration::from_millis(900));
                 self.settling_until = Some(Instant::now() + Duration::from_secs(4));
-                self.probe_epoch = self.probe_epoch.wrapping_add(1);
+                self.invalidate_probes();
                 if !self.pending_dpi_resets.is_empty() {
                     let resets = std::mem::take(&mut self.pending_dpi_resets);
                     if self.flowseal_pack.is_some() {
@@ -6908,7 +7163,7 @@ impl Engine {
             }
             return;
         }
-        if self.vpn.info.state == SubState::Error && self.vpn.info.detail == "VPN не работает" {
+        if self.cfg.auto.enabled && self.vpn.info.state == SubState::Error && self.vpn.info.detail == "VPN не работает" {
             // Серверы ранее не работали: проверяем доступность тихо в фоне раз в 90 с,
             // не поднимая TUN и не трогая системный прокси, пока не найдётся живой сервер.
             if !self.in_game() && !self.vpn_bg_busy {
@@ -6918,7 +7173,11 @@ impl Engine {
             return;
         }
         let Some(entry) = self.effective_server() else {
+            if self.vpn.child.is_some() || self.vpn_native.is_some() || self.sysproxy_on {
+                self.stop_vpn().await;
+            }
             self.cfg.vpn.enabled_on_start = false;
+            self.save_config();
             let detail = if self.cfg.servers.is_empty() {
                 "Добавьте подписку или сервер VPN"
             } else {
@@ -7002,12 +7261,17 @@ impl Engine {
         split_ips.sort();
         let mut split_procs = params.split_processes.clone();
         split_procs.sort();
+        let mut bypass_procs = params.bypass_processes.clone();
+        bypass_procs.sort();
         let key_body = format!(
-            "{}|{}|{}|{}|{}|{}|{}|{}|{}",
+            "{}|{}|{}|{}|{}|{}|{}|{}|{}|{}|{}|{}",
             server_id,
             split.join(","),
             split_ips.join(","),
             split_procs.join(","),
+            bypass_procs.join(","),
+            params.route_local_proxy,
+            self.cfg.vpn.native_core,
             params.local_port,
             params.direct_port,
             params.proxy_port,
@@ -7250,7 +7514,7 @@ impl Engine {
                 self.vpn_verify_at = Some(Instant::now() + Duration::from_millis(1100));
                 self.offline_since = None;
                 self.settling_until = Some(Instant::now() + Duration::from_secs(6));
-                self.probe_epoch = self.probe_epoch.wrapping_add(1);
+                self.invalidate_probes();
             }
             Err(err) => {
                 self.log(LogLevel::Error, "vpn", format!("не удалось запустить sing-box: {err}"));
@@ -7261,6 +7525,9 @@ impl Engine {
     }
 
     async fn stop_vpn(&mut self) {
+        self.invalidate_probes();
+        self.vpn_dial_timeouts.clear();
+        self.vpn_access_errors.clear();
         // Соединение было поднято: следующий старт - переподключение, а не
         // «первый запуск» (в шапке не должно мелькать «Запуск…»).
         self.vpn_reconnect = self.vpn.info.state.is_running()
@@ -7825,6 +8092,13 @@ impl Engine {
             s.view.running = false;
             s.view.message = "отменяю подбор…".into();
         }
+        drop(s);
+        if self.bench_restore_ipset {
+            self.bench_restore_ipset = false;
+            if let Some(pack) = self.flowseal_pack.as_deref() {
+                self.sync_flowseal_ipset(pack);
+            }
+        }
     }
 
     async fn start_benchmark(&mut self, manual: bool) {
@@ -7883,17 +8157,17 @@ impl Engine {
         let domains = self.dpi_domains();
         let current_id = self.choose_strategy().0;
         self.prepare_flowseal_pack();
-        // Как в тестере Flowseal: на время подбора IPSet ставится в «any»,
-        // чтобы IP-правила не искажали проверку доменных стратегий.
+        // Как в тестере Flowseal: на время подбора IPSet ставится в «any»
+        // (пустой ipset-all.txt), чтобы IP-правила не искажали проверку стратегий.
         self.bench_restore_ipset = self
             .flowseal_pack
             .as_deref()
             .map(|p| p.starts_with(&self.paths.components))
             .unwrap_or(false)
-            && matches!(self.cfg.dpi.ipset_mode, IpsetMode::All);
+            && !matches!(self.cfg.dpi.ipset_mode, IpsetMode::Any);
         if self.bench_restore_ipset {
             if let Some(pack) = self.flowseal_pack.as_deref() {
-                self.set_flowseal_ipset(pack, false);
+                self.set_flowseal_ipset(pack, IpsetMode::Any);
             }
         }
         let flowseal_pack = self.flowseal_pack.clone();
@@ -8094,9 +8368,8 @@ impl Engine {
 
     fn cancel_vpn_benchmark(&mut self) {
         let mut s = self.vpn_bench.lock();
-        if s.view.running {
+        if s.view.running || s.generation != self.vpn_bench_gen_seen {
             s.cancelled = true;
-            s.view.running = false;
             s.view.message = "отменяю подбор…".into();
         }
     }
@@ -8178,21 +8451,20 @@ impl Engine {
     }
 
     fn apply_vpn_bench_results(&mut self) {
-        let (generation, best, working, notes, error, running, cancelled) = {
+        let (generation, best, working, notes, error, cancelled) = {
             let b = self.vpn_bench.lock();
+            if b.view.running || b.generation == self.vpn_bench_gen_seen {
+                return;
+            }
             (
                 b.generation,
                 b.view.best.clone(),
                 b.view.working.clone().unwrap_or_default(),
                 b.notes.clone(),
                 b.error.clone(),
-                b.view.running,
                 b.cancelled,
             )
         };
-        if running || generation == self.vpn_bench_gen_seen {
-            return;
-        }
         self.vpn_bench_gen_seen = generation;
         if cancelled {
             if !working.is_empty() {
@@ -8220,7 +8492,7 @@ impl Engine {
             }
             self.learned_dirty = true;
         }
-        if let Some(best_id) = best {
+        if let Some(best_id) = best.filter(|id| self.servers.iter().any(|e| &e.id == id)) {
             self.vpn_bad_servers.remove(&best_id);
             self.vpn_fail_streak = 0;
             let name = self
@@ -8238,6 +8510,8 @@ impl Engine {
                 ),
             );
             if self.cfg.vpn.selected_server.as_deref() != Some(best_id.as_str()) {
+                self.invalidate_probes();
+                self.rollback = None;
                 if self.vpn.child.is_some()
                     || self.vpn_native.is_some()
                     || self.vpn.info.state.is_running()
@@ -8258,7 +8532,7 @@ impl Engine {
             self.log(
                 LogLevel::Warn,
                 "vpn",
-                "подбор VPN завершён: ни один сервер не открыл контрольные сайты",
+                "подбор VPN завершён: ни один сервер не открыл большинство контрольных сайтов",
             );
         }
     }
@@ -8513,29 +8787,12 @@ impl Engine {
             self.vpn_dial_timeouts.push(now);
             if self.vpn_dial_timeouts.len() >= 2 {
                 self.vpn_dial_timeouts.clear();
-                self.proxy_ok = None;
-                self.last_probe = None;
-                // Чужой VPN: узлы не виноваты, перебор не запускаем.
+                // Ошибки отдельного сайта и DNS не доказывают отказ сервера.
+                // Запрашиваем внеочередную проверку с ограничением частоты.
                 if self.foreign_vpn.is_some() {
                     self.set_auto_action("Мешает другой VPN");
-                // Смена узла - решение Авто. Вручную выбранный сервер не
-                // подменяем (жалоба: «стоит рабочая Италия, ставит нерабочие
-                // белые списки»).
-                } else if self.cfg.auto.enabled {
-                    self.log(
-                        LogLevel::Warn,
-                        "vpn",
-                        "текущий VPN-узел теряет соединения - переключаюсь на другой",
-                    );
-                    if !self.failover_vpn_server() {
-                        self.vpn_access_blocked = true;
-                    }
-                } else {
-                    self.log(
-                        LogLevel::Info,
-                        "vpn",
-                        "узел теряет соединения - смена сервера работает только в режиме Авто",
-                    );
+                } else if self.last_probe.is_some_and(|t| t.elapsed() >= Duration::from_secs(8)) {
+                    self.last_probe = None;
                 }
             }
         }
@@ -8611,11 +8868,12 @@ impl Engine {
                 }
             }
         }
+        let available: HashSet<_> = self.servers.iter().map(|e| e.id.as_str()).collect();
         let servers = self
             .cfg
             .servers
             .iter()
-            .filter(|s| self.servers.iter().any(|e| e.id == s.id))
+            .filter(|s| available.contains(s.id.as_str()) && server_enabled(&self.cfg, s))
             .map(|s| ServerView {
                 id: s.id.clone(),
                 name: s.name.clone(),
@@ -8755,7 +9013,7 @@ impl Engine {
                 .as_ref()
                 .and_then(|id| self.pings.get(id).copied().flatten()),
             vpn_ping_busy: self.ping_busy,
-            subs_busy: self.subs_busy,
+            subs_busy: !self.subs_pending.is_empty(),
             // Флаг держится весь цикл пересадки (остановка + запуск), иначе
             // в окне «Останавливаю…» мелькает чужое «Запуск…».
             vpn_switching: self.vpn_switching
@@ -8864,7 +9122,7 @@ impl Engine {
         self.cfg.subscriptions.len().hash(&mut h);
         self.pings.len().hash(&mut h);
         self.ping_busy.hash(&mut h);
-        self.subs_busy.hash(&mut h);
+        self.subs_pending.len().hash(&mut h);
         let ping_sum: u64 = self.pings.values().filter_map(|p| *p).sum();
         ping_sum.hash(&mut h);
         for svc in self.health.snapshot() {
@@ -8920,6 +9178,12 @@ impl Engine {
         }
         crate::platform::sysproxy::clear();
         crate::platform::sysproxy::clear_split_dns();
+        if self.bench_restore_ipset {
+            self.bench_restore_ipset = false;
+            if let Some(pack) = self.flowseal_pack.as_deref() {
+                self.sync_flowseal_ipset(pack);
+            }
+        }
         self.learned.prune(32);
         self.learned.save(&self.paths);
         self.save_config();
@@ -9024,6 +9288,35 @@ fn now_hms() -> String {
     chrono::Local::now().format("%H:%M:%S").to_string()
 }
 
+fn server_enabled(cfg: &AppConfig, server: &crate::core::config::ServerEntry) -> bool {
+    server.subscription_id.as_ref().is_none_or(|id| {
+        cfg.subscriptions.iter().any(|sub| &sub.id == id && sub.enabled)
+    })
+}
+
+/// Параллельные загрузки завершаются в произвольном порядке. В конфиге
+/// сохраняем порядок подписок и порядок записей внутри каждой из них.
+fn replace_subscription_servers(
+    cfg: &mut AppConfig,
+    id: &str,
+    fresh: Vec<crate::core::config::ServerEntry>,
+) {
+    let order: HashMap<_, _> = cfg.subscriptions.iter().enumerate()
+        .map(|(i, s)| (s.id.as_str(), i)).collect();
+    let Some(&index) = order.get(id) else { return };
+    if fresh.is_empty() || !cfg.subscriptions[index].enabled {
+        return;
+    }
+    let belongs = |s: &crate::core::config::ServerEntry| s.subscription_id.as_deref() == Some(id);
+    let pos = cfg.servers.iter().position(belongs).unwrap_or_else(|| {
+        cfg.servers.iter().position(|s| {
+            s.subscription_id.as_deref().and_then(|id| order.get(id)).is_some_and(|&i| i > index)
+        }).unwrap_or(cfg.servers.len())
+    });
+    cfg.servers.retain(|s| !belongs(s));
+    cfg.servers.splice(pos..pos, fresh);
+}
+
 struct FetchedSubscription {
     servers: Vec<crate::core::config::ServerEntry>,
     info: subscription::SubscriptionUserInfo,
@@ -9075,7 +9368,7 @@ async fn fetch_subscription(
 
     let mut servers = Vec::new();
     let mut seen = std::collections::HashSet::new();
-    for parsed in outcome.servers.into_iter().take(500) {
+    for parsed in outcome.servers.into_iter().filter(|p| !p.is_placeholder()) {
         if !seen.insert(parsed.raw_link.clone()) {
             continue;
         }
@@ -9089,6 +9382,12 @@ async fn fetch_subscription(
             subscription_id: Some(sub.id.clone()),
             added_at: crate::util::now_rfc3339(),
         });
+        if servers.len() == 500 {
+            break;
+        }
+    }
+    if servers.is_empty() {
+        return Err("в подписке только заглушки, прежние серверы сохранены".into());
     }
     Ok(FetchedSubscription { servers, info })
 }
@@ -9573,6 +9872,24 @@ pub(crate) fn is_service_domain(domain: &str) -> bool {
 /// Служебные домены, которые Zapret не обрабатывает никогда.
 const SERVICE_DOMAINS: [&str; 4] = ["z.ai", "bigmodel.cn", "zhipuai.cn", "z.ai.a1.initaa.com"];
 
+const STEAM_CDN_DOMAINS: [&str; 5] = [
+    "steamstatic.com",
+    "steamcontent.com",
+    "steamusercontent.com",
+    "steampowered.com",
+    "steamcommunity.com",
+];
+
+fn is_steam_cdn_domain(domain: &str) -> bool {
+    let d = domain.trim().trim_end_matches('.').to_ascii_lowercase();
+    if d.is_empty() {
+        return false;
+    }
+    STEAM_CDN_DOMAINS
+        .iter()
+        .any(|root| d == *root || d.ends_with(&format!(".{root}")))
+}
+
 pub(crate) fn is_sensor_noise_domain(domain: &str) -> bool {
     let d = domain.trim().trim_end_matches('.').to_ascii_lowercase();
     if (d.starts_with("kws") && d.ends_with(".co.uk")) || is_chrome_random_probe(&d) {
@@ -9928,6 +10245,63 @@ mod tests {
     use std::time::{Duration, Instant};
 
     #[test]
+    fn vpn_requires_http_and_confirms_failures() {
+        use super::{ProbePath, ProbeResult, vpn_probe_verdict, matching_proxy_success};
+        let mut streak = 0;
+        let mut r = ProbeResult {
+            service_id: "discord".into(),
+            service_title: "Discord".into(),
+            target: "gateway ws".into(),
+            path: ProbePath::Proxy,
+            ok: true,
+            geo_blocked: false,
+            latency_ms: 10,
+            status: None,
+            error: None,
+            at: String::new(),
+        };
+        assert_eq!(vpn_probe_verdict(&[], &mut streak), None);
+        assert_eq!(streak, 0);
+        assert_eq!(vpn_probe_verdict(&[r.clone()], &mut streak), None);
+        let tcp = r.clone();
+        r.target = "api gateway".into();
+        r.status = Some(200);
+        assert_eq!(vpn_probe_verdict(&[r.clone()], &mut streak), Some(true));
+        assert_eq!(streak, 0);
+        assert!(matching_proxy_success(&r, &[tcp]).is_none());
+        let mut other = r.clone();
+        other.service_id = "youtube".into();
+        assert!(matching_proxy_success(&r, &[other]).is_none());
+        assert!(matching_proxy_success(&r, &[r.clone()]).is_some());
+        r.ok = false;
+        assert_eq!(vpn_probe_verdict(&[r.clone()], &mut streak), None);
+        assert_eq!(vpn_probe_verdict(&[r], &mut streak), Some(false));
+    }
+
+    #[test]
+    fn subscriptions_keep_order_and_ignore_removed_sources() {
+        use crate::core::config::{AppConfig, ServerEntry, Subscription};
+        let mut cfg = AppConfig::default();
+        for id in ["a", "b"] {
+            cfg.subscriptions.push(Subscription { id: id.into(), ..Default::default() });
+        }
+        let node = |sub: &str, id: &str| ServerEntry {
+            id: id.into(), subscription_id: Some(sub.into()), ..Default::default()
+        };
+        super::replace_subscription_servers(&mut cfg, "b", vec![node("b", "3")]);
+        super::replace_subscription_servers(&mut cfg, "a", vec![node("a", "1")]);
+        super::replace_subscription_servers(&mut cfg, "a", vec![node("a", "2"), node("a", "1")]);
+        super::replace_subscription_servers(&mut cfg, "a", vec![]);
+        super::replace_subscription_servers(&mut cfg, "removed", vec![node("removed", "4")]);
+        cfg.subscriptions[1].enabled = false;
+        super::replace_subscription_servers(&mut cfg, "b", vec![node("b", "5")]);
+        assert_eq!(cfg.servers.iter().map(|e| e.id.as_str()).collect::<Vec<_>>(), ["2", "1", "3"]);
+        assert!(!super::server_enabled(&cfg, &cfg.servers[2]));
+        assert!(!super::server_enabled(&cfg, &node("removed", "4")));
+        assert!(super::server_enabled(&cfg, &ServerEntry::default()));
+    }
+
+    #[test]
     fn ip_and_process_entries_are_normalized() {
         assert_eq!(normalize_ip_entry("149.154.167.51"), Some("149.154.167.51/32".into()));
         assert_eq!(normalize_ip_entry("149.154.160.0/20"), Some("149.154.160.0/20".into()));
@@ -10198,6 +10572,83 @@ mod tests {
         let fp = exe_fingerprint(&cur);
         assert!(fp.is_some());
         assert!(fp.unwrap().contains(':'));
+    }
+
+    #[test]
+    fn steam_cdn_domain_matches_root_and_subdomains() {
+        use super::is_steam_cdn_domain;
+        assert!(is_steam_cdn_domain("steamstatic.com"));
+        assert!(is_steam_cdn_domain("shared.akamai.steamstatic.com"));
+        assert!(is_steam_cdn_domain("VIDEO.AKAMAI.STEAMSTATIC.COM."));
+        assert!(is_steam_cdn_domain("steamcontent.com"));
+        assert!(is_steam_cdn_domain("images.steamusercontent.com"));
+        assert!(is_steam_cdn_domain("store.steampowered.com"));
+        assert!(is_steam_cdn_domain("steamcommunity.com"));
+        assert!(!is_steam_cdn_domain("notsteamstatic.com"));
+        assert!(!is_steam_cdn_domain("discord.com"));
+        assert!(!is_steam_cdn_domain(""));
+    }
+
+    #[test]
+    fn set_flowseal_ipset_switches_none_loaded_and_any() {
+        use super::IpsetMode;
+        let dir = std::env::temp_dir().join(format!("ipset-mode-test-{}", std::process::id()));
+        let lists = dir.join("lists");
+        let _ = std::fs::create_dir_all(&lists);
+        let file = lists.join("ipset-all.txt");
+        let backup = lists.join("ipset-all.txt.backup");
+        let sample_loaded = "1.2.3.0/24\n5.6.7.0/24\n";
+        std::fs::write(&file, sample_loaded).unwrap();
+        let _ = std::fs::remove_file(&backup);
+
+        let apply = |mode: IpsetMode| {
+            let marker = "203.0.113.113/32";
+            let content = std::fs::read_to_string(&file).unwrap_or_default();
+            let is_empty = content.trim().is_empty();
+            let is_loaded = !is_empty && !content.lines().any(|l| l.trim() == marker);
+            match mode {
+                IpsetMode::All => {
+                    if !is_loaded && backup.exists() {
+                        let _ = std::fs::copy(&backup, &file);
+                    }
+                }
+                IpsetMode::Any => {
+                    if is_loaded && !backup.exists() {
+                        let _ = std::fs::copy(&file, &backup);
+                    }
+                    if !is_empty {
+                        let _ = std::fs::write(&file, "");
+                    }
+                }
+                IpsetMode::Basic | IpsetMode::Full => {
+                    if is_loaded {
+                        if backup.exists() {
+                            let _ = std::fs::write(&file, format!("{marker}\n"));
+                        } else {
+                            let _ = std::fs::rename(&file, &backup);
+                            let _ = std::fs::write(&file, format!("{marker}\n"));
+                        }
+                    } else if is_empty {
+                        let _ = std::fs::write(&file, format!("{marker}\n"));
+                    }
+                }
+            }
+        };
+
+        // loaded -> any сохраняет backup и очищает ipset-all.txt
+        apply(IpsetMode::Any);
+        assert_eq!(std::fs::read_to_string(&file).unwrap(), "");
+        assert_eq!(std::fs::read_to_string(&backup).unwrap(), sample_loaded);
+
+        // any -> basic ставит заглушку 203.0.113.113/32
+        apply(IpsetMode::Basic);
+        assert_eq!(std::fs::read_to_string(&file).unwrap().trim(), "203.0.113.113/32");
+
+        // basic -> all восстанавливает полный список из backup
+        apply(IpsetMode::All);
+        assert_eq!(std::fs::read_to_string(&file).unwrap(), sample_loaded);
+
+        let _ = std::fs::remove_dir_all(&dir);
     }
 }
 

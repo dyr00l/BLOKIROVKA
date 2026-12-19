@@ -572,10 +572,15 @@ fn settings_tab(ui: &mut egui::Ui, ctx: &mut UiCtx, dirty: &mut bool) {
         section(ui, "IPSet Filter", None);
         ui.horizontal_wrapped(|ui| {
             ui.spacing_mut().item_spacing = egui::vec2(8.0, 8.0);
-            // У Flowseal два режима: none (список-заглушка) и loaded (полный
-            // ipset-all). «Полный» - только у встроенного движка.
+            // У Flowseal три режима (как IPSet Switch в service.bat 2.0.0):
+            // none (список-заглушка), loaded (полный ipset-all) и any (пустой файл — все IP).
+            // «Полный» — только у встроенного движка.
             let options: &[(IpsetMode, &str)] = if flowseal_engine {
-                &[(IpsetMode::Basic, "Нет"), (IpsetMode::All, "По списку")]
+                &[
+                    (IpsetMode::Basic, "Нет"),
+                    (IpsetMode::All, "По списку"),
+                    (IpsetMode::Any, "Любой (any)"),
+                ]
             } else {
                 &[
                     (IpsetMode::Basic, "Базовый"),
@@ -595,13 +600,14 @@ fn settings_tab(ui: &mut egui::Ui, ctx: &mut UiCtx, dirty: &mut bool) {
         let hint = if flowseal_engine {
             match cfg.dpi.ipset_mode {
                 IpsetMode::All => "Обход применяется ко всем IP из полного списка ipset-all (как [loaded] у Flowseal).",
+                IpsetMode::Any => "Обход применяется к любым IP без фильтрации (пустой ipset-all, как [any] у Flowseal — нужно для Fortnite).",
                 _ => "Обход только по доменам из списка; IP-правила не активны (как [none] у Flowseal).",
             }
         } else {
             match cfg.dpi.ipset_mode {
                 IpsetMode::Basic => "Только домены из списка и голосовые/медиа-порты Discord.",
                 IpsetMode::Full => "Включает расширенные подсети Discord, Cloudflare, Google, Fastly и CloudFront.",
-                IpsetMode::All => "Применяет обход ко всем внешним TCP-подключениям (кроме локальных сетей).",
+                IpsetMode::All | IpsetMode::Any => "Применяет обход ко всем внешним TCP-подключениям (кроме локальных сетей).",
             }
         };
         small(ui, hint);

@@ -212,6 +212,11 @@ impl Handle {
         self.engine.update_sni_patterns(profile.targets.sni_patterns);
     }
 
+    /// Горячая замена SNI-исключений без остановки WinDivert.
+    pub fn update_excludes(&self, excludes: &[String]) {
+        self.engine.update_sni_excludes(normalize_excludes(excludes));
+    }
+
     /// Поток завершился сам (ошибка драйвера, паника).
     pub fn is_finished(&self) -> bool {
         self.thread
@@ -769,6 +774,25 @@ fn simple_fake_alt2() -> Profile {
     profile
 }
 
+fn normalize_excludes(excludes: &[String]) -> Vec<String> {
+    let mut out = Vec::new();
+    for raw in excludes {
+        let host = raw
+            .trim()
+            .trim_start_matches("*.")
+            .trim_start_matches('.')
+            .trim_end_matches('.')
+            .to_ascii_lowercase();
+        if host.is_empty() || host.parse::<std::net::IpAddr>().is_ok() {
+            continue;
+        }
+        if !out.contains(&host) {
+            out.push(host);
+        }
+    }
+    out
+}
+
 /// Запускает изолированный экземпляр обхода для диапазона локальных портов
 /// (параллельный фоновый подбор стратегий без остановки живого Zapret).
 pub fn start_isolated_probe_range(
@@ -780,6 +804,7 @@ pub fn start_isolated_probe_range(
     start_inner(
         profile_id,
         domains,
+        &[],
         DpiOptions {
             drop_quic,
             ..DpiOptions::default()
@@ -807,7 +832,17 @@ pub fn start_with_options(
     domains: &[String],
     opts: DpiOptions,
 ) -> Result<Handle, String> {
-    start_inner(profile_id, domains, opts, None, None)
+    start_inner(profile_id, domains, &[], opts, None, None)
+}
+
+/// Запускает обход с настройками и явным списком SNI-исключений.
+pub fn start_with_options_and_excludes(
+    profile_id: &str,
+    domains: &[String],
+    excludes: &[String],
+    opts: DpiOptions,
+) -> Result<Handle, String> {
+    start_inner(profile_id, domains, excludes, opts, None, None)
 }
 
 /// Запускает изолированный экземпляр обхода для одного локального порта
@@ -821,6 +856,7 @@ pub fn start_isolated_probe(
     start_inner(
         profile_id,
         domains,
+        &[],
         DpiOptions {
             drop_quic,
             ..DpiOptions::default()
@@ -833,6 +869,7 @@ pub fn start_isolated_probe(
 fn start_inner(
     profile_id: &str,
     domains: &[String],
+    excludes: &[String],
     opts: DpiOptions,
     probe_local_port: Option<u16>,
     probe_local_port_range: Option<(u16, u16)>,
@@ -851,10 +888,25 @@ fn start_inner(
         .or_else(|| profile(default_profile_id()))
         .expect("профиль по умолчанию");
     let mut built = build_profile(info.id, domains);
+    built.targets.sni_excludes = normalize_excludes(excludes);
+    let mut ex_set = built.targets.sni_excludes.clone();
+    // Не трогаем исключённые домены даже через sni_patterns.
+    if !ex_set.is_empty() {
+        ex_set.sort();
+        ex_set.dedup();
+        built.targets.sni_patterns.retain(|(pat, _)| {
+            !ex_set.iter().any(|ex| {
+                pat == ex
+                    || (pat.len() > ex.len()
+                        && pat.ends_with(ex.as_str())
+                        && pat.as_bytes()[pat.len() - ex.len() - 1] == b'.')
+            })
+        });
+    }
     match opts.ipset_mode {
         IpsetMode::Basic => {}
         IpsetMode::Full => built.targets.add_full_ipset_presets(),
-        IpsetMode::All => {
+        IpsetMode::All | IpsetMode::Any => {
             built.targets.add_full_ipset_presets();
             built.targets.ipset_all = true;
         }
