@@ -14,6 +14,17 @@ object DefaultRules {
         "grok.com", "x.ai", "grok.x.com", "api.x.com",
     )
 
+    val geminiAndroidDomains: List<String> = listOf(
+        "alkalimakersuite-pa.googleapis.com", "jnn-pa.googleapis.com",
+        "signaler-pa.googleapis.com", "proactivebackend-pa.googleapis.com",
+        "geller-pa.googleapis.com", "assistant-s3-pa.googleapis.com",
+        "aisandbox-pa.clients6.google.com",
+    )
+
+    val soundCloudDomains: List<String> = listOf(
+        "soundcloud.com", "sndcdn.com", "soundcloud.cloud",
+    )
+
     /** Домены, которые открываются напрямую через локальный ByeDPI (без расхода VPN-трафика). */
     val dpiDomains: List<String> = listOf(
         "youtube.com",

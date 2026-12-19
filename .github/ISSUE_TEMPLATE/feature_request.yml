@@ -3,6 +3,17 @@ description: Предложение новой функции или улучш�
 title: "[Feature]: "
 labels: ["enhancement"]
 body:
+  - type: dropdown
+    id: platform
+    attributes:
+      label: Платформа / Platform
+      options:
+        - Android
+        - Desktop (Windows)
+        - Установщик Windows / Windows Installer
+        - Обе платформы / Both platforms
+    validations:
+      required: true
   - type: textarea
     id: problem
     attributes:

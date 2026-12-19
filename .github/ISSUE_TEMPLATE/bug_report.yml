@@ -13,18 +13,24 @@ body:
     attributes:
       label: Версия BLOKIROVKA / BLOKIROVKA version
       description: Посмотреть можно в Настройках приложения / Found in Settings
-      placeholder: "v0.2.4"
+      placeholder: "Desktop v0.2.6 / Android v0.1.1"
     validations:
       required: true
   - type: dropdown
-    id: windows
+    id: platform
     attributes:
-      label: Версия Windows / Windows version
+      label: Платформа / Platform
       options:
-        - Windows 11 (x64)
-        - Windows 10 (x64)
+        - Android
+        - Desktop (Windows)
+        - Установщик Windows / Windows Installer
     validations:
       required: true
+  - type: input
+    id: os
+    attributes:
+      label: Устройство и версия ОС / Device and OS version
+      placeholder: "OnePlus Nord 4, Android 16 / Windows 11 25H2"
   - type: dropdown
     id: module
     attributes:
@@ -49,5 +55,5 @@ body:
     id: logs
     attributes:
       label: Логи (по возможности) / Logs (if possible)
-      description: Скопируйте последние строки из `%LOCALAPPDATA%\Blokirovka\logs`. Не публикуйте свои ссылки подписок и ключи. / Copy last lines from `%LOCALAPPDATA%\Blokirovka\logs` without subscription links or keys.
+      description: Скопируйте последние строки из журнала приложения. Удалите ссылки подписок и ключи. / Copy recent lines from the app log and remove subscription links and keys.
       render: text

@@ -11,7 +11,7 @@
     <img src="https://img.shields.io/badge/Desktop-v0.2.6-7EE0A4?style=for-the-badge&amp;labelColor=0F1116" alt="Desktop v0.2.6" />
   </a>
   &nbsp;
-  <a href="https://github.com/dyr00l/BLOKIROVKA/releases/download/android-v0.1.1/BLOKIROVKA-Android-0.1.1.apk">
+  <a href="https://github.com/dyr00l/BLOKIROVKA/releases/download/android-v0.1.2/BLOKIROVKA-Android-0.1.2.apk">
     <img src="https://img.shields.io/badge/Android-APK_Beta-7EE0A4?style=for-the-badge&amp;labelColor=0F1116" alt="Android APK Beta" />
   </a>
 </p>
@@ -41,6 +41,8 @@
 
 Один лёгкий клиент в трее для **Windows 10 / 11** вместо связки из VPN, Zapret и отдельного прокси для Telegram: без чёрных консолей `cmd.exe`, с точечной маршрутизацией сайтов и без лагов в играх.
 
+Для **Android 8.0 и новее** доступна бета с режимом «Авто», VPN, Zapret и TgWsProxy. APK находится в разделе «Установка».
+
 <div align="center">
   <a href="https://dyr00l.github.io/BLOKIROVKA/#compare">
     <img src="docs/screenshots/features.png" alt="Возможности BLOKIROVKA" width="100%" />
@@ -55,7 +57,7 @@
 | :--- | :--- | :--- |
 | **Установщик (.exe)** | Мастер установки с ярлыками и автозапуском | [BLOKIROVKA-Setup.exe](https://github.com/dyr00l/BLOKIROVKA/releases/download/v0.2.6/BLOKIROVKA-Setup.exe) |
 | **Портативная (.zip)** | Распаковка в любую папку без установки | [BLOKIROVKA-Portable.zip](https://github.com/dyr00l/BLOKIROVKA/releases/download/v0.2.6/BLOKIROVKA-Portable.zip) |
-| **Android Beta (.apk)** | Первая бета для Android 8.0 и новее | [Android v0.1.1 APK](https://github.com/dyr00l/BLOKIROVKA/releases/download/android-v0.1.1/BLOKIROVKA-Android-0.1.1.apk) |
+| **Android Beta (.apk)** | Бета для Android 8.0 и новее | [Android v0.1.2 APK](https://github.com/dyr00l/BLOKIROVKA/releases/download/android-v0.1.2/BLOKIROVKA-Android-0.1.2.apk) |
 
 Обновления проверяются автоматически и устанавливаются в один клик прямо из приложения.
 

@@ -11,7 +11,7 @@
     <img src="https://img.shields.io/badge/Desktop-v0.2.6-7EE0A4?style=for-the-badge&amp;labelColor=0F1116" alt="Desktop v0.2.6" />
   </a>
   &nbsp;
-  <a href="https://github.com/dyr00l/BLOKIROVKA/releases/download/android-v0.1.1/BLOKIROVKA-Android-0.1.1.apk">
+  <a href="https://github.com/dyr00l/BLOKIROVKA/releases/download/android-v0.1.2/BLOKIROVKA-Android-0.1.2.apk">
     <img src="https://img.shields.io/badge/Android-APK_Beta-7EE0A4?style=for-the-badge&amp;labelColor=0F1116" alt="Android APK Beta" />
   </a>
 </p>
@@ -41,6 +41,8 @@
 
 A single lightweight **Windows 10 / 11** tray app combining VPN, built-in DPI bypass (Zapret), and a Telegram proxy: zero black `cmd.exe` windows, split-domain routing, and zero lag in games.
 
+The **Android 8.0+** beta includes Auto mode, VPN, Zapret, and TgWsProxy. Download the APK from the Installation section.
+
 <div align="center">
   <a href="https://dyr00l.github.io/BLOKIROVKA/?lang=en#compare">
     <img src="docs/screenshots/en/features.png" alt="BLOKIROVKA Features" width="100%" />
@@ -55,7 +57,7 @@ A single lightweight **Windows 10 / 11** tray app combining VPN, built-in DPI by
 | :--- | :--- | :--- |
 | **Installer (.exe)** | Windows setup wizard with shortcuts and autostart | [BLOKIROVKA-Setup.exe](https://github.com/dyr00l/BLOKIROVKA/releases/download/v0.2.6/BLOKIROVKA-Setup.exe) |
 | **Portable (.zip)** | Extract anywhere and run without installation | [BLOKIROVKA-Portable.zip](https://github.com/dyr00l/BLOKIROVKA/releases/download/v0.2.6/BLOKIROVKA-Portable.zip) |
-| **Android Beta (.apk)** | First beta for Android 8.0 and newer | [Android v0.1.1 APK](https://github.com/dyr00l/BLOKIROVKA/releases/download/android-v0.1.1/BLOKIROVKA-Android-0.1.1.apk) |
+| **Android Beta (.apk)** | Beta for Android 8.0 and newer | [Android v0.1.2 APK](https://github.com/dyr00l/BLOKIROVKA/releases/download/android-v0.1.2/BLOKIROVKA-Android-0.1.2.apk) |
 
 Updates are checked automatically and installed in one click inside the app.
 

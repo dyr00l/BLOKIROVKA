@@ -1,5 +1,7 @@
 # Roadmap
 
+- [x] Добавить в Android «Авто» отдельные API нативного Gemini и маршрут Zapret для аудио SoundCloud.
+
 - [x] Android в раздельном «Авто» сразу ведёт известные домены и API ChatGPT,
       Gemini и Grok через включённый VPN, включая DNS.
 - [x] Windows ищет стабильный Desktop-релиз независимо от GitHub Latest.

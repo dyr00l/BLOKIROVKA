@@ -144,7 +144,8 @@ class SingBoxConfigBuilderTest {
         val route = root["route"]!!.jsonObject["rules"]!!.jsonArray.map { it.jsonObject }
         val regional = route.first { "gemini.google.com" in domains(it) }
         assertEquals("proxy", regional["outbound"]?.jsonPrimitive?.content)
-        assertTrue(listOf("chatgpt.com", "generativelanguage.googleapis.com", "x.ai").all { it in domains(regional) })
+        assertTrue(listOf("chatgpt.com", "generativelanguage.googleapis.com", "assistant-s3-pa.googleapis.com", "x.ai")
+            .all { it in domains(regional) })
         assertFalse("grok.com" in domains(regional))
         val directFirst = route.single { it["outbound"]?.jsonPrimitive?.content == "direct-first" }
         assertEquals(listOf("example.org"), domains(directFirst))
@@ -154,6 +155,22 @@ class SingBoxConfigBuilderTest {
         assertEquals("remote", apiDns["server"]?.jsonPrimitive?.content)
         assertFalse(build(cfg.copy(vpnEnabled = false)).toString().contains("gemini.google.com"))
         assertFalse(build(cfg.copy(autoMode = false)).toString().contains("gemini.google.com"))
+    }
+
+    @Test
+    fun autoPrefersDpiForSoundCloudAudioCdn() {
+        val cfg = AppConfig(splitDomains = listOf("soundcloud.com", "sndcdn.com", "soundcloud.cloud"))
+        val root = json.parseToJsonElement(SingBoxConfigBuilder.build(
+            cfg = cfg, server = sampleServer(), socksPort = 10810, dpiPort = 10881,
+            fallbackPort = 10882, reservePort = 10883, directFirstPort = 10884,
+        )).jsonObject
+        val rules = root["route"]!!.jsonObject["rules"]!!.jsonArray.map { it.jsonObject }
+        fun hasAudioCdn(rule: kotlinx.serialization.json.JsonObject) =
+            rule["domain_suffix"]?.jsonArray?.any { it.jsonPrimitive.content == "sndcdn.com" } == true
+        val routes = rules.filter { hasAudioCdn(it) && "inbound" !in it }
+        assertEquals("dpi-first", routes.first()["outbound"]?.jsonPrimitive?.content)
+        assertFalse(routes.any { it["outbound"]?.jsonPrimitive?.content in listOf("direct-first", "proxy") })
+        assertTrue(rules.any { hasAudioCdn(it) && it["inbound"]?.jsonPrimitive?.content == "reserve-in" })
     }
 
     @Test

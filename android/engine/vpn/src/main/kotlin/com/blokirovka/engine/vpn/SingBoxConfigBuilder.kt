@@ -60,13 +60,15 @@ object SingBoxConfigBuilder {
         val splitDomains = cleanDomains(cfg.splitDomains)
         // В раздельном «Авто» шахматные сайты сначала идут через Zapret.
         val chessDomains = listOf("chess.com", "chesscomfiles.com")
-        val dpiDomains = cleanDomains(cfg.dpiDomains + if (hasDpi && cfg.autoMode && cfg.vpnMode == VpnMode.SPLIT) {
-            chessDomains.filter { it in splitDomains }
-        } else emptyList())
+        val automaticDpiDomains = if (hasDpi && cfg.autoMode && cfg.vpnMode == VpnMode.SPLIT) {
+            chessDomains.filter { it in splitDomains } + DefaultRules.soundCloudDomains
+        } else emptyList()
+        val dpiDomains = cleanDomains(cfg.dpiDomains + automaticDpiDomains)
         val directDomains = cleanDomains(cfg.directDomains)
         fun matches(domain: String, suffix: String) = domain == suffix || domain.endsWith(".$suffix")
         val regionalAiDomains = if (splitVpnActive && cfg.autoMode) {
-            DefaultRules.regionalAiDomains.filterNot { domain -> directDomains.any { matches(domain, it) } }
+            (DefaultRules.regionalAiDomains + DefaultRules.geminiAndroidDomains)
+                .filterNot { domain -> directDomains.any { matches(domain, it) } }
         } else emptyList()
         val mobileVpnDomains = if (hasProxy) mediaDomains.filter { domain ->
             directDomains.none { matches(domain, it) } && (
@@ -75,7 +77,7 @@ object SingBoxConfigBuilder {
             )
         } else emptyList()
         val reserveEnabled = hasProxy && cfg.autoMode && cfg.vpnEnabled && reservePort != null
-        val protectedDomains = mediaDomains.filter { host ->
+        val protectedDomains = (mediaDomains + DefaultRules.soundCloudDomains).filter { host ->
             (dpiDomains.any { matches(host, it) } ||
                 (host == "android.apis.google.com" && "googleapis.com" in dpiDomains)) &&
                 directDomains.none { matches(host, it) }
