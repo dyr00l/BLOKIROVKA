@@ -8,6 +8,7 @@ import java.net.InetSocketAddress
 import java.net.ServerSocket
 import java.net.Socket
 import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicInteger
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -30,6 +31,7 @@ internal class DpiFallback(
     private val sockets = ConcurrentHashMap.newKeySet<Socket>()
     private val io = Dispatchers.IO.limitedParallelism(160)
     private var acceptJob: Job? = null
+    private val preferredReserve = ConcurrentHashMap<String, Long>()
     val viaPrimary = AtomicInteger()
     val viaVpn = AtomicInteger()
 
@@ -78,8 +80,24 @@ internal class DpiFallback(
         output.write(byteArrayOf(5, 0, 0, 1, 0, 0, 0, 0, 0, 0))
         val hello = readHello(input) ?: return
         val target = ip.hostAddress ?: return
-        val primary = connect(target, dpiPort, hello, if (reservePort == null) 6000 else 1800)
-        val route = primary ?: reservePort?.let { connect(target, it, hello, 6500) } ?: return
+        val now = System.nanoTime()
+        val preferred = preferredReserve[target]
+        val tryReserveFirst = reservePort != null && preferred != null && now - preferred < RESERVE_PREFERENCE_NANOS
+        if (preferred != null && !tryReserveFirst) preferredReserve.remove(target, preferred)
+
+        val earlyReserve = reservePort?.takeIf { tryReserveFirst }?.let { connect(target, it, hello, 1800) }
+        val primary = if (earlyReserve == null) {
+            connect(target, dpiPort, hello, if (reservePort == null) 6000 else 1800)
+        } else null
+        val lateReserve = if (primary == null && !tryReserveFirst) {
+            reservePort?.let { connect(target, it, hello, 6500) }
+        } else null
+        val route = earlyReserve ?: primary ?: lateReserve ?: return
+        if (lateReserve != null && preferredReserve.size < 256) {
+            preferredReserve[target] = System.nanoTime()
+        } else if (primary != null && preferred != null) {
+            preferredReserve.remove(target, preferred)
+        }
         val (remote, first) = route
         sockets.add(remote)
         try {
@@ -150,6 +168,7 @@ internal class DpiFallback(
     }
 
     companion object {
+        private val RESERVE_PREFERENCE_NANOS = TimeUnit.SECONDS.toNanos(45)
         internal data class Destination(val address: InetAddress? = null, val host: String? = null)
 
         internal fun readDestination(input: DataInputStream): Destination? =

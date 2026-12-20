@@ -71,7 +71,7 @@ fun ZapretScreen(
     val lang = cfg.language
     val isEn = Str.isEnglish(lang)
 
-    val pagerState = rememberSessionPager(vm.zapretTab, 3) { vm.zapretTab = it }
+    val pagerState = rememberSessionPager(3)
     val scope = androidx.compose.runtime.rememberCoroutineScope()
     var customArgsInput by rememberSaveable(cfg.dpiCustomArgs) { mutableStateOf(cfg.dpiCustomArgs) }
     var newDomainInput by remember { mutableStateOf("") }

@@ -226,7 +226,8 @@ class TgWsProxyServer(
                         cout.write(out)
                         cout.flush()
                     }
-                    runCatching { client.shutdownOutput() }
+                    // После EOF от сервера освобождаем и ожидающее чтение клиента.
+                    client.close()
                 }
                 upJob.join()
                 downJob.join()
@@ -247,8 +248,10 @@ class TgWsProxyServer(
     ): Pair<UpstreamTransport, String> {
         val errors = ArrayList<String>()
 
-        // 0. Приоритетный VPN-туннель (автопереключение Telegram на мобильной сети)
-        if (preferVpnFirst && upstreamSocksPort > 0 && dcIp != null) {
+        // Для медиа с разрешённым резервом пробуем VPN перед WebSocket:
+        // успешный WebSocket Upgrade сам по себе не подтверждает передачу файлов.
+        val vpnFirst = preferVpnFirst || (media && useVpnFallback)
+        if (vpnFirst && upstreamSocksPort > 0 && dcIp != null) {
             val vpnRes = runCatching {
                 val tcp = connectViaSocks5("127.0.0.1", upstreamSocksPort, dcIp, 443, timeoutMs = 4_000)
                 tcp.soTimeout = 60_000

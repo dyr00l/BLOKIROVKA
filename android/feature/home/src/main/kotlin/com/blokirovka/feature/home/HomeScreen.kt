@@ -218,6 +218,7 @@ fun HomeScreen(
                     detail = tgDetail,
                     state = snap.tgwsState,
                     iconGlyph = LucideGlyphs.LINK,
+                    powerControl = PowerControl.TGWS,
                     onToggle = { vm.toggleTgwsCard(onRequestVpnStart) },
                 )
             }

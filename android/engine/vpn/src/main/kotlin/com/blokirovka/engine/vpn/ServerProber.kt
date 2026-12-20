@@ -161,7 +161,8 @@ object ServerProber {
                         connection.readTimeout = 2400
                         connection.instanceFollowRedirects = false
                         val status = connection.responseCode
-                        if (target.contains("community.com") || target.contains("store.steampowered") ||
+                        if (service == ServiceRoute.APPLE_MUSIC ||
+                            target.contains("community.com") || target.contains("store.steampowered") ||
                             target.contains("open.spotify")) {
                             status in 200..399 && connection.inputStream.use { it.read() >= 0 }
                         } else status in 200..499 && status != 451

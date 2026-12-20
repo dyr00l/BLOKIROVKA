@@ -137,6 +137,9 @@ class BlokirovkaVpnService : VpnService() {
     private var currentNetworkKey: String = "wifi"
 
     @Volatile
+    private var engineNetwork: Pair<Network?, String>? = null
+
+    @Volatile
     private var activeSingBoxPort: Int = 0
 
     @Volatile
@@ -521,8 +524,9 @@ class BlokirovkaVpnService : VpnService() {
             if (network != lastPrimaryNetwork || port != activeSingBoxPort) return
             val previous = serviceRoutes[service]
             // На Wi-Fi прямой маршрут Spotify мог обрываться после начала трека.
-            val needsSpotifyRoute = wifi && service == ServiceRoute.SPOTIFY && previous == null
-            if (ok && !needsSpotifyRoute) {
+            val needsMediaRoute = previous == null &&
+                (service == ServiceRoute.INSTAGRAM || (wifi && service == ServiceRoute.SPOTIFY))
+            if (ok && !needsMediaRoute) {
                 serviceFailures.remove(service)
                 continue
             }
@@ -717,7 +721,7 @@ class BlokirovkaVpnService : VpnService() {
             return
         }
 
-        detectInitialNetwork()
+        val startingNetwork = detectInitialNetwork() to currentNetworkKey
         configStore.ensureDefaultRulesRevision()
         val secret = configStore.ensureTgwsSecret()
         val cfg = configStore.current()
@@ -956,6 +960,7 @@ class BlokirovkaVpnService : VpnService() {
 
             if (snapshot.tgwsState == SubState.STARTING && !needDpi && !needVpn) delay(250)
             engineStartedAtMs = System.currentTimeMillis()
+            engineNetwork = startingNetwork
             registerNetworkCallback()
             startStatsAndLogsLoop(sbLogFile)
 
@@ -1291,7 +1296,7 @@ class BlokirovkaVpnService : VpnService() {
                 if (shouldRefreshCheck) dpiFallback?.let { routes ->
                     val reserve = routes.viaVpn.get()
                     if (reserve != lastReserve) {
-                        appendLog("YouTube и Discord: через Zapret — ${routes.viaPrimary.get()}, через VPN после отказа Zapret — $reserve")
+                        appendLog("Авто TLS: через Zapret — ${routes.viaPrimary.get()}, через VPN после отказа Zapret — $reserve")
                         lastReserve = reserve
                     }
                 }
@@ -1310,21 +1315,21 @@ class BlokirovkaVpnService : VpnService() {
     }
 
     @Suppress("DEPRECATION")
-    private fun detectInitialNetwork() {
-        val cm = getSystemService(ConnectivityManager::class.java) ?: return
-        val primaryCaps = cm.allNetworks.mapNotNull { net ->
-            val caps = cm.getNetworkCapabilities(net) ?: return@mapNotNull null
-            if (!caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)) return@mapNotNull null
-            if (!caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_NOT_VPN)) return@mapNotNull null
-            caps
-        }.maxByOrNull { transportPriority(it) } ?: cm.getNetworkCapabilities(cm.activeNetwork) ?: return
-
-        currentNetworkKey = when {
-            primaryCaps.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) -> "wifi"
-            primaryCaps.hasTransport(NetworkCapabilities.TRANSPORT_CELLULAR) -> "mobile"
-            else -> "other"
+    private fun detectInitialNetwork(): Network? {
+        val cm = getSystemService(ConnectivityManager::class.java) ?: return null
+        val network = findPrimaryNonVpnNetwork()
+        val caps = cm.getNetworkCapabilities(network ?: cm.activeNetwork)
+        if (caps != null) {
+            currentNetworkKey = transportKey(caps)
+            updateSnapshot { it.copy(networkKind = networkLabel(currentNetworkKey)) }
         }
-        updateSnapshot { it.copy(networkKind = networkLabel(currentNetworkKey)) }
+        return network
+    }
+
+    private fun transportKey(caps: NetworkCapabilities): String = when {
+        caps.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) -> "wifi"
+        caps.hasTransport(NetworkCapabilities.TRANSPORT_CELLULAR) -> "mobile"
+        else -> "other"
     }
 
     private fun transportPriority(caps: NetworkCapabilities): Int {
@@ -1350,6 +1355,9 @@ class BlokirovkaVpnService : VpnService() {
             .addCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
             .addCapability(NetworkCapabilities.NET_CAPABILITY_NOT_VPN)
             .build()
+        cm.allNetworks.forEach { network ->
+            cm.getNetworkCapabilities(network)?.let { availableNetworks[network] = it }
+        }
         val cb = object : ConnectivityManager.NetworkCallback() {
             override fun onAvailable(network: Network) {
                 val caps = cm.getNetworkCapabilities(network) ?: return
@@ -1362,6 +1370,10 @@ class BlokirovkaVpnService : VpnService() {
                 recomputePrimaryNetwork(cm)
             }
 
+            override fun onLinkPropertiesChanged(network: Network, linkProperties: android.net.LinkProperties) {
+                recomputePrimaryNetwork(cm)
+            }
+
             override fun onLost(network: Network) {
                 availableNetworks.remove(network)
                 recomputePrimaryNetwork(cm)
@@ -1369,6 +1381,7 @@ class BlokirovkaVpnService : VpnService() {
         }
         networkCallback = cb
         runCatching { cm.registerNetworkCallback(req, cb) }
+        recomputePrimaryNetwork(cm)
     }
 
     private fun recomputePrimaryNetwork(cm: ConnectivityManager) {
@@ -1392,46 +1405,41 @@ class BlokirovkaVpnService : VpnService() {
             setUnderlyingNetworks(arrayOf(primaryNet))
         }
 
-        val newKey = when {
-            primaryCaps.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) -> "wifi"
-            primaryCaps.hasTransport(NetworkCapabilities.TRANSPORT_CELLULAR) -> "mobile"
-            else -> "other"
+        val newKey = transportKey(primaryCaps)
+        if (currentNetworkKey != newKey) {
+            currentNetworkKey = newKey
+            updateSnapshot { it.copy(networkKind = networkLabel(newKey)) }
         }
-        val usesSingBoxDns = singBoxProcess != null
-        val newDns = resolveSystemDnsIpv4(primaryNet)
-        val keyChanged = newKey != currentNetworkKey
-        val dnsChanged = usesSingBoxDns && newDns != activeSystemDnsIp
-        if (!keyChanged && !dnsChanged) return
 
-        currentNetworkKey = newKey
-        updateSnapshot { it.copy(networkKind = networkLabel(newKey)) }
-
+        val needsReload = engineNetwork != (primaryNet to newKey) ||
+            (singBoxProcess != null && resolveSystemDnsIpv4(primaryNet) != activeSystemDnsIp)
         networkDebounceJob?.cancel()
+        if (!needsReload) return
         networkDebounceJob = serviceScope.launch {
             val uptime = System.currentTimeMillis() - engineStartedAtMs
-            val waitMs = if (currentNetworkKey == "mobile") 250L else maxOf(2_000L, 4_200L - uptime)
+            val waitMs = if (newKey == "mobile") 250L else maxOf(2_000L, 4_200L - uptime)
             delay(waitMs)
-            if (!snapshot.running) return@launch
+            if (!snapshot.running || primaryNet != lastPrimaryNetwork || newKey != currentNetworkKey) return@launch
 
-            if (keyChanged) {
-                TgWsRouting.clearRouteCache()
-                wifiTelegramVpnFirst = false
-                tgWsServer?.reconnectClients()
-            }
+            val networkChanged = engineNetwork != (primaryNet to newKey)
             val cfg = configStore.current()
             val shouldUseMobileTgVpn = usesMobileTelegramVpn(cfg, cfg.resolveServer() != null)
-            val stableNet = lastPrimaryNetwork ?: return@launch
-            val stableDns = resolveSystemDnsIpv4(stableNet)
+            val stableDns = resolveSystemDnsIpv4(primaryNet)
             val needDnsReload = singBoxProcess != null && stableDns != activeSystemDnsIp
-            if (needDnsReload || keyChanged || shouldUseMobileTgVpn != activeMobileTgVpn) {
-                appendLog("Сеть изменилась: ${networkLabel(currentNetworkKey)} (DNS: $activeSystemDnsIp -> $stableDns), перезапуск движка")
-                reloadAfterNetworkChange(stableNet)
+            if (needDnsReload || networkChanged || shouldUseMobileTgVpn != activeMobileTgVpn) {
+                if (networkChanged) {
+                    TgWsRouting.clearRouteCache()
+                    wifiTelegramVpnFirst = false
+                    tgWsServer?.reconnectClients()
+                }
+                appendLog("Сеть изменилась: ${networkLabel(newKey)} (DNS: $activeSystemDnsIp -> $stableDns), перезапуск движка")
+                reloadAfterNetworkChange(primaryNet)
                 return@launch
             }
 
             if (cfg.autoMode && cfg.dpiEnabled && !cfg.dpiPresetPinned) {
                 val bestForNet = cfg.effectiveDpiPreset(currentNetworkKey)
-                if (bestForNet != activeDpiPresetId) reloadAfterNetworkChange(stableNet)
+                if (bestForNet != activeDpiPresetId) reloadAfterNetworkChange(primaryNet)
             }
         }
     }

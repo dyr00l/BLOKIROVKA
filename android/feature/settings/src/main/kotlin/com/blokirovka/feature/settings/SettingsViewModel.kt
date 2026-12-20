@@ -26,7 +26,6 @@ class SettingsViewModel(
 
     val snapshot: StateFlow<EngineSnapshot> = vpnController.snapshot
 
-    internal var settingsTab = 0
 
     fun setLanguage(lang: AppLanguage) {
         viewModelScope.launch {

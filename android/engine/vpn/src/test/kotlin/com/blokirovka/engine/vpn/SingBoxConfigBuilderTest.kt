@@ -194,11 +194,11 @@ class SingBoxConfigBuilderTest {
         val routes = rules.filter { hasAudioCdn(it) && "inbound" !in it }
         assertEquals("dpi-first", routes.first()["outbound"]?.jsonPrimitive?.content)
         assertFalse(routes.any { it["outbound"]?.jsonPrimitive?.content in listOf("direct-first", "proxy") })
-        assertTrue(rules.any { hasAudioCdn(it) && it["inbound"]?.jsonPrimitive?.content == "reserve-in" })
+        assertTrue(rules.any { it["outbound"]?.jsonPrimitive?.content == "proxy" && it["inbound"]?.jsonPrimitive?.content == "reserve-in" })
     }
 
     @Test
-    fun reserveIsRestrictedToAutoWithEnabledVpnAndMediaTls() {
+    fun fallbackCoversUnlistedTlsOnlyInSplitAutoWithVpn() {
         val cfg = AppConfig(splitDomains = listOf("www.youtube.com", "gateway.discord.gg", "example.org"))
         fun build(config: AppConfig) = json.parseToJsonElement(SingBoxConfigBuilder.build(
             cfg = config, server = sampleServer(), socksPort = 10810, dpiPort = 10881,
@@ -206,12 +206,18 @@ class SingBoxConfigBuilderTest {
         )).jsonObject
         val root = build(cfg)
         val rules = root["route"]!!.jsonObject["rules"]!!.jsonArray.map { it.jsonObject }
-        val viaDpi = rules.single { it["outbound"]?.jsonPrimitive?.content == "dpi-first" }
+        val viaDpi = rules.single { it["outbound"]?.jsonPrimitive?.content == "dpi-first" && "domain_suffix" !in it }
         assertEquals("tls", viaDpi["protocol"]?.jsonPrimitive?.content)
         assertEquals("443", viaDpi["port"]?.jsonPrimitive?.content)
         val reserve = rules.first { it["inbound"]?.jsonPrimitive?.content == "reserve-in" && "outbound" in it }
         assertEquals("proxy", reserve["outbound"]?.jsonPrimitive?.content)
-        assertEquals(viaDpi["domain_suffix"], reserve["domain_suffix"])
+        assertEquals("tls", reserve["protocol"]?.jsonPrimitive?.content)
+        assertFalse("domain_suffix" in reserve)
+        assertTrue(rules.takeWhile { it != reserve }.any {
+            it["inbound"]?.jsonPrimitive?.content == "reserve-in" &&
+                it["ip_is_private"]?.jsonPrimitive?.content == "true" &&
+                it["action"]?.jsonPrimitive?.content == "reject"
+        })
         assertTrue(rules.indexOf(reserve) < rules.indexOf(viaDpi))
         val split = rules.single { rule ->
             rule["outbound"]?.jsonPrimitive?.content == "proxy" && "inbound" !in rule &&

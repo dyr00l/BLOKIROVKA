@@ -50,6 +50,7 @@ import com.blokirovka.core.ui.BlokirovkaSwitch
 import com.blokirovka.core.ui.LucideGlyphs
 import com.blokirovka.core.ui.PcDarkActionButton
 import com.blokirovka.core.ui.PcHeroStage
+import com.blokirovka.core.ui.PowerControl
 import com.blokirovka.core.ui.PcModeTileCard
 import com.blokirovka.core.ui.PcSubTabs
 import com.blokirovka.core.ui.ScreenHeader
@@ -67,7 +68,7 @@ fun TgwsScreen(
     val lang = cfg.language
     val ctx = LocalContext.current
 
-    val pagerState = rememberSessionPager(vm.tgwsTab, 2) { vm.tgwsTab = it }
+    val pagerState = rememberSessionPager(2)
     val scope = androidx.compose.runtime.rememberCoroutineScope()
     var tgPortInput by rememberSaveable(cfg.tgwsPort) { mutableStateOf(cfg.tgwsPort.toString()) }
     var workerInput by rememberSaveable(cfg.tgwsWorkerDomain) { mutableStateOf(cfg.tgwsWorkerDomain) }
@@ -77,24 +78,13 @@ fun TgwsScreen(
         vm.telegramProxyUri(cfg.tgwsPort, cfg.tgwsSecret)
     }
 
-    val auraColor = when (snap.tgwsState) {
-        SubState.ERROR -> BlokirovkaColors.Danger
-        SubState.STARTING -> BlokirovkaColors.Warn
-        else -> BlokirovkaColors.Ok
-    }
-    val auraAlpha = when (snap.tgwsState) {
-        SubState.RUNNING -> 0.25f
-        SubState.STARTING, SubState.ERROR -> 0.22f
-        SubState.OFF -> 0.14f
-    }
-
     val presetTitle = when (cfg.tgwsPreset) {
         "eco" -> Str.pick(lang, "Экономный", "Eco")
         "fast" -> Str.pick(lang, "Быстрый", "Fast")
         else -> Str.pick(lang, "Оптимальный", "Optimal")
     }
 
-    BlokirovkaScreenScaffold(auraColor = auraColor, auraAlpha = auraAlpha) {
+    BlokirovkaScreenScaffold(auraColor = BlokirovkaColors.Ok, auraAlpha = 0.14f) {
         Column(modifier = Modifier.fillMaxSize()) {
             Column(
                 modifier = Modifier
@@ -145,7 +135,7 @@ fun TgwsScreen(
                         SubState.OFF -> Str.pick(lang, "Отключено", "Disconnected")
                     }
                     val activeSubtitle = if (snap.tgwsState == SubState.RUNNING) {
-                        "$presetTitle · 127.0.0.1:${snap.tgwsPort}"
+                        presetTitle
                     } else {
                         null
                     }
@@ -154,6 +144,7 @@ fun TgwsScreen(
                         title = heroTitle,
                         subtitle = activeSubtitle,
                         subtitleGlyph = if (activeSubtitle != null) LucideGlyphs.BOLT else null,
+                        powerControl = PowerControl.TGWS,
                         onPowerClick = { vm.toggleTgws(onRequestVpnStart) },
                     ) {
                         Row(

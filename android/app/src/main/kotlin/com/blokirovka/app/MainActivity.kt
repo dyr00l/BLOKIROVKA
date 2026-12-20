@@ -19,16 +19,14 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.togetherWith
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.FastOutSlowInEasing
-import androidx.compose.animation.core.Spring
-import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
-import androidx.compose.animation.expandHorizontally
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.shrinkHorizontally
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -100,6 +98,8 @@ import com.blokirovka.core.ui.dockBackdrop
 import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.layout.Layout
+import kotlin.math.roundToInt
 import androidx.compose.ui.zIndex
 import com.blokirovka.core.ui.LucideGlyphs
 import com.blokirovka.core.ui.LucideIcon
@@ -268,7 +268,7 @@ class MainActivity : ComponentActivity() {
 
                 val isFloating = cfg.navBarStyle == NavBarStyle.FLOATING
 
-                val dockInset = if (isFloating) 88.dp + WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
+                val dockInset = if (isFloating) 94.dp + WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
                     else 0.dp
                 CompositionLocalProvider(
                     LocalUiSkin provides resolvedSkin,
@@ -296,18 +296,29 @@ class MainActivity : ComponentActivity() {
                                     .fillMaxSize()
                                     .padding(innerPadding),
                             ) {
-                                val backdrop = if (isFloating) Modifier.dockBackdrop(dockInset) else Modifier
+                                val backdrop = if (isFloating) Modifier.dockBackdrop(dockInset + 16.dp) else Modifier
                                 Box(Modifier.fillMaxSize().clipToBounds().then(backdrop)) {
-                                    saveableStateHolder.SaveableStateProvider(key = TopRoute.entries[selectedPage].route) {
-                                        when (TopRoute.entries[selectedPage]) {
-                                            TopRoute.HOME -> HomeScreen(
-                                                onRequestVpnStart = ::requestVpnStart,
-                                                onOpenVpnTab = { navigateTab(TopRoute.VPN.route) },
-                                            )
-                                            TopRoute.VPN -> VpnScreen(onRequestVpnStart = ::requestVpnStart)
-                                            TopRoute.ZAPRET -> ZapretScreen(onRequestVpnStart = ::requestVpnStart)
-                                            TopRoute.TGWS -> TgwsScreen(onRequestVpnStart = ::requestVpnStart)
-                                            TopRoute.SETTINGS -> SettingsScreen(onRequestAddQsTile = ::requestAddQuickSettingsTile)
+                                    AnimatedContent(
+                                        targetState = selectedPage,
+                                        transitionSpec = {
+                                            val direction = if (targetState > initialState) 1 else -1
+                                            slideInHorizontally(tween(225)) { direction * it } togetherWith
+                                                slideOutHorizontally(tween(225)) { -direction * it }
+                                        },
+                                        label = "main-page",
+                                    ) { page ->
+                                        val route = TopRoute.entries[page]
+                                        saveableStateHolder.SaveableStateProvider(route.route) {
+                                            when (route) {
+                                                TopRoute.HOME -> HomeScreen(
+                                                    onRequestVpnStart = ::requestVpnStart,
+                                                    onOpenVpnTab = { navigateTab(TopRoute.VPN.route) },
+                                                )
+                                                TopRoute.VPN -> VpnScreen(onRequestVpnStart = ::requestVpnStart)
+                                                TopRoute.ZAPRET -> ZapretScreen(onRequestVpnStart = ::requestVpnStart)
+                                                TopRoute.TGWS -> TgwsScreen(onRequestVpnStart = ::requestVpnStart)
+                                                TopRoute.SETTINGS -> SettingsScreen(onRequestAddQsTile = ::requestAddQuickSettingsTile)
+                                            }
                                         }
                                     }
                                 }
@@ -321,7 +332,7 @@ class MainActivity : ComponentActivity() {
                                             .align(Alignment.BottomCenter)
                                             .zIndex(1f)
                                             .navigationBarsPadding()
-                                            .padding(horizontal = 8.dp, vertical = 12.dp),
+                                            .padding(horizontal = 8.dp, vertical = 18.dp),
                                     )
                                 }
                             }
@@ -420,12 +431,16 @@ private fun KittyTuneFloatingBar(
                         )
                         val interaction = remember { MutableInteractionSource() }
                         val inactivePadding = if (compact) 9.dp else 11.dp
+                        val expansion by animateFloatAsState(
+                            targetValue = if (selected && labelWidth >= 24.dp) 1f else 0f,
+                            animationSpec = tween(240, easing = FastOutSlowInEasing),
+                            label = "kt_expansion_${tab.route}",
+                        )
 
                         Row(
                             modifier = Modifier
                                 .fillMaxHeight()
                                 .widthIn(min = targetWidth)
-                                .skinPressScale(interactionSource = interaction)
                                 .clip(RoundedCornerShape(999.dp))
                                 .background(pillBg)
                                 .semantics { contentDescription = label }
@@ -436,8 +451,8 @@ private fun KittyTuneFloatingBar(
                                     onClick = hapticCallback(HapticAction.SELECT) { onSelect(tab.route) },
                                 )
                                 .padding(
-                                    start = if (selected) activeStartPadding else inactivePadding,
-                                    end = if (selected) activeEndPadding else inactivePadding,
+                                    start = inactivePadding + (activeStartPadding - inactivePadding) * expansion,
+                                    end = inactivePadding + (activeEndPadding - inactivePadding) * expansion,
                                 ),
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.Center,
@@ -447,41 +462,40 @@ private fun KittyTuneFloatingBar(
                                 tint = tint,
                                 size = iconSize,
                             )
-                            AnimatedVisibility(
-                                visible = selected && labelWidth >= 24.dp,
-                                enter = fadeIn(tween(240, delayMillis = 40)) +
-                                    expandHorizontally(
-                                        animationSpec = spring(dampingRatio = 0.88f, stiffness = Spring.StiffnessMediumLow),
-                                        expandFrom = Alignment.Start,
-                                        clip = true,
-                                    ),
-                                exit = fadeOut(tween(140)) +
-                                    shrinkHorizontally(
-                                        animationSpec = tween(240, easing = FastOutSlowInEasing),
-                                        shrinkTowards = Alignment.Start,
-                                        clip = true,
-                                    ),
-                            ) {
-                                Row(
-                                    verticalAlignment = Alignment.CenterVertically,
-                                ) {
-                                    Spacer(Modifier.width(5.dp))
-                                    BasicText(
-                                        text = label,
-                                        modifier = Modifier.widthIn(max = labelWidth),
-                                        overflow = TextOverflow.Ellipsis,
-                                        style = LocalTextStyle.current.copy(
-                                            fontWeight = FontWeight.SemiBold,
-                                            color = BlokirovkaColors.Accent,
-                                        ),
-                                        autoSize = TextAutoSize.StepBased(
-                                            minFontSize = 11.sp,
-                                            maxFontSize = if (compact) 12.5.sp else 13.5.sp,
-                                            stepSize = 0.25.sp,
-                                        ),
-                                        maxLines = 1,
-                                        softWrap = false,
-                                    )
+                            Layout(
+                                modifier = Modifier.clipToBounds(),
+                                content = {
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                    ) {
+                                        Spacer(Modifier.width(5.dp))
+                                        BasicText(
+                                            text = label,
+                                            modifier = Modifier.widthIn(max = labelWidth),
+                                            overflow = TextOverflow.Ellipsis,
+                                            style = LocalTextStyle.current.copy(
+                                                fontWeight = FontWeight.SemiBold,
+                                                color = BlokirovkaColors.Accent,
+                                            ),
+                                            autoSize = TextAutoSize.StepBased(
+                                                minFontSize = 11.sp,
+                                                maxFontSize = if (compact) 12.5.sp else 13.5.sp,
+                                                stepSize = 0.25.sp,
+                                            ),
+                                            maxLines = 1,
+                                            softWrap = false,
+                                        )
+                                    }
+                                },
+                            ) { measurables, constraints ->
+                                // Подпись сохраняет размер шрифта, пока видимая область раскрывается.
+                                val labelContent = measurables.single().measure(
+                                    constraints.copy(minWidth = 0, maxWidth = (labelWidth + 5.dp).roundToPx()),
+                                )
+                                val visibleWidth = (labelContent.width * expansion).roundToInt()
+                                    .coerceIn(constraints.minWidth, constraints.maxWidth)
+                                layout(visibleWidth, labelContent.height) {
+                                    labelContent.placeRelativeWithLayer(0, 0) { alpha = expansion }
                                 }
                             }
                         }
@@ -492,12 +506,12 @@ private fun KittyTuneFloatingBar(
             Spacer(Modifier.width(gap))
 
             val gearBg by animateColorAsState(
-                targetValue = if (settingsSelected) BlokirovkaColors.Accent else surfaceColor,
+                targetValue = if (settingsSelected) selectedColor else surfaceColor,
                 animationSpec = tween(200),
                 label = "kt_gear_bg",
             )
             val gearTint by animateColorAsState(
-                targetValue = if (settingsSelected) BlokirovkaColors.Bg else BlokirovkaColors.TextDim,
+                targetValue = if (settingsSelected) BlokirovkaColors.Accent else BlokirovkaColors.TextDim,
                 animationSpec = tween(200),
                 label = "kt_gear_tint",
             )
@@ -522,7 +536,7 @@ private fun KittyTuneFloatingBar(
                     LucideIcon(
                         glyph = LucideGlyphs.GEAR,
                         tint = gearTint,
-                        size = iconSize + 2.dp,
+                        size = iconSize + 3.dp,
                     )
                 }
             }

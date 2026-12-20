@@ -97,7 +97,7 @@ fun VpnScreen(
     val lang = cfg.language
     val ctx = LocalContext.current
 
-    val pagerState = rememberSessionPager(vm.connectionTab, 3) { vm.connectionTab = it }
+    val pagerState = rememberSessionPager(3)
     val scope = androidx.compose.runtime.rememberCoroutineScope()
     var addExpanded by remember { mutableStateOf(false) }
     var input by remember { mutableStateOf("") }

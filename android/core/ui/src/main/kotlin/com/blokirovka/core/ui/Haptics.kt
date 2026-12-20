@@ -78,7 +78,7 @@ private fun playPowerEffect(view: android.view.View, ready: Boolean): Boolean {
     return true
 }
 
-enum class PowerControl { AUTO, VPN, ZAPRET }
+enum class PowerControl { AUTO, VPN, ZAPRET, TGWS }
 
 val LocalPowerHapticRequest = staticCompositionLocalOf<(PowerControl, Boolean) -> Unit> { { _, _ -> } }
 
@@ -102,6 +102,7 @@ fun rememberPowerHapticRequest(snapshot: EngineSnapshot, config: AppConfig): (Po
             }
             PowerControl.VPN -> snapshot.vpnState
             PowerControl.ZAPRET -> snapshot.dpiState
+            PowerControl.TGWS -> snapshot.tgwsState
         }
         LaunchedEffect(enabled, control, requestedAt, state) {
             if (requestedAt == null) return@LaunchedEffect

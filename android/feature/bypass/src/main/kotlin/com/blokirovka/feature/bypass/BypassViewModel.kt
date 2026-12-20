@@ -28,8 +28,6 @@ class BypassViewModel(
 
     val snapshot: StateFlow<EngineSnapshot> = vpnController.snapshot
 
-    internal var zapretTab = 0
-    internal var tgwsTab = 0
 
     private var dpiArgsSave: Job? = null
     private var portSave: Job? = null

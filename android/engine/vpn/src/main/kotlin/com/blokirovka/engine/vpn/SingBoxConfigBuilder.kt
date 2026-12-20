@@ -113,7 +113,9 @@ object SingBoxConfigBuilder {
                 dpiDomains.any { matches(domain, it) } || regionalAiDomains.any { matches(domain, it) }
             }
         } else emptyList()
+        val generalTlsFallback = reserveEnabled && hasDpi && fallbackPort != null && !fullVpnActive
         val reserveDomains = if (reserveEnabled) (adaptiveDomains + directFirstDomains).distinct() else emptyList()
+        val hasReserveInbound = generalTlsFallback || reserveDomains.isNotEmpty()
 
         val root = buildJsonObject {
             put("log", buildJsonObject {
@@ -129,7 +131,7 @@ object SingBoxConfigBuilder {
                     put("listen", JsonPrimitive("127.0.0.1"))
                     put("listen_port", JsonPrimitive(socksPort))
                 })
-                if (reserveDomains.isNotEmpty()) add(buildJsonObject {
+                if (hasReserveInbound) add(buildJsonObject {
                     put("type", JsonPrimitive("socks"))
                     put("tag", JsonPrimitive("reserve-in"))
                     put("listen", JsonPrimitive("127.0.0.1"))
@@ -150,7 +152,7 @@ object SingBoxConfigBuilder {
                     val audio = json.parseToJsonElement(wifiAudio.outboundJson).jsonObject
                     add(JsonObject(audio + ("tag" to JsonPrimitive("wifi-audio"))))
                 }
-                if (adaptiveDomains.isNotEmpty()) add(buildJsonObject {
+                if (generalTlsFallback || adaptiveDomains.isNotEmpty()) add(buildJsonObject {
                     put("type", JsonPrimitive("socks"))
                     put("tag", JsonPrimitive("dpi-first"))
                     put("server", JsonPrimitive("127.0.0.1"))
@@ -305,8 +307,13 @@ object SingBoxConfigBuilder {
                 put("auto_detect_interface", JsonPrimitive(false))
                 put("default_domain_resolver", JsonPrimitive("local"))
                 put("rules", buildJsonArray {
-                    if (reserveDomains.isNotEmpty()) {
+                    if (hasReserveInbound) {
                         // Резервный вход не должен попасть обратно в цепочку ByeDPI.
+                        add(buildJsonObject {
+                            put("inbound", JsonPrimitive("reserve-in"))
+                            put("ip_is_private", JsonPrimitive(true))
+                            put("action", JsonPrimitive("reject"))
+                        })
                         add(buildJsonObject {
                             put("inbound", JsonPrimitive("reserve-in"))
                             put("action", JsonPrimitive("sniff"))
@@ -316,8 +323,12 @@ object SingBoxConfigBuilder {
                             put("network", JsonPrimitive("tcp"))
                             put("port", JsonPrimitive(443))
                             put("protocol", JsonPrimitive("tls"))
-                            put("domain_suffix", buildJsonArray { reserveDomains.forEach { add(JsonPrimitive(it)) } })
-                            put("outbound", JsonPrimitive("proxy"))
+                            if (!generalTlsFallback) {
+                                put("domain_suffix", buildJsonArray { reserveDomains.forEach { add(JsonPrimitive(it)) } })
+                            }
+                            // Этот узел уже прошёл проверку загрузки аудио в текущей Wi-Fi сети.
+                            val reserveOutbound = if (wifiDomains.isNotEmpty()) "wifi-audio" else "proxy"
+                            put("outbound", JsonPrimitive(reserveOutbound))
                         })
                         add(buildJsonObject {
                             put("inbound", JsonPrimitive("reserve-in"))
@@ -369,6 +380,15 @@ object SingBoxConfigBuilder {
                             put("outbound", JsonPrimitive("direct"))
                         })
                     }
+                    // Клиент Instagram переходит на TCP, если медиатранспорт QUIC недоступен.
+                    if (splitVpnActive && cfg.autoMode) add(buildJsonObject {
+                        put("network", JsonPrimitive("udp"))
+                        put("port", JsonPrimitive(443))
+                        put("domain_suffix", buildJsonArray {
+                            ServiceRoute.INSTAGRAM.domains.forEach { add(JsonPrimitive(it)) }
+                        })
+                        put("action", JsonPrimitive("reject"))
+                    })
                     serviceDomains.forEach { (service, domains) ->
                         val tag = "service-${service.name.lowercase()}"
                         if (service == ServiceRoute.TELEGRAM) add(buildJsonObject {
@@ -436,6 +456,12 @@ object SingBoxConfigBuilder {
                             put("outbound", JsonPrimitive("proxy"))
                         })
                     }
+                    if (generalTlsFallback) add(buildJsonObject {
+                        put("network", JsonPrimitive("tcp"))
+                        put("port", JsonPrimitive(443))
+                        put("protocol", JsonPrimitive("tls"))
+                        put("outbound", JsonPrimitive("dpi-first"))
+                    })
                     if (hasDpi) {
                         // Профилям с -a нужен UDP. Для остальных оставляем переход на TCP.
                         if (dpiDomains.isNotEmpty()) {

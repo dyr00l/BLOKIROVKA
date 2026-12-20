@@ -91,7 +91,7 @@ fun SettingsScreen(
         onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
     }
 
-    val pagerState = rememberSessionPager(vm.settingsTab, 2) { vm.settingsTab = it }
+    val pagerState = rememberSessionPager(2)
     val scope = androidx.compose.runtime.rememberCoroutineScope()
 
     BlokirovkaScreenScaffold(
@@ -158,16 +158,6 @@ fun SettingsScreen(
                             fontSize = 15.sp,
                             fontWeight = FontWeight.SemiBold,
                             color = BlokirovkaColors.Text,
-                        )
-                        Spacer(Modifier.height(2.dp))
-                        Text(
-                            text = Str.pick(
-                                lang,
-                                "Плавающая с раскрытием или стандартная Android",
-                                "Floating expandable dock or standard Android bar",
-                            ),
-                            fontSize = 12.sp,
-                            color = BlokirovkaColors.TextFaint,
                         )
                         Spacer(Modifier.height(10.dp))
                         SegmentedPillRow(
@@ -248,16 +238,6 @@ fun SettingsScreen(
                             fontSize = 15.sp,
                             fontWeight = FontWeight.SemiBold,
                             color = BlokirovkaColors.Text,
-                        )
-                        Spacer(Modifier.height(4.dp))
-                        Text(
-                            text = Str.pick(
-                                lang,
-                                "Добавляет плитку «Блокировка» в верхнюю шторку быстрых настроек.",
-                                "Adds a BLOKIROVKA Auto toggle tile to the Android notification shade.",
-                            ),
-                            fontSize = 12.5.sp,
-                            color = BlokirovkaColors.TextDim,
                         )
                         Spacer(Modifier.height(10.dp))
                         PillButton(
@@ -425,7 +405,7 @@ fun SettingsScreen(
                             Box(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .height(220.dp)
+                                    .height(340.dp)
                                     .clip(RoundedCornerShape(14.dp))
                                     .background(BlokirovkaColors.Field)
                                     .drawWithContent {

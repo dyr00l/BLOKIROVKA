@@ -34,7 +34,6 @@ class VpnViewModel(
 
     val snapshot: StateFlow<EngineSnapshot> = vpnController.snapshot
 
-    internal var connectionTab = 0
 
     private val _busy = MutableStateFlow(false)
     val busy: StateFlow<Boolean> = _busy.asStateFlow()
