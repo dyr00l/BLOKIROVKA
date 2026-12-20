@@ -378,7 +378,7 @@ pub fn parse_args_for(
         }
         cleaned.extend(block);
     }
-    let args = cleaned;
+    let args = strip_game_unknown_tcp_payload(cleaned);
     if args.is_empty() {
         return Err("после чистки игровых блоков не осталось аргументов".into());
     }
@@ -386,6 +386,46 @@ pub fn parse_args_for(
         return Ok(args);
     }
     Ok(strip_quic_blocks(args))
+}
+
+/// Убирает `--payload=unknown` из блока `GameFilter TCP` (`--filter-tcp=1024-...`):
+/// при `IPSet = Any` фейки и `multisplit` на неизвестный бинарный TCP ломают
+/// рукопожатие Minecraft (например, MineGuard `185.9.145.103:31591`) и других игр.
+/// Правила `tls_client_hello`, `http_req` и `GameFilter UDP` остаются нетронутыми.
+fn strip_game_unknown_tcp_payload(args: Vec<String>) -> Vec<String> {
+    let mut blocks: Vec<Vec<String>> = vec![Vec::new()];
+    for tok in args {
+        if tok == "--new" {
+            blocks.push(Vec::new());
+        } else {
+            blocks.last_mut().expect("есть хотя бы один блок").push(tok);
+        }
+    }
+    let mut out: Vec<String> = Vec::new();
+    for (idx, block) in blocks.into_iter().enumerate() {
+        let is_game_tcp = block.iter().any(|t| t == "--name=GameFilter TCP")
+            || block.iter().any(|t| t.starts_with("--filter-tcp=1024-"));
+        if idx > 0 {
+            out.push("--new".to_string());
+        }
+        if !is_game_tcp {
+            out.extend(block);
+            continue;
+        }
+        let mut skipping = false;
+        for tok in block {
+            if tok.starts_with("--payload=") {
+                skipping = tok == "--payload=unknown";
+                if skipping {
+                    continue;
+                }
+            } else if skipping {
+                continue;
+            }
+            out.push(tok);
+        }
+    }
+    out
 }
 
 /// Убирает перехват UDP 443, НЕ меняя порядок остальных аргументов:
@@ -616,6 +656,39 @@ mod tests {
         );
         assert!(!joined3.contains("GooglevideoWS"), "WS выключен: {joined3}");
         std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn strip_game_unknown_tcp_keeps_tls_http_and_udp() {
+        let args: Vec<String> = [
+            "--name=GameFilter TCP",
+            "--filter-tcp=1024-65535",
+            "--ipset=ipset-all.txt",
+            "--payload=tls_client_hello",
+            "--lua-desync=fake:blob=stun2",
+            "--payload=http_req",
+            "--lua-desync=multisplit:pos=1",
+            "--payload=unknown",
+            "--lua-desync=fake:blob=stun2:payload=all",
+            "--lua-desync=multisplit:pos=1:payload=all",
+            "--new",
+            "--name=GameFilter UDP",
+            "--filter-udp=1024-65535",
+            "--payload=all",
+            "--lua-desync=fake:blob=ACTIVE_GAME",
+        ]
+        .into_iter()
+        .map(String::from)
+        .collect();
+        let out = strip_game_unknown_tcp_payload(args);
+        let joined = out.join(" ");
+        assert!(joined.contains("--payload=tls_client_hello"), "{joined}");
+        assert!(joined.contains("--payload=http_req"), "{joined}");
+        assert!(joined.contains("--lua-desync=fake:blob=stun2"), "{joined}");
+        assert!(!joined.contains("--payload=unknown"), "{joined}");
+        assert!(!joined.contains(":payload=all"), "{joined}");
+        assert!(joined.contains("--name=GameFilter UDP"), "{joined}");
+        assert!(joined.contains("ACTIVE_GAME"), "{joined}");
     }
 
     /// Живой пакет Flowseal: все батники разбираются во всех режимах, и все

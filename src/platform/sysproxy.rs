@@ -395,7 +395,7 @@ pub fn active_port() -> Option<u16> {
     port.parse().ok()
 }
 
-/// Включает зашифрованный DNS over HTTPS (1.1.1.1 / 8.8.8.8) на активном
+/// Включает зашифрованный DNS over HTTPS (Quad9 9.9.9.9 / 149.112.112.112) на активном
 /// IPv4-интерфейсе Windows (с шлюзом по умолчанию) и сбрасывает DNS-кэш.
 /// Требует прав администратора.
 pub fn enable_windows_doh() -> Result<String, String> {
@@ -405,9 +405,9 @@ pub fn enable_windows_doh() -> Result<String, String> {
 $ErrorActionPreference = 'Stop'
 $idx = (Get-NetRoute -DestinationPrefix '0.0.0.0/0' -ErrorAction Stop | Sort-Object RouteMetric, InterfaceMetric | Select-Object -First 1).InterfaceIndex
 $alias = (Get-NetAdapter -InterfaceIndex $idx -ErrorAction Stop).Name
-Set-DnsClientServerAddress -InterfaceIndex $idx -ServerAddresses @('1.1.1.1','8.8.8.8')
-foreach ($ip in @('1.1.1.1','8.8.8.8')) {
-    $tpl = if ($ip -eq '1.1.1.1') { 'https://cloudflare-dns.com/dns-query' } else { 'https://dns.google/dns-query' }
+Set-DnsClientServerAddress -InterfaceIndex $idx -ServerAddresses @('9.9.9.9','149.112.112.112')
+foreach ($ip in @('9.9.9.9','149.112.112.112')) {
+    $tpl = 'https://dns.quad9.net/dns-query'
     if (Get-DnsClientDohServerAddress -ServerAddress $ip -ErrorAction SilentlyContinue) {
         Set-DnsClientDohServerAddress -ServerAddress $ip -DohTemplate $tpl -AllowFallbackToUdp $true -AutoUpgrade $true
     } else {
@@ -425,9 +425,9 @@ Write-Output $alias
     if out.status.success() {
         let alias = String::from_utf8_lossy(&out.stdout).trim().to_string();
         if alias.is_empty() {
-            Ok("DoH включён (1.1.1.1 / 8.8.8.8)".into())
+            Ok("DoH включён (Quad9 9.9.9.9 / 149.112.112.112)".into())
         } else {
-            Ok(format!("DoH включён на «{alias}» (1.1.1.1 / 8.8.8.8)"))
+            Ok(format!("DoH включён на «{alias}» (Quad9 9.9.9.9)"))
         }
     } else {
         let err = String::from_utf8_lossy(&out.stderr).trim().to_string();

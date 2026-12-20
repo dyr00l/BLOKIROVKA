@@ -547,7 +547,7 @@ fn translate_exact(s: &str) -> Option<&'static str> {
         "Нет" => "None",
         "По списку" => "List",
         "Любой (any)" => "Any",
-        "Включить DoH (1.1.1.1)" => "Enable DoH (1.1.1.1)",
+        "Включить DoH (Quad9 9.9.9.9)" => "Enable DoH (Quad9 9.9.9.9)",
         "Базовый" => "Basic",
         "Полный" => "Full",
         "Обход применяется ко всем IP из полного списка ipset-all (как [loaded] у Flowseal)." => "Bypass applies to all IPs in ipset-all (same as Flowseal [loaded]).",

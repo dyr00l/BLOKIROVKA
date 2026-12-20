@@ -452,6 +452,10 @@ pub struct Engine {
     boot_discord_refreshed: bool,
     /// Время последнего авто-переключения Steam CDN между Zapret и прямым путём.
     steam_cdn_toggled_at: Option<Instant>,
+    /// Результаты авто-проверки игровых TCP-серверов Minecraft (`(ip, port, blocked)`).
+    mc_probe_tx: UnboundedSender<(std::net::Ipv4Addr, u16, bool)>,
+    mc_probe_rx: UnboundedReceiver<(std::net::Ipv4Addr, u16, bool)>,
+    mc_probed: std::collections::HashMap<(std::net::Ipv4Addr, u16), Instant>,
 }
 
 #[derive(Debug, Clone)]
@@ -556,7 +560,18 @@ impl Engine {
                 if let Ok(text) = std::fs::read_to_string(&general) {
                     let kept: Vec<&str> = text
                         .lines()
-                        .filter(|l| !is_service_domain(l.trim()))
+                        .filter(|l| {
+                            let d = l.trim();
+                            !is_service_domain(d)
+                                && !ROBLOX_CDN_EXCLUDES.iter().any(|r| {
+                                    Self::domain_matches(d, r)
+                                        && !cfg
+                                            .dpi
+                                            .hostlist_extra
+                                            .iter()
+                                            .any(|e| Self::domain_matches(e, r))
+                                })
+                        })
                         .collect();
                     if kept.len() != text.lines().count() {
                         let _ = std::fs::write(&general, kept.join("
@@ -566,6 +581,16 @@ impl Engine {
                 }
                 let mut excludes: Vec<String> =
                     SERVICE_DOMAINS.iter().map(|s| (*s).to_string()).collect();
+                for d in ROBLOX_CDN_EXCLUDES {
+                    if !cfg
+                        .dpi
+                        .hostlist_extra
+                        .iter()
+                        .any(|e| Self::domain_matches(e, d))
+                    {
+                        excludes.push(d.to_string());
+                    }
+                }
                 excludes.extend(
                     cfg.dpi
                         .hostlist_exclude
@@ -645,6 +670,17 @@ impl Engine {
                     excludes_changed = true;
                 }
             }
+            for d in ROBLOX_CDN_EXCLUDES {
+                let explicitly_added = cfg
+                    .dpi
+                    .hostlist_extra
+                    .iter()
+                    .any(|e| Self::domain_matches(e, d));
+                if !explicitly_added && !cfg.dpi.hostlist_exclude.iter().any(|x| x == d) {
+                    cfg.dpi.hostlist_exclude.push(d.to_string());
+                    excludes_changed = true;
+                }
+            }
             if excludes_changed {
                 let _ = cfg.save(&paths);
             }
@@ -689,6 +725,7 @@ impl Engine {
             .hostlist_extra
             .retain(|d| !d.ends_with(".cdn.cloudflare.net"));
 
+        let (mc_probe_tx, mc_probe_rx) = unbounded_channel();
         let mut engine = Self {
             dpi: Managed::new("выключено"),
             vpn: Managed::new("выключено"),
@@ -904,6 +941,9 @@ impl Engine {
             bench_restore_ipset: false,
             boot_discord_refreshed: false,
             steam_cdn_toggled_at: None,
+            mc_probe_tx,
+            mc_probe_rx,
+            mc_probed: std::collections::HashMap::new(),
         };
 
         // Чистим системный прокси и split-NRPT на самом старте до любых подсистем:
@@ -2794,6 +2834,70 @@ impl Engine {
 
     // ─────────────────────────────────────── игры и пробы
 
+    async fn poll_minecraft_servers(&mut self) {
+        let mut need_vpn_refresh = false;
+        let mut reset_ports: Vec<u16> = Vec::new();
+        while let Ok((ip, port, blocked)) = self.mc_probe_rx.try_recv() {
+            if !blocked {
+                continue;
+            }
+            let cidr = format!("{ip}/32");
+            if !self.cfg.vpn.split_ips.iter().any(|x| x == &cidr) {
+                self.cfg.vpn.split_ips.push(cidr.clone());
+                self.cfg.vpn.mode = VpnMode::Split;
+                self.cfg.vpn.enabled_on_start = true;
+                self.save_config();
+                self.log(
+                    LogLevel::Warn,
+                    "minecraft",
+                    format!(
+                        "сервер {ip}:{port} не отвечает напрямую — переводим {cidr} в точечный туннель"
+                    ),
+                );
+                need_vpn_refresh = true;
+                if !reset_ports.contains(&port) {
+                    reset_ports.push(port);
+                }
+            }
+        }
+        if need_vpn_refresh {
+            self.ensure_vpn().await;
+            let pids = winapi::running_pids_matching(&["javaw.exe", "Minecraft.exe"]);
+            for port in reset_ports {
+                sensor::reset_process_tcp_port(&pids, port);
+            }
+        }
+        if !self.admin || !self.cfg.auto.enabled || !self.cfg.auto.escalate_to_vpn {
+            return;
+        }
+        if winapi::running_pids_matching(&["javaw.exe", "Minecraft.exe"]).is_empty() {
+            return;
+        }
+        let now = Instant::now();
+        self.mc_probed
+            .retain(|_, at| now.duration_since(*at) < Duration::from_secs(300));
+        for (ip, port) in sensor::process_tcp_remotes(&["javaw.exe", "Minecraft.exe"]) {
+            let cidr = format!("{ip}/32");
+            if self.cfg.vpn.split_ips.iter().any(|x| x == &cidr) {
+                continue;
+            }
+            if self
+                .mc_probed
+                .get(&(ip, port))
+                .map(|at| now.duration_since(*at) < Duration::from_secs(60))
+                .unwrap_or(false)
+            {
+                continue;
+            }
+            self.mc_probed.insert((ip, port), now);
+            let tx = self.mc_probe_tx.clone();
+            tokio::spawn(async move {
+                let blocked = probe_minecraft_blocked(ip, port).await;
+                let _ = tx.send((ip, port, blocked));
+            });
+        }
+    }
+
     fn in_game(&self) -> bool {
         self.game.active || self.game_proc_alive
     }
@@ -2847,6 +2951,7 @@ impl Engine {
         let game_proc_alive = self.cfg.auto.game_mode.enabled
             && !winapi::running_pids_matching(&watched_procs).is_empty();
         self.game_proc_alive = game_proc_alive;
+        self.poll_minecraft_servers().await;
         let now_in_game = self.in_game();
         if now_in_game != prev_in_game {
             self.log(
@@ -6006,6 +6111,17 @@ impl Engine {
             }
         }
         let mut excludes: Vec<String> = SERVICE_DOMAINS.iter().map(|s| (*s).to_string()).collect();
+        for d in ROBLOX_CDN_EXCLUDES {
+            if !self
+                .cfg
+                .dpi
+                .hostlist_extra
+                .iter()
+                .any(|e| Self::domain_matches(e, d))
+            {
+                excludes.push(d.to_string());
+            }
+        }
         excludes.extend(
             self.cfg
                 .dpi
@@ -7205,6 +7321,7 @@ impl Engine {
         let server_name = crate::util::display_name(&entry.parsed.name);
 
         let mut params = singbox::ConfigParams::from_config(&self.cfg, Some(outbound.clone()));
+        params.warp_proxy_port = crate::platform::warp::proxy_mode();
         // Раздельный режим без явного списка целей: ведём через VPN все
         // проблемные сервисы, иначе «включённый VPN» не влияет ни на что.
         if !params.full_tunnel
@@ -7274,7 +7391,7 @@ impl Engine {
         let mut bypass_procs = params.bypass_processes.clone();
         bypass_procs.sort();
         let key_body = format!(
-            "{}|{}|{}|{}|{}|{}|{}|{}|{}|{}|{}|{}",
+            "{}|{}|{}|{}|{}|{}|{}|{}|{}|{}|{}|{}|{:?}",
             server_id,
             split.join(","),
             split_ips.join(","),
@@ -7286,7 +7403,8 @@ impl Engine {
             params.direct_port,
             params.proxy_port,
             params.tunnel,
-            params.full_tunnel
+            params.full_tunnel,
+            params.warp_proxy_port
         );
         // Ключ помнит движок: после отката Rust → sing-box сравнивать нужно
         // именно фактический движок, иначе каждый тик снова пробуем Rust.
@@ -9888,6 +10006,43 @@ fn is_chrome_random_probe(d: &str) -> bool {
         || (!starts_with_digit && max_consonants >= 3)
 }
 
+/// Проверяет, блокируется ли прямой TCP-доступ к Minecraft-серверу:
+/// если TCP-рукопожатие проходит (порт открыт), а на стандартный SLP Status Request
+/// ответа нет за 2.5 с — соединение дропается провайдером/анти-DDoS и нужен точечный туннель.
+async fn probe_minecraft_blocked(ip: std::net::Ipv4Addr, port: u16) -> bool {
+    use tokio::io::{AsyncReadExt, AsyncWriteExt};
+    let addr = std::net::SocketAddr::from((ip, port));
+    let Ok(Ok(mut stream)) =
+        tokio::time::timeout(Duration::from_millis(2500), tokio::net::TcpStream::connect(addr))
+            .await
+    else {
+        return false;
+    };
+    let mut hs = Vec::with_capacity(32);
+    hs.push(0x00); // Handshake packet ID
+    // VarInt protocol 777 (0x89, 0x06)
+    hs.push(0x89);
+    hs.push(0x06);
+    let host = ip.to_string();
+    hs.push(host.len() as u8);
+    hs.extend_from_slice(host.as_bytes());
+    hs.extend_from_slice(&port.to_be_bytes());
+    hs.push(0x01); // Next state = Status
+    let mut pkt = Vec::with_capacity(hs.len() + 4);
+    pkt.push(hs.len() as u8);
+    pkt.extend_from_slice(&hs);
+    pkt.extend_from_slice(&[0x01, 0x00]); // Status Request
+    if stream.write_all(&pkt).await.is_err() {
+        return false;
+    }
+    let mut buf = [0u8; 64];
+    match tokio::time::timeout(Duration::from_millis(2500), stream.read(&mut buf)).await {
+        Ok(Ok(n)) if n > 0 => false, // Сервер ответил напрямую — туннель не нужен.
+        Ok(Ok(_)) => false,          // Нормальный EOF (например, не-Minecraft порт).
+        Ok(Err(_)) | Err(_) => true, // Таймаут или сброс после открытого TCP — сервер режут.
+    }
+}
+
 /// Свои служебные домены (агентский API): Zapret их не обрабатывает,
 /// обучение их не добавляет. Оператор эти адреса не блокирует.
 pub(crate) fn is_service_domain(domain: &str) -> bool {
@@ -9899,6 +10054,10 @@ pub(crate) fn is_service_domain(domain: &str) -> bool {
 
 /// Служебные домены, которые Zapret не обрабатывает никогда.
 const SERVICE_DOMAINS: [&str; 4] = ["z.ai", "bigmodel.cn", "zhipuai.cn", "z.ai.a1.initaa.com"];
+
+/// Домены CDN Roblox (Akamai/CloudFront): агрессивные фейки ALT11 при IPSet=Any
+/// рвут TLS-рукопожатие на Akamai-узлах и ломают загрузку иконок/аватаров.
+const ROBLOX_CDN_EXCLUDES: [&str; 1] = ["rbxcdn.com"];
 
 const STEAM_CDN_DOMAINS: [&str; 5] = [
     "steamstatic.com",
@@ -10615,6 +10774,11 @@ mod tests {
         assert!(!is_steam_cdn_domain("notsteamstatic.com"));
         assert!(!is_steam_cdn_domain("discord.com"));
         assert!(!is_steam_cdn_domain(""));
+    }
+
+    #[test]
+    fn roblox_cdn_excludes_contain_rbxcdn() {
+        assert!(super::ROBLOX_CDN_EXCLUDES.contains(&"rbxcdn.com"));
     }
 
     #[test]

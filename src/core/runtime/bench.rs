@@ -181,6 +181,7 @@ pub(super) async fn run_vpn_benchmark(
                         local_port,
                         direct_port,
                         proxy_port,
+                        warp_proxy_port: None,
                     };
                     let cfg = singbox::build_config(&params);
                     let job = JobObject::new(&format!("Blokirovka.VpnBench.{run_id}")).ok()?;

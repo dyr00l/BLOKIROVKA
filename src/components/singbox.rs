@@ -72,6 +72,10 @@ pub struct ConfigParams {
     pub local_port: u16,
     pub direct_port: u16,
     pub proxy_port: u16,
+    /// Локальный SOCKS5-порт Cloudflare WARP (режим WarpProxy, обычно 40000).
+    /// Используется для точечных `split_ips` (игровые серверы вроде Minecraft),
+    /// которые режутся анти-DDoS зарубежных VPN-датацентров.
+    pub warp_proxy_port: Option<u16>,
 }
 
 impl ConfigParams {
@@ -90,6 +94,7 @@ impl ConfigParams {
             local_port: cfg.vpn.local_port,
             direct_port: cfg.vpn.socks_direct_port,
             proxy_port: cfg.vpn.socks_proxy_port,
+            warp_proxy_port: None,
         }
     }
 }
@@ -256,11 +261,15 @@ const TELEGRAM_CIDRS: &[&str] = &[
 /// только подсеть FakeIP (`198.19.0.0/16`) и нужные IP-диапазоны - игры и остальной
 /// трафик никогда не заходят в `tun0` и идут напрямую через физическую сеть.
 pub fn is_selective_split(p: &ConfigParams) -> bool {
-    p.outbound.is_some() && p.tunnel && !p.full_tunnel && p.split_processes.is_empty()
+    (p.outbound.is_some() || p.warp_proxy_port.is_some())
+        && p.tunnel
+        && !p.full_tunnel
+        && p.split_processes.is_empty()
 }
 
 pub fn build_config(p: &ConfigParams) -> Value {
     let has_proxy = p.outbound.is_some();
+    let has_warp = p.warp_proxy_port.is_some();
     let domains = normalize_domains(&p.split_domains);
     let ips = normalize_ips(&p.split_ips);
     let procs = if p.tunnel && !p.split_processes.is_empty() {
@@ -352,6 +361,15 @@ pub fn build_config(p: &ConfigParams) -> Value {
             outbounds.push(proxy);
         }
     }
+    if let Some(wport) = p.warp_proxy_port {
+        outbounds.push(json!({
+            "type": "socks",
+            "tag": "warp",
+            "server": "127.0.0.1",
+            "server_port": wport,
+            "version": "5",
+        }));
+    }
     outbounds.push(json!({"type": "direct", "tag": "direct"}));
 
     let mut rules: Vec<Value> = vec![
@@ -363,12 +381,13 @@ pub fn build_config(p: &ConfigParams) -> Value {
         json!({"ip_is_private": true, "outbound": "direct"}),
         json!({"inbound": ["in-direct"], "outbound": "direct"}),
     ];
-    let mut bypass = if has_proxy && p.tunnel && !p.bypass_processes.is_empty() {
+    let bypass = if (has_proxy || has_warp) && p.tunnel && !p.bypass_processes.is_empty() {
         normalize_processes(&p.bypass_processes)
     } else {
         Vec::new()
     };
-    if has_proxy && p.tunnel {
+    let mut own_bypass: Vec<String> = Vec::new();
+    if (has_proxy || has_warp) && p.tunnel {
         for own in [
             "blokirovka.exe",
             "BLOKIROVKA.exe",
@@ -376,41 +395,54 @@ pub fn build_config(p: &ConfigParams) -> Value {
             "blokirovka-vpn.exe",
             "sing-box.exe",
             "xray.exe",
+            "warp-svc.exe",
         ] {
-            if !bypass.iter().any(|p| p == own) {
-                bypass.push(own.to_string());
-            }
+            own_bypass.push(own.to_string());
         }
     }
+    let split_ip_outbound = if has_warp { "warp" } else { "proxy" };
     if selective {
-        rules.push(json!({"inbound": ["in-proxy"], "outbound": "proxy"}));
+        if has_proxy {
+            rules.push(json!({"inbound": ["in-proxy"], "outbound": "proxy"}));
+        }
+        if !own_bypass.is_empty() {
+            rules.push(json!({
+                "process_name": own_bypass,
+                "outbound": "direct",
+            }));
+        }
+        // Точечные IP (`split_ips`, например заблокированный Minecraft-сервер)
+        // должны идти в туннель ДАЖЕ если процесс игры (`javaw.exe`) в `bypass_processes`.
+        // Остальные игровые серверы в selective-режиме вообще не попадают в TUN (родной пинг).
+        if !ips.is_empty() && (has_proxy || has_warp) {
+            rules.push(json!({"ip_cidr": ips, "outbound": split_ip_outbound}));
+        }
         if !bypass.is_empty() {
             rules.push(json!({
                 "process_name": bypass,
                 "outbound": "direct",
             }));
         }
-        rules.push(json!({
-            "inbound": ["tun-in"],
-            "network": "udp",
-            "port": 443,
-            "ip_cidr": [FAKEIP_V4, FAKEIP_V6],
-            "action": "reject",
-        }));
-        rules.push(json!({
-            "ip_cidr": [FAKEIP_V4, FAKEIP_V6],
-            "outbound": "proxy",
-        }));
-        if !ips.is_empty() {
-            rules.push(json!({"ip_cidr": ips, "outbound": "proxy"}));
+        if has_proxy {
+            rules.push(json!({
+                "inbound": ["tun-in"],
+                "network": "udp",
+                "port": 443,
+                "ip_cidr": [FAKEIP_V4, FAKEIP_V6],
+                "action": "reject",
+            }));
+            rules.push(json!({
+                "ip_cidr": [FAKEIP_V4, FAKEIP_V6],
+                "outbound": "proxy",
+            }));
         }
-        if wants_tg {
+        if wants_tg && has_proxy {
             rules.push(json!({
                 "ip_cidr": TELEGRAM_CIDRS,
                 "outbound": "proxy",
             }));
         }
-        if !domains.is_empty() {
+        if !domains.is_empty() && has_proxy {
             rules.push(json!({"inbound": ["in-local"], "action": "sniff"}));
             rules.push(json!({
                 "inbound": ["in-local"],
@@ -418,10 +450,19 @@ pub fn build_config(p: &ConfigParams) -> Value {
                 "outbound": "proxy",
             }));
         }
-        if p.route_local_proxy {
+        if p.route_local_proxy && has_proxy {
             rules.push(json!({"inbound": ["in-local"], "outbound": "proxy"}));
         }
     } else {
+        if !own_bypass.is_empty() {
+            rules.push(json!({
+                "process_name": own_bypass,
+                "outbound": "direct",
+            }));
+        }
+        if !ips.is_empty() && (has_proxy || has_warp) {
+            rules.push(json!({"ip_cidr": ips, "outbound": split_ip_outbound}));
+        }
         if !bypass.is_empty() {
             rules.push(json!({
                 "process_name": bypass,
@@ -752,6 +793,7 @@ mod tests {
             local_port: 2080,
             direct_port: 21081,
             proxy_port: 21082,
+            warp_proxy_port: None,
         };
         let cfg = build_config(&p);
         assert_eq!(cfg["inbounds"].as_array().unwrap().len(), 3);
@@ -784,6 +826,7 @@ mod tests {
             local_port: 2080,
             direct_port: 21081,
             proxy_port: 21082,
+            warp_proxy_port: None,
         };
         let cfg = build_config(&p);
         let rules = cfg["route"]["rules"].as_array().unwrap();
@@ -798,8 +841,10 @@ mod tests {
         let direct_proc_idx = rules
             .iter()
             .position(|r| {
-                r.get("process_name").is_some()
-                    && r.get("outbound").and_then(|v| v.as_str()) == Some("direct")
+                r.get("outbound").and_then(|v| v.as_str()) == Some("direct")
+                    && r.get("process_name")
+                        .and_then(|v| v.as_array())
+                        .is_some_and(|a| a.contains(&json!("Antigravity.exe")))
             })
             .expect("правило bypass_processes -> direct при TUN");
         let direct_proc_rule = &rules[direct_proc_idx];
@@ -858,6 +903,7 @@ mod tests {
             local_port: 2080,
             direct_port: 21081,
             proxy_port: 21082,
+            warp_proxy_port: None,
         };
         let cfg = build_config(&p);
         assert_eq!(cfg["route"]["final"], "proxy");
@@ -892,6 +938,7 @@ mod tests {
             local_port: 2080,
             direct_port: 21081,
             proxy_port: 21082,
+            warp_proxy_port: None,
         };
         let cfg = build_config(&p);
         assert_eq!(cfg["outbounds"].as_array().unwrap().len(), 1);
@@ -927,6 +974,7 @@ mod tests {
             local_port: 2080,
             direct_port: 21081,
             proxy_port: 21082,
+            warp_proxy_port: None,
         };
         let cfg = build_config(&p);
         assert!(cfg["endpoints"]
@@ -950,6 +998,7 @@ mod tests {
             local_port: 2080,
             direct_port: 21081,
             proxy_port: 21082,
+            warp_proxy_port: None,
         };
         assert!(is_selective_split(&p));
         let cfg = build_config(&p);
@@ -992,6 +1041,7 @@ mod tests {
             local_port: 2080,
             direct_port: 21081,
             proxy_port: 21082,
+            warp_proxy_port: None,
         };
         let cfg = build_config(&p);
         let rules = cfg["route"]["rules"].as_array().unwrap();
@@ -1005,6 +1055,57 @@ mod tests {
                 && r["outbound"] == "proxy"
                 && r["domain_suffix"].as_array().is_some_and(|a| a.contains(&json!("discord.media")))
         }));
+    }
+
+    #[test]
+    fn split_ips_precede_user_bypass_and_use_warp_when_available() {
+        let p = ConfigParams {
+            outbound: Some(outbound()),
+            tunnel: true,
+            full_tunnel: false,
+            route_local_proxy: false,
+            split_domains: vec!["chatgpt.com".into()],
+            split_ips: vec!["185.9.145.103/32".into()],
+            split_processes: Vec::new(),
+            bypass_processes: vec!["javaw.exe".into(), "Minecraft.exe".into()],
+            local_port: 2080,
+            direct_port: 21081,
+            proxy_port: 21082,
+            warp_proxy_port: Some(40000),
+        };
+        let cfg = build_config(&p);
+        let outbounds = cfg["outbounds"].as_array().unwrap();
+        assert!(outbounds.iter().any(|o| o["tag"] == "warp" && o["server_port"] == 40000));
+        let rules = cfg["route"]["rules"].as_array().unwrap();
+        let own_idx = rules
+            .iter()
+            .position(|r| {
+                r["outbound"] == "direct"
+                    && r["process_name"]
+                        .as_array()
+                        .is_some_and(|a| a.contains(&json!("warp-svc.exe")))
+            })
+            .unwrap();
+        let ip_idx = rules
+            .iter()
+            .position(|r| {
+                r["outbound"] == "warp"
+                    && r["ip_cidr"]
+                        .as_array()
+                        .is_some_and(|a| a.contains(&json!("185.9.145.103/32")))
+            })
+            .unwrap();
+        let user_bypass_idx = rules
+            .iter()
+            .position(|r| {
+                r["outbound"] == "direct"
+                    && r["process_name"]
+                        .as_array()
+                        .is_some_and(|a| a.contains(&json!("javaw.exe")))
+            })
+            .unwrap();
+        assert!(own_idx < ip_idx);
+        assert!(ip_idx < user_bypass_idx);
     }
 }
 

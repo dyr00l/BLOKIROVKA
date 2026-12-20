@@ -262,6 +262,91 @@ pub fn reset_process_tcp_port(pids: &[u32], remote_port: u16) -> usize {
     closed
 }
 
+/// Возвращает активные/полуоткрытые IPv4 TCP-цели `(remote_ip, remote_port)` для
+/// указанных процессов (например, `javaw.exe` / `Minecraft.exe`) на публичных IP
+/// и нестандартных портах (кроме 53/80/443).
+pub fn process_tcp_remotes(process_names: &[&str]) -> Vec<(Ipv4Addr, u16)> {
+    if process_names.is_empty() {
+        return Vec::new();
+    }
+    const AF_INET: u32 = 2;
+    const TCP_TABLE_OWNER_PID_ALL: i32 = 5;
+    const INSUFFICIENT_BUFFER: u32 = 122;
+    const SYN_SENT: u32 = 2;
+    const ESTAB: u32 = 5;
+
+    let mut size: u32 = 0;
+    let first = unsafe {
+        GetExtendedTcpTable(
+            std::ptr::null_mut(),
+            &mut size,
+            0,
+            AF_INET,
+            TCP_TABLE_OWNER_PID_ALL,
+            0,
+        )
+    };
+    if first != INSUFFICIENT_BUFFER || size < 4 {
+        return Vec::new();
+    }
+    let words = (size as usize + 64).div_ceil(4);
+    let mut buf = vec![0u32; words];
+    let mut actual_size = (buf.len() * 4) as u32;
+    let status = unsafe {
+        GetExtendedTcpTable(
+            buf.as_mut_ptr() as *mut u8,
+            &mut actual_size,
+            0,
+            AF_INET,
+            TCP_TABLE_OWNER_PID_ALL,
+            0,
+        )
+    };
+    if status != 0 {
+        return Vec::new();
+    }
+    let count = buf[0] as usize;
+    let row_size = std::mem::size_of::<MibTcpRowOwnerPid>();
+    if 4 + count.saturating_mul(row_size) > buf.len() * 4 {
+        return Vec::new();
+    }
+    let mut pid_match: HashMap<u32, bool> = HashMap::new();
+    let mut out: Vec<(Ipv4Addr, u16)> = Vec::new();
+    let base = unsafe { (buf.as_ptr() as *const u8).add(4) as *const MibTcpRowOwnerPid };
+    for i in 0..count {
+        let entry = unsafe { std::ptr::read_unaligned(base.add(i)) };
+        if entry.state != SYN_SENT && entry.state != ESTAB {
+            continue;
+        }
+        let remote_port = u16::from_be((entry.remote_port & 0xFFFF) as u16);
+        if remote_port < 1024 {
+            continue;
+        }
+        let ip = Ipv4Addr::from(entry.remote_addr.to_ne_bytes());
+        let oct = ip.octets();
+        // Пропускаем локальные, приватные, CGNAT и FakeIP (198.18.0.0/15).
+        if ip.is_loopback()
+            || ip.is_private()
+            || ip.is_link_local()
+            || ip.is_unspecified()
+            || ip.is_multicast()
+            || (oct[0] == 100 && (64..=127).contains(&oct[1]))
+            || (oct[0] == 198 && (oct[1] == 18 || oct[1] == 19))
+        {
+            continue;
+        }
+        let matched = *pid_match.entry(entry.owning_pid).or_insert_with(|| {
+            query_process_name(entry.owning_pid)
+                .map(|n| process_names.iter().any(|p| p.eq_ignore_ascii_case(&n)))
+                .unwrap_or(false)
+        });
+        if matched && !out.contains(&(ip, remote_port)) {
+            out.push((ip, remote_port));
+        }
+    }
+    out
+}
+
 // ─────────────────────────────────────────── запущенный сенсор
 
 pub struct Sensor {
